@@ -160,6 +160,7 @@ static func register() -> void:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
 		var mouse: InputEventMouseButton = InputEventMouseButton.new()
+		mouse.device = -1  # 所有设备，包括触屏模拟鼠标。
 		mouse.button_index = MOUSE[action]
 		if not InputMap.action_has_event(action, mouse):
 			InputMap.action_add_event(action, mouse)

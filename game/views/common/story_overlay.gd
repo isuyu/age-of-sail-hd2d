@@ -192,6 +192,7 @@ func _ready() -> void:
 	if project != null:
 		project.changed.connect(_refresh_captions)
 	_skip = Button.new()
+	_skip.add_to_group(GameTextBox.PASSTHROUGH_GROUP)
 	_skip.focus_mode = Control.FOCUS_NONE
 	_skip.name = "Skip"
 	_skip.visibility_changed.connect(_fit_skip)

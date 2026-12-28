@@ -26,10 +26,10 @@ const TREE_FRONT_METERS: Array[float] = [1.5, 3.0, 4.5]
 ## 镜头焦点在主角以北的偏移（米），减少前景屋顶遮挡。
 const CAMERA_LEAD_M: float = 1.5
 ## 主角身边的暖光（RC-073）：夜里、黄昏点亮。
-const HERO_LIGHT_ENERGY: Dictionary = {&"night": 3.0, &"evening": 1.5}
+const HERO_LIGHT_ENERGY: Dictionary = {&"night": 2.2, &"evening": 1.2}
 const HERO_LIGHT_COLOR: Color = Color("ffc58a")
-const HERO_LIGHT_HEIGHT_M: float = 1.8
-const HERO_LIGHT_RANGE_M: float = 5.0
+const HERO_LIGHT_HEIGHT_M: float = 2.2
+const HERO_LIGHT_RANGE_M: float = 5.5
 ## DEC-MOVE-CONTINUOUS 第 2 期（RC-095）：主角在画面上连续移动，越过格界才向规则交一步。
 static var continuous_default: bool = true
 var session: GameSession
@@ -141,7 +141,7 @@ func _ready() -> void:
 	stage.world.add_child(hero)
 	hero_light = OmniLight3D.new()
 	hero_light.name = "HeroLight"
-	hero_light.position = Vector3(0.0, HERO_LIGHT_HEIGHT_M, 0.3)
+	hero_light.position = Vector3(0.0, HERO_LIGHT_HEIGHT_M, 0.9)
 	hero_light.omni_range = HERO_LIGHT_RANGE_M
 	hero_light.light_color = HERO_LIGHT_COLOR
 	hero_light.visible = false

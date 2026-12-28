@@ -924,11 +924,11 @@ func _build() -> void:
 	_hotspot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hotspot.gui_input.connect(_hotspot_input)
 	_root.add_child(_hotspot)
-	# 统计卡加在热区之上（_play_card_enter），按钮可直接点按。
 	_hint = EndingHints.new(request_skip_prompt)
 	_hint.labels = _labels
 	_root.add_child(_hint.strip)
 	_skip = _hint.skip
+	_skip.add_to_group(GameTextBox.PASSTHROUGH_GROUP)
 	_root.add_child(_skip)
 	skip_prompt = EndingSkipPrompt.new()
 	skip_prompt.answered.connect(_on_prompt)

@@ -1,6 +1,14 @@
-# v0.9.7-oss.2 更新說明
+# v0.9.7-oss.3 更新說明
 
-**從 [v0.9.7-oss](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss) 升級**　先備份存檔和簽名資料。在本地 `main` 執行 `git pull --ff-only` 後，**必須重新運行 `python tools/fetch_assets.py`**，按新清單校驗並解壓 v0.9.7-oss.2 的兩份 ZIP。130 港的模型索引已變更，舊包缺少新街屋，並含有已淘汰的模型。建議使用乾淨目錄，避免殘留文件。隨後重新生成 BYOG 數據並導入 Godot。舊 Release 保留，可搭配原標籤繼續使用。
+**已安裝 [v0.9.7-oss.2](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss.2) 資產包？在 `main` 執行 `git pull --ff-only` 即可，無須重新下載 2.63 GiB。** 本次僅更新引擎腳本與 Android 建置編號，兩份資產包完全相同。若先前依標籤複製儲存庫，請先執行 `git switch main`。
+
+**首次複製儲存庫**後執行 `python tools/fetch_assets.py`，即可自動從 `v0.9.7-oss.2` 下載並驗證兩包。若已有兩份 ZIP，請放入 `releases/`，執行 `python tools/fetch_assets.py --local-dir ./releases`。從更早版本升級時，請備份存檔與簽署資料，再依首次建置步驟於新目錄準備資產與資料。
+
+- **港內夜景（`#2059`）** 修正提燈下人物頭髮與額頭越亮反而越暗、出現黑灰斑的問題，減輕桌面版頭頂過曝的光暈。
+- **對話點按（`#2060`）** 點擊或輕觸螢幕任意非功能區即可顯示整句，再點繼續。按鈕與捲軸仍可操作。修正觸控與模擬滑鼠裝置編號不一致時的事件配對，避免同一次點按穿透至 3D 場景。
+- **Android（`#2061`）** 遊戲版本維持 **0.9.7**，Android 建置編號 `versionCode` 從 5 升至 **6**。
+
+## v0.9.7-oss.2 歷史更新
 
 本次修訂沿用遊戲版本 **0.9.7**，以下變化相對 `v0.9.7-oss`。
 

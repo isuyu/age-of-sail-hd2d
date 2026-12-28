@@ -267,7 +267,7 @@ func _text(labels: Callable, ref: TextRef) -> String:
 func handle_action(event: InputEvent) -> bool:
 	if GameInputActions.pressed(event, &"app_cancel"):
 		back.grab_focus()
-	elif GameInputActions.pressed(event, &"app_confirm"):
+	elif not event is InputEventMouseButton and GameInputActions.pressed(event, &"app_confirm"):
 		chosen.emit(&"load_latest" if load_latest != null and load_latest.has_focus() else &"title")
 	elif load_latest != null and GameInputActions.pressed(event, &"app_left"):
 		load_latest.grab_focus()

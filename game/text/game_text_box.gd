@@ -4,8 +4,9 @@ extends CanvasLayer
 signal finished
 ## RC-413：换页或追加时发一次（不随打字逐字发）；设施视图据此按整页最终内容一次定好对白框高度。
 signal page_changed
-## 海上羊皮纸框（定稿帧 21，1920 设计值）：右下实心小三角不占正文行。
+const PASSTHROUGH_GROUP: StringName = &"dialogue_passthrough"
 const Cells = preload("res://game/text/text_cells.gd")
+## 海上羊皮纸框（定稿帧 21，1920 设计值）：右下实心小三角不占正文行。
 const SEA_PAD: Vector2 = Vector2(45, 43)
 const SEA_LINE_EXTRA: float = 8.0
 ## RC-126（用户定例）：通用版式一页至少显示这么多行；框高不够就往上长，超过一页按页翻（确认翻页），不出竖滚动条。
@@ -61,6 +62,7 @@ var speaker_name: String = ""
 var speaker_face: Texture2D
 ## 名牌上的名字是从台词署名取的，下一页没有署名就收起。
 var _signed_plate: bool = false
+var _pointer := preload("res://game/text/dialogue_pointer.gd").new()
 var _panel: PanelContainer
 ## 契约 29：右下立绘画在文字框右上角时，正文右侧让出的空位（DialogPortraits 设置）。
 var _right_reserve: Control
@@ -123,7 +125,6 @@ func _ready() -> void:
 	row.add_child(_right_reserve)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body = RichTextLabel.new()
-	# 正文自己会处理左键（选字），点击推进要在正文上也接；滚轮仍给正文滚动。
 	_body.gui_input.connect(_panel_input)
 	UiScale.control_minimum(_body, Vector2(240, 150))
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -494,25 +495,20 @@ func _next_page() -> bool:
 	return true
 
 
-## 贴底的手势区只画底板，按下不能经面板或全屏剧情热区翻页。
+## 先收完上次按压，再在 GUI 和战斗子视口之前处理本次对白。
 func _input(event: InputEvent) -> void:
-	if not event.is_pressed() or lingering or not _covers_menu():
-		return
-	var y := -1.0
-	if event is InputEventMouseButton:
-		y = (event as InputEventMouseButton).position.y
-	elif event is InputEventScreenTouch:
-		y = (event as InputEventScreenTouch).position.y
-	if y >= DisplayLayout.control_safe_rect(get_viewport().get_visible_rect().size).end.y:
+	if _pointer.swallow_pair(event):
 		get_viewport().set_input_as_handled()
+	elif speaking() and is_panel_visible() and _pointer.take_press(event, _body):
+		advance()
 
 
-## 面板和正文会吃掉点击，到不了 _unhandled_input，所以在这两处接左右键。
+## 右键只在面板和正文上推进，空白处仍由剧情处理。
 func _panel_input(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
 	if not active or lingering or click == null:
 		return
-	if click.pressed and click.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+	if click.pressed and click.button_index == MOUSE_BUTTON_RIGHT:
 		get_viewport().set_input_as_handled()
 		advance()
 
@@ -523,7 +519,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		active
 		and not lingering
 		and (
-			GameInputActions.pressed(event, &"app_confirm")
+			(not event is InputEventMouseButton and GameInputActions.pressed(event, &"app_confirm"))
 			or (ending and GameInputActions.pressed(event, &"app_cancel"))
 		)
 	):
@@ -537,7 +533,7 @@ func _layout() -> void:
 		UiScale.touch_minimum(_next)
 	_layout_locale = UiSkinHd.locale
 	var adaptive: bool = _adaptive()
-	# 浮置三角只作提示，点它与点正文都由面板统一推进，透明时也不截走触点。
+	# 浮置三角只作提示，点它与点正文都由 _input 统一推进，透明时也不截走触点。
 	if adaptive or _next.mouse_filter == Control.MOUSE_FILTER_IGNORE:
 		if not _next.text.is_empty():
 			_next.text = "▼" if adaptive else "▶"

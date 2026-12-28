@@ -1,4 +1,4 @@
-# v0.9.7-oss.2 四端构建指南 / Build guide
+# v0.9.7-oss.3 四端构建指南 / Build guide
 
 [中文首页](../../README.md) · [English overview](../../README.en.md) · [Windows](#windows) · [macOS](#macos) · [Android](#android) · [iOS](#ios) · [可选曲库](#remix)
 
@@ -11,7 +11,9 @@
 | Android 单 APK | macOS 或 Linux x86_64/arm64 | Android 与主机模板、JDK 17、SDK/NDK、Gradle、WebP、ASTC |
 | iPhone / iPad APP、IPA | macOS | iOS 与 macOS 模板、完整 Xcode、Apple 签名、WebP、ASTC |
 
-**从 [v0.9.7-oss](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss) 升级**　先备份存档和签名资料。在本地 `main` 执行 `git pull --ff-only` 后，**必须重新运行 `python tools/fetch_assets.py`**，按新清单校验并解压 v0.9.7-oss.2 的两份 ZIP。130 港的模型索引已变更，旧包缺少新街屋，并含有已淘汰的模型。建议使用干净目录，避免残留文件。随后重新生成 BYOG 数据并导入 Godot。旧 Release 保留，可搭配原标签继续使用。
+**已安装 [v0.9.7-oss.2](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss.2) 资产包？在 `main` 上执行 `git pull --ff-only` 即可，无需重下 2.63 GiB。** 本次仅更新引擎脚本与 Android 构建号，两份资产包完全不变。若之前按标签克隆，先执行 `git switch main`。
+
+**全新克隆**后运行 `python tools/fetch_assets.py`，脚本会自动从 `v0.9.7-oss.2` 下载并校验两包。已下载但尚未解压时，可把两份 ZIP 放入 `releases/`，运行 `python tools/fetch_assets.py --local-dir ./releases`。从更早版本升级时，请备份存档和签名资料，并按首次构建步骤在新目录准备资产和数据。
 
 ## 环境和数据 / Common setup
 
@@ -22,7 +24,7 @@
 **macOS / Linux · Bash**
 
 ```bash
-git clone --branch v0.9.7-oss.2 https://github.com/zhangqi84/age-of-sail-hd2d.git
+git clone --branch v0.9.7-oss.3 https://github.com/zhangqi84/age-of-sail-hd2d.git
 cd age-of-sail-hd2d
 python3.11 -m venv .venv
 source .venv/bin/activate
@@ -40,7 +42,7 @@ python tools/build_content.py --project . --original "$DOS_DIR" --verify
 **Windows · PowerShell**
 
 ```powershell
-git clone --branch v0.9.7-oss.2 https://github.com/zhangqi84/age-of-sail-hd2d.git
+git clone --branch v0.9.7-oss.3 https://github.com/zhangqi84/age-of-sail-hd2d.git
 Set-Location age-of-sail-hd2d
 py -3.11 -m venv .venv
 $Py = ".\.venv\Scripts\python.exe"
@@ -118,7 +120,7 @@ sdkmanager --sdk_root="$ANDROID_HOME" --licenses
 java -version
 ```
 
-在 Godot 编辑器设置 → 导出 → Android 中，将 Java SDK Path 和 Android SDK Path 分别设为上述目录。首次 Gradle 构建需要联网。脚本解压官方 Android 源模板，配置 NKP 免二次压缩，使用 Android 构建号 5。详见 [Godot Android 导出](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html)。
+在 Godot 编辑器设置 → 导出 → Android 中，将 Java SDK Path 和 Android SDK Path 分别设为上述目录。首次 Gradle 构建需要联网。脚本解压官方 Android 源模板，配置 NKP 免二次压缩，使用 Android 构建号 6。详见 [Godot Android 导出](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html)。
 
 仅设置环境变量时，已有编辑器配置可能仍指向旧 JDK，报“编辑器设置中需要有效的 Java SDK 路径”。除了在编辑器中手动更正，macOS 也可用以下命令配置一个全新的独立编辑器副本，保留日常编辑器设置。仅在首次配置时运行，目录须为新建专用目录，使用默认模板安装位置。
 
@@ -231,4 +233,4 @@ python tools/ci/lint.py
 python tools/export/build_notices.py --check
 ```
 
-排查下载失败时先核对源码版本与 manifest 标签。未通过 SHA-256 校验的文件不要解压。签名和构建日志可能包含个人信息，提交问题时先脱敏。
+本版源码标签为 `v0.9.7-oss.3`，资产清单中的 `release_tag` 仍为 `v0.9.7-oss.2`。未通过 SHA-256 校验的文件不要解压。签名和构建日志可能包含个人信息，提交问题时先脱敏。

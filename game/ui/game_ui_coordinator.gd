@@ -499,6 +499,7 @@ func layout_stage(stage: Node) -> void:
 
 func _setup_preferences() -> void:
 	preference_button = Button.new()
+	preference_button.add_to_group(GameTextBox.PASSTHROUGH_GROUP)
 	preference_button.theme_type_variation = &"HdFramedButton"
 	ui._root.add_child(preference_button)
 	preferences_panel = PreferencesPanel.new()
@@ -512,7 +513,6 @@ func _setup_preferences() -> void:
 	preferences_panel.changed.connect(_save_preferences)
 	preferences_panel.closed.connect(_close_preferences)
 	preferences_panel.fullscreen_requested.connect(_toggle_fullscreen)
-	# A4：羊皮纸六页签版式（HdHelpPage）。
 	help_panel = HdHelpPage.new()
 	_modal_root.add_child(help_panel)
 	help_panel.hide()

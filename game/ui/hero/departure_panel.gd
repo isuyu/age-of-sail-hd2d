@@ -150,7 +150,11 @@ func handle_input(event: InputEvent) -> bool:
 	var order: Array[Control] = [_edits[0], _edits[1], go]
 	# GameUi 在原生控件之前截走菜单键（含回车），输入框里的回车要在这里接住：名 → 姓 → “出航”。
 	var editing: int = _edits.find(focus as LineEdit) if focus is LineEdit else -1
-	if editing >= 0 and GameInputActions.pressed(event, &"app_confirm"):
+	if (
+		editing >= 0
+		and not event is InputEventMouseButton
+		and GameInputActions.pressed(event, &"app_confirm")
+	):
 		_submitted("", editing)
 		return true
 	# 输入框里的取消键只退出输入框（打字时按 Esc 收输入法很常见），再按一次才是“重选主角”。

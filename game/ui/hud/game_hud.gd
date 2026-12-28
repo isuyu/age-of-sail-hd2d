@@ -37,7 +37,6 @@ const CITY_SUBMENUS: Array[StringName] = [
 const CITY_ICONS: Array[String] = ["sail.items", "verb.settings"]
 const TOP_BAR: Rect2 = Rect2(16, 16, 1888, 72)
 const COMMAND_GROUP: StringName = &"hud_command_panel"
-## 港口（用户 10-26 选 L1 乙）：平时隐藏，唤出时贴右下、在入口按钮上方；面板内四个大按钮，按钮高 96、间距 8。
 const PORT_COLUMN: Rect2 = Rect2(1576, 0, 320, 0)
 const PORT_BUTTON_HEIGHT: float = 96.0
 ## A2 城市 05：港内命令列是羊皮纸面板，行用 A0 列表行（悬停浅纸金边、选中金底），深墨字。
@@ -164,7 +163,12 @@ func _ready() -> void:
 	anchor_button.pressed.connect(_anchor_pressed)
 	add_child(anchor_button)
 	city_menu = CityMenu.new(self)
-	city_menu.button.pressed.connect(func() -> void: set_menu_open(not city_menu.open))
+	city_menu.button.pressed.connect(
+		func() -> void:
+			if not city_menu.open and city_menu.busy.is_valid() and city_menu.busy.call():
+				return
+			set_menu_open(not city_menu.open)
+	)
 	city_menu.dim.gui_input.connect(_dim_input)
 	UiScale.listen(_layout)
 	set_phase(-1)
@@ -882,8 +886,7 @@ func _dim_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## 港内入口的输入层级（§6.3）：菜单、文字框等在场时一律交给它们（右键逐级返回）；
-## 否则 Esc/Start 开合命令列，右键只收起；展开时上下键选命令、确认键执行，其余键不再交给行走。
+## 港内菜单和对白优先，空闲时 Esc/Start 开合命令列，展开时接管方向与确认键。
 func _input(event: InputEvent) -> void:
 	if visible and is_sea():
 		if sea_menu.drawer_key(self, event):
@@ -893,11 +896,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if not visible:
 		return
-	var toggled: bool = false
-	# 用户 11-24：城市里右键是跑到目的地（视图接），命令列收起时鼠标右键不唤出也不消费；展开时照旧收起。
-	if city_menu.open or not event is InputEventMouseButton:
-		toggled = city_menu.toggle_event(event)
-	if toggled:
+	# 城市里右键跑到目的地，命令列收起时不消费右键。
+	if (city_menu.open or not event is InputEventMouseButton) and city_menu.toggle_event(event):
 		set_menu_open(not city_menu.open)
 		get_viewport().set_input_as_handled()
 		return

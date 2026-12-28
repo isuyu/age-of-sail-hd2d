@@ -314,16 +314,17 @@ func _strip(id: StringName) -> Image:
 	return _strips[id]
 
 
-## 夜色表连纯白也压到 0.43 以下。仅在城市私有副本保留高亮暖色，暗部、冷色和海图不动。
+## 夜色表连纯白也压到 0.43 以下。城市私有副本只按红通道保留高光，避免蓝通道升高时暖光反暗。
 static func _warm_highlights(strip: Image) -> void:
 	var n := strip.get_height()
 	if n < 2 or strip.get_width() != n * n:
 		return
-	for red: int in range(floori(n * 0.72), n):
+	for red: int in range(floori(n * 0.60), n):
+		var r := float(red) / (n - 1)
+		var weight := smoothstep(0.60, 0.96, r)
 		for green: int in n:
-			for blue: int in red:
-				var c := Color(float(red) / (n - 1), float(green) / (n - 1), float(blue) / (n - 1))
-				var weight := smoothstep(0.72, 0.98, c.r) * smoothstep(0.12, 0.34, c.r - c.b)
+			for blue: int in n:
+				var c := Color(r, float(green) / (n - 1), float(blue) / (n - 1))
 				var x := blue * n + red
 				strip.set_pixel(x, green, strip.get_pixel(x, green).lerp(c, weight))
 

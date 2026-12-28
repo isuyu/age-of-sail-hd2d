@@ -33,6 +33,7 @@ func _init() -> void:
 	layer = LAYER
 	visible = false
 	_dim = Control.new()
+	_dim.add_to_group(GameTextBox.PASSTHROUGH_GROUP)
 	_dim.name = "SkipPromptBlocker"
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -183,7 +183,8 @@ func handle_input(event: InputEvent) -> bool:
 	):
 		host.cancel()
 		return true
-	if event is InputEventMouse:
+	# 右键取消已处理。左键（含触屏模拟）只交给 GUI，不用来确认焦点项。
+	if event is InputEventMouseButton or event is InputEventMouseMotion:
 		return false
 	var step := 0
 	if event is InputEventJoypadButton and event.is_pressed():

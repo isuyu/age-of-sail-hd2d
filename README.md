@@ -1,4 +1,4 @@
-# Age of Sail HD-2D · v0.9.7-oss.2
+# Age of Sail HD-2D · v0.9.7-oss.3
 
 **[四端构建指南 / Build guide](docs/release/build.md)** · [更新说明](docs/release/release-notes.md) · [繁體版](docs/release/release-notes.zh_hant.md) · [English](README.en.md)
 
@@ -12,11 +12,15 @@
 
 **自备正版数据（BYOG）**　本项目与原版版权方无关联。公开仓库和 GitHub Release 不包含 DOS 原件、原版剧本、商业 CD 母带、原版派生交响曲、FM 音效或第三方 Remix。请使用合法取得的《大航海时代Ⅱ》DOS 中文版原件，在本机生成游戏数据。请勿上传原件、生成的 `data/` 或包含这些数据的安装包。
 
-## v0.9.7 修订版
+## v0.9.7-oss.3 更新
 
-130 港街屋与夜景更新，58 港新增 3D 桥梁。片头配乐联动、海峡航行、海上流畅度与 Android 保档升级详见[本次更新](docs/release/release-notes.md)。
+**已安装 [v0.9.7-oss.2](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss.2) 资产包？在 `main` 上执行 `git pull --ff-only` 即可，无需重下 2.63 GiB。** 本次仅更新引擎脚本与 Android 构建号，两份资产包完全不变。若之前按标签克隆，先执行 `git switch main`。
 
-**从 [v0.9.7-oss](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss) 升级**　先备份存档和签名资料。在本地 `main` 执行 `git pull --ff-only` 后，**必须重新运行 `python tools/fetch_assets.py`**，按新清单校验并解压 v0.9.7-oss.2 的两份 ZIP。130 港的模型索引已变更，旧包缺少新街屋，并含有已淘汰的模型。建议使用干净目录，避免残留文件。随后重新生成 BYOG 数据并导入 Godot。旧 Release 保留，可搭配原标签继续使用。
+**全新克隆**后运行 `python tools/fetch_assets.py`，脚本会自动从 `v0.9.7-oss.2` 下载并校验两包。已下载但尚未解压时，可把两份 ZIP 放入 `releases/`，运行 `python tools/fetch_assets.py --local-dir ./releases`。从更早版本升级时，请备份存档和签名资料，并按首次构建步骤在新目录准备资产和数据。
+
+- **港内夜景（`#2059`）** 修复提灯下人物头发和额头越亮反而越暗、出现黑灰斑的现象，减轻桌面端头顶的过曝辉光。
+- **对话点按（`#2060`）** 点击或轻触屏幕任意非功能区即可补全当前句，再点继续。按钮和滚动条仍可操作。修复触屏与模拟鼠标设备号不一致时的事件配对，避免同一次点按穿透到 3D 场景。
+- **Android（`#2061`）** 游戏对外版本保持 **0.9.7**，Android 构建号 `versionCode` 从 5 升至 **6**。
 
 ## 从 v0.9.5-oss 到 v0.9.7-oss
 
@@ -30,7 +34,7 @@
 公开仓零 Git LFS。准备官方 Godot 4.7.2 标准版与 Python 3.11，以下命令在虚拟环境中运行。将 `DOS_DIR` 指向包含原件的目录。Windows PowerShell、导出模板和签名配置见[构建指南](docs/release/build.md)。
 
 ```bash
-git clone --branch v0.9.7-oss.2 https://github.com/zhangqi84/age-of-sail-hd2d.git
+git clone --branch v0.9.7-oss.3 https://github.com/zhangqi84/age-of-sail-hd2d.git
 cd age-of-sail-hd2d
 python -m pip install Pillow jsonschema opencc-python-reimplemented
 python tools/fetch_assets.py
@@ -40,7 +44,7 @@ godot --headless --path . --editor --import
 godot --path .
 ```
 
-`fetch_assets.py` 按 [manifest](content/assets-manifest.json) 下载并校验两份 ZIP，包含美术、字体及 11 首原创曲。已有压缩包时改用 `python tools/fetch_assets.py --local-dir ./releases`。升级请用新工作目录重新取资产和生成数据，保留旧存档、签名材料及输出目录的备份。
+`fetch_assets.py` 按 [manifest](content/assets-manifest.json) 下载并校验两份 ZIP，包含美术、字体及 11 首原创曲。已有压缩包时改用 `python tools/fetch_assets.py --local-dir ./releases`。
 
 ### 可选配乐 · 霓虹回路 Remix
 

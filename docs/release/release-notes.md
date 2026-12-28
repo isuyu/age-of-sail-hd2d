@@ -1,6 +1,14 @@
-# v0.9.7-oss.2 更新说明
+# v0.9.7-oss.3 更新说明
 
-**从 [v0.9.7-oss](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss) 升级**　先备份存档和签名资料。在本地 `main` 执行 `git pull --ff-only` 后，**必须重新运行 `python tools/fetch_assets.py`**，按新清单校验并解压 v0.9.7-oss.2 的两份 ZIP。130 港的模型索引已变更，旧包缺少新街屋，并含有已淘汰的模型。建议使用干净目录，避免残留文件。随后重新生成 BYOG 数据并导入 Godot。旧 Release 保留，可搭配原标签继续使用。
+**已安装 [v0.9.7-oss.2](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss.2) 资产包？在 `main` 上执行 `git pull --ff-only` 即可，无需重下 2.63 GiB。** 本次仅更新引擎脚本与 Android 构建号，两份资产包完全不变。若之前按标签克隆，先执行 `git switch main`。
+
+**全新克隆**后运行 `python tools/fetch_assets.py`，脚本会自动从 `v0.9.7-oss.2` 下载并校验两包。已下载但尚未解压时，可把两份 ZIP 放入 `releases/`，运行 `python tools/fetch_assets.py --local-dir ./releases`。从更早版本升级时，请备份存档和签名资料，并按首次构建步骤在新目录准备资产和数据。
+
+- **港内夜景（`#2059`）** 修复提灯下人物头发和额头越亮反而越暗、出现黑灰斑的现象，减轻桌面端头顶的过曝辉光。
+- **对话点按（`#2060`）** 点击或轻触屏幕任意非功能区即可补全当前句，再点继续。按钮和滚动条仍可操作。修复触屏与模拟鼠标设备号不一致时的事件配对，避免同一次点按穿透到 3D 场景。
+- **Android（`#2061`）** 游戏对外版本保持 **0.9.7**，Android 构建号 `versionCode` 从 5 升至 **6**。
+
+## v0.9.7-oss.2 历史更新
 
 本次修订沿用游戏版本 **0.9.7**，以下变化相对 `v0.9.7-oss`。
 
@@ -25,7 +33,15 @@
 
 ## English
 
-**Upgrading from [v0.9.7-oss](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss)** — Back up saves and signing files. On `main`, run `git pull --ff-only`, then **rerun `python tools/fetch_assets.py`** to verify and extract both v0.9.7-oss.2 ZIPs. The old packs lack new buildings and contain retired models that no longer match the index for the 130 ports. A fresh checkout avoids leftover files. Rebuild BYOG data and reimport in Godot. The previous Release remains available for its matching tag.
+**Already installed the [v0.9.7-oss.2](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss.2) packs? Run `git pull --ff-only` on `main` to update without downloading 2.63 GiB again.** Only the engine scripts and Android build number changed. Both packs are identical. If you cloned a tag, run `git switch main` first.
+
+**After a fresh clone**, run `python tools/fetch_assets.py` to download and verify both packs from `v0.9.7-oss.2`. If you already have the ZIPs, put them in `releases/` and run `python tools/fetch_assets.py --local-dir ./releases`. When upgrading from an earlier release, back up saves and signing files and follow the first-time setup in a clean directory.
+
+- **Port lighting (`#2059`)** Lantern light at night no longer turns bright areas of a character’s hair and forehead into dark gray patches. Desktop builds also reduce the overexposed glow above the head.
+- **Dialogue (`#2060`)** Click or tap anywhere outside active controls to reveal the full line, then tap again to continue. Buttons and scrollbars still work. Touch events now pair with emulated mouse clicks even when their device IDs differ, keeping the same tap from reaching the 3D scene.
+- **Android (`#2061`)** The game stays at **0.9.7**. Android `versionCode` increases from 5 to **6**.
+
+### v0.9.7-oss.2
 
 The game stays at **0.9.7**. Changes since `v0.9.7-oss` include the following.
 
@@ -37,6 +53,6 @@ The game stays at **0.9.7**. Changes since `v0.9.7-oss` include the following.
 - **Ports** gain 3D bridges and boardwalks in 58 locations. All 130 ports use revised building layouts with 129 reworked models, proportional placement and individually lit windows at night. Shop signs, click targets and wooden door textures have been corrected. Twenty retired models and their references have been removed.
 - **Android** raises `versionCode` from 4 to 5. Back up saves and install in place using the same application ID and signing key to keep your progress.
 
-### Previous release
+### v0.9.7-oss
 
 Since v0.9.5-oss, phone and tablet layouts support touch input, safe areas and gestures. WebP, hardware ASTC and rendering changes target 60 FPS where supported. The classic nautical UI v1.1/v1.2 stacks dialogs and restores the previous view on back. Naval battles add a spectator view, ship inspection and a collapsible four-faction minimap. The world chart adds a 90×45 survey grid, progress indicators and optional sea mist. Storms slow time to 0.25×. Delegated and plotted sailing follow the same speed controls. Ports can hold ten moored ships each, the deposit cap is ten million and Zheng He's treasure ship has been strengthened. Back up saves and rebuild from a fresh checkout using the [build guide](build.md).

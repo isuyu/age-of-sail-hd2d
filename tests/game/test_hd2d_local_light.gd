@@ -56,3 +56,35 @@ func test_ground_tint_reaches_material() -> void:
 	for region: String in ["china", "japan"]:
 		var keys: Dictionary = Hd2dSceneDesc.section(regions, region)
 		assert_false(Hd2dSceneDesc.text(keys, "ground_tint", "").is_empty(), "%s 配了地面乘色" % region)
+
+
+## 城内提灯照到浅色头发时，高光趋白不能反而跌回暗蓝。横条内每 32 列为一个蓝色切片。
+func test_city_night_highlights_preserve_luminance_order() -> void:
+	var original := Image.new()
+	var png := FileAccess.get_file_as_bytes("res://content/art/hd2d/light/night.png")
+	assert_eq(original.load_png_from_buffer(png), OK)
+	assert_eq(original.get_size(), Vector2i(1024, 32))
+	var strip := original.duplicate() as Image
+	Hd2dStage._warm_highlights(strip)
+	var drop := Vector3.ZERO
+	var changed_dark := 0
+	for blue: int in 32:
+		for red: int in 32:
+			var x := blue * 32 + red
+			for green: int in 32:
+				var color := strip.get_pixel(x, green)
+				if red <= 0.43 * 31 and color != original.get_pixel(x, green):
+					changed_dark += 1
+				var luma := color.get_luminance()
+				if red > 0:
+					drop.x = maxf(drop.x, strip.get_pixel(x - 1, green).get_luminance() - luma)
+				if green > 0:
+					drop.y = maxf(drop.y, strip.get_pixel(x, green - 1).get_luminance() - luma)
+				if blue > 0:
+					drop.z = maxf(drop.z, strip.get_pixel(x - 32, green).get_luminance() - luma)
+	assert_lte(drop[drop.max_axis_index()], 0.01, "红、绿、蓝三轴最大亮度跌落 %s" % drop)
+	assert_eq(changed_dark, 0, "低红通道月光保持原夜色表")
+	var window := strip.get_pixel(7 * 32 + 31, 19)
+	var rgb := Vector3(window.r, window.g, window.b)
+	assert_almost_eq(rgb, Vector3(31, 19, 7) / 31.0, Vector3.ONE * 0.01, "暖橙窗光")
+	assert_gt(strip.get_pixel(27 * 32 + 31, 29).get_luminance(), 0.9, "暖白高光")

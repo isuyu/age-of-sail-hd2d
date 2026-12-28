@@ -280,6 +280,7 @@ func _enter(content: Dictionary) -> void:
 		# 居中卡（道具店买卖）不吃输入：点“购买”直接生效，点击或任意键另由 _input 收起它。
 		slot.card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	else:
+		slot.card.add_to_group(GameTextBox.PASSTHROUGH_GROUP)
 		slot.card.mouse_filter = Control.MOUSE_FILTER_STOP
 		slot.card.gui_input.connect(_card_input.bind(slot))
 		slot.card.mouse_entered.connect(func() -> void: _hovered += 1)

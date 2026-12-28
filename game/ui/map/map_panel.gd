@@ -113,6 +113,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	_root = Control.new()
+	_root.add_to_group(GameTextBox.PASSTHROUGH_GROUP)
 	_root.name = "MapPanel"
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_root)

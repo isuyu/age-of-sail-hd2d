@@ -1,4 +1,4 @@
-# Age of Sail HD-2D · v0.9.7-oss.2
+# Age of Sail HD-2D · v0.9.7-oss.3
 
 [中文](README.md) · [Build for all four platforms](docs/release/build.md) · [Release notes](docs/release/release-notes.md#english)
 
@@ -12,18 +12,22 @@ A non-commercial, community-built HD-2D sailing engine using Godot 4.7.2 and typ
 
 **Bring your own game.** Use a lawfully acquired copy of the Chinese DOS edition of Uncharted Waters II. The public repository and Release contain no original game files, scripts, commercial soundtrack masters, derived orchestral or FM audio, or third-party Remix tracks. Keep your source files, generated data and client builds private.
 
-## Revision 2 of v0.9.7
+## Changes in v0.9.7-oss.3
 
-Explore rebuilt streets in 130 ports and 3D bridges in 58. See the [release notes](docs/release/release-notes.md#english) for opening music, navigation, rendering and Android upgrades.
+**Already installed the [v0.9.7-oss.2](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss.2) packs? Run `git pull --ff-only` on `main` to update without downloading 2.63 GiB again.** Only the engine scripts and Android build number changed. Both packs are identical. If you cloned a tag, run `git switch main` first.
 
-**Upgrading from [v0.9.7-oss](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss)** — Back up saves and signing files. On `main`, run `git pull --ff-only`, then **rerun `python tools/fetch_assets.py`** to verify and extract both v0.9.7-oss.2 ZIPs. The old packs lack new buildings and contain retired models that no longer match the index for the 130 ports. A fresh checkout avoids leftover files. Rebuild BYOG data and reimport in Godot. The previous Release remains available for its matching tag.
+**After a fresh clone**, run `python tools/fetch_assets.py` to download and verify both packs from `v0.9.7-oss.2`. If you already have the ZIPs, put them in `releases/` and run `python tools/fetch_assets.py --local-dir ./releases`. When upgrading from an earlier release, back up saves and signing files and follow the first-time setup in a clean directory.
+
+- **Port lighting (`#2059`)** Lantern light at night no longer turns bright areas of a character’s hair and forehead into dark gray patches. Desktop builds also reduce the overexposed glow above the head.
+- **Dialogue (`#2060`)** Click or tap anywhere outside active controls to reveal the full line, then tap again to continue. Buttons and scrollbars still work. Touch events now pair with emulated mouse clicks even when their device IDs differ, keeping the same tap from reaching the 3D scene.
+- **Android (`#2061`)** The game stays at **0.9.7**. Android `versionCode` increases from 5 to **6**.
 
 ## Quick start
 
 Use Python 3.11 in a virtual environment and the standard Godot 4.7.2 editor. Start with a clean checkout. Git LFS is unnecessary. The two SHA-256 verified downloads provide artwork, fonts and 11 original tracks.
 
 ```bash
-git clone --branch v0.9.7-oss.2 https://github.com/zhangqi84/age-of-sail-hd2d.git
+git clone --branch v0.9.7-oss.3 https://github.com/zhangqi84/age-of-sail-hd2d.git
 cd age-of-sail-hd2d
 python -m pip install Pillow jsonschema opencc-python-reimplemented
 python tools/fetch_assets.py
