@@ -2661,7 +2661,7 @@
           "strict_contact_numeric_pass": true,
           "exceptions": [],
           "decision_comment_id": 6220455003,
-          "decision_comment_url": "https://github.com/zhangqi84/NewKoukai2/pull/69#issuecomment-6220455003",
+          "decision_comment_url": "",
           "decision": "Claude转达用户若昂68帧7de41d0视觉验收通过；右跑D66接受并保留",
           "source_set_file": "art_source/characters/20261016_revision/five_character_batch/joao/review_20261017/set_manifest.json",
           "source_set_sha256": "148f5d8405bffc227544fc3878e71583ee5ad83b31d83254dce1e7dd58ceb8a4",

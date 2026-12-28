@@ -27,9 +27,6 @@ const IDS: Dictionary[int, StringName] = {
 const MARKET_FAME: int = 1000
 ## 银行：原版港 13 是本行（97），其余为分行（98，带港名）。
 const BANK_HEADQUARTERS: int = 13
-## 道具店秘密时段 2:00–3:00（tick 6..8），同 PortFlow.is_open 建筑 9。
-const SECRET_FROM_TICK: int = 6
-const SECRET_UNTIL_TICK: int = 9
 
 
 static func code(ctx: FlowContext, facility: StringName, port_id: int) -> int:
@@ -54,7 +51,7 @@ static func code(ctx: FlowContext, facility: StringName, port_id: int) -> int:
 			return 97 if TaskNativeFlow.original_port(ctx, port_id) == BANK_HEADQUARTERS else 98
 		&"item_shop":
 			var tick: int = ctx.state.calendar.tick
-			return 764 if tick >= SECRET_FROM_TICK and tick < SECRET_UNTIL_TICK else 235
+			return 764 if FacilityRules.shop_secret_hours(tick) else 235
 		&"church":
 			var definition: PortDef = ctx.data.port(port_id)
 			return 803 if definition != null and definition.tileset_id == 2 else 91

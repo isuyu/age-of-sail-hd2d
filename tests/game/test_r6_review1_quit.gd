@@ -88,6 +88,35 @@ func test_modified_confirm_requires_exact_chord_without_extra_shift() -> void:
 		assert_true(_answers[0])
 
 
+func test_quit_paper_and_gold_follow_direction_keys() -> void:
+	var prompt := _prompt()
+	await wait_process_frames(3)
+	assert_not_null(prompt._paper)
+	assert_not_null(prompt._seal)
+	var veil := prompt._blocker.get_node(^"Veil") as ColorRect
+	assert_eq(veil.color.a, 0.5)
+	assert_eq(veil.get_global_rect(), get_viewport().get_visible_rect())
+	assert_eq(prompt.no_button().get_theme_color(&"font_color"), ParchmentSkin.INK)
+	await _press_release(KEY_LEFT)
+	assert_true(prompt.yes_button().has_focus())
+	assert_eq(prompt.yes_button().get_theme_color(&"font_color"), ParchmentSkin.INK)
+	assert_eq(prompt.no_button().get_theme_color(&"font_color"), ParchmentSkin.WOOD_TEXT)
+	await _press_release(KEY_RIGHT)
+	assert_true(prompt.no_button().has_focus())
+	assert_eq(prompt.no_button().get_theme_color(&"font_color"), ParchmentSkin.INK)
+	assert_eq(prompt.yes_button().get_theme_color(&"font_color"), ParchmentSkin.WOOD_TEXT)
+
+
+## 挡板挂在问句的同级，单独销毁仍开着的问句也要释放挡板。
+func test_dispose_open_prompt_releases_sibling_blocker() -> void:
+	var prompt: QuitPrompt = _prompt()
+	var blocker: Control = prompt._blocker
+	assert_true(blocker.is_visible_in_tree())
+	prompt.queue_free()
+	await wait_process_frames(2)
+	assert_false(is_instance_valid(blocker))
+
+
 func _bind_confirm(ctrl: bool) -> void:
 	var result: Dictionary = GameInputBindings.rebind(
 		{}, &"app_confirm", "keyboard", _key(KEY_Q, ctrl)

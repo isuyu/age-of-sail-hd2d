@@ -88,19 +88,16 @@ func _key(code: Key) -> void:
 		await wait_process_frames(2)
 
 
-func test_ship_stage_shows_side_ships_and_question() -> void:
+func test_ship_stage_is_one_overview_without_ask() -> void:
 	var answer: Array = []
-	var board: RosterBoard = await _open(_ships(), answer)
+	var board := await _open(_ships(), answer)
 	assert_true(board.visible)
-	assert_not_null(board.get_node_or_null(^"Side"), "左边留着人事子菜单")
-	assert_not_null(board.get_node_or_null(^"Live"))
-	assert_null(board.get_node_or_null(^"Parent"), "选船时还没有选人一栏")
+	assert_eq(board.stack.depth(), 1)
+	assert_not_null(board.stack.top().close_button)
+	assert_null(board.find_child("AskBox", true, false))
+	assert_null(board.find_child("Side", true, false))
 	assert_eq(board.rows().size(), 3)
-	assert_not_null(board.rows()[0].find_child("Ship", true, false), "行首船图")
-	assert_eq(board.ask_text(), host.label(TextRef.ui("fleet.captain.ask_ship")))
-	var side: Node = board.get_node(^"Side")
-	var first: HdListRow = side.find_child("Side0", true, false) as HdListRow
-	assert_true(first.selected, "“船长变更”金底")
+	assert_not_null(board.rows()[0].find_child("Ship", true, false))
 
 
 func test_keys_move_and_submit_ship_uid() -> void:
@@ -117,12 +114,12 @@ func test_keys_move_and_submit_ship_uid() -> void:
 func test_person_stage_keeps_ship_column_with_choice() -> void:
 	var answer: Array = []
 	var board: RosterBoard = await _open(_people(_ships()), answer)
-	var parent: Node = board.get_node_or_null(^"Parent")
-	assert_not_null(parent, "选人时选船一栏照原样留着")
-	var chosen: HdListRow = parent.find_child("Row1", true, false) as HdListRow
+	assert_eq(board.stack.depth(), 2)
+	var parent := board.stack.get_node("Overview") as HdOverlayCard
+	var chosen := parent.find_child("Row1", true, false) as HdListRow
 	assert_true(chosen.selected, "刚选的船金底")
 	assert_eq(board.rows().size(), 3, "键盘焦点只在选人一栏")
-	assert_string_contains(board.ask_text(), "白鸥号")
+	assert_string_contains(board.stack.top().heading.text, "白鸥号")
 	assert_not_null(board.rows()[1].find_child("Tag", true, false), "现任纸签")
 	assert_null(board.rows()[0].find_child("Tag", true, false), "没职务不挂签")
 	await RealInput.press(self, board.rows()[2])
@@ -141,13 +138,18 @@ func test_cancel_goes_back() -> void:
 func test_top_bar_reads_port_and_personnel_then_restores() -> void:
 	var hud: GameHud = GameHud.new()
 	add_child_autofree(hud)
+	hud.set_skin(Theme.new(), HdMenuLayout.art)
+	hud.set_status("里斯本", ["1000 金币"])
+	hud.set_goal(host.label, TextRef.ui("archive.total", [130]))
+	hud.city_menu.busy = func() -> bool: return host.active
+	hud.set_phase(GameFlow.Phase.PORT)
 	await wait_process_frames(2)
+	await RealInput.press(self, hud.city_menu.button)
+	assert_true(hud.command_panel.is_visible_in_tree(), "打开人事前根层命令列已展开")
 	var answer: Array = []
 	await _open(_ships(), answer)
 	assert_string_contains(hud.overlay_title, "人事", "顶栏写“港名－人事”")
 	assert_false(hud.goal_strip.visible, "目标条收起")
-	hud.city_menu.open = true
-	hud.set_overlay(hud.overlay_title + " ")
 	assert_false(hud.command_panel.visible, "根层命令列收起")
 	await _key(KEY_ESCAPE)
 	await wait_process_frames(2)
@@ -159,7 +161,7 @@ func test_focused_row_draws_gold_not_outline() -> void:
 	var answer: Array = []
 	var board: RosterBoard = await _open(_ships(), answer)
 	var row: Button = board.rows()[0]
-	assert_eq(row.get_theme_stylebox(&"focus"), row.get_theme_stylebox(&"normal"), "焦点行只画金底")
+	assert_ne(row.get_theme_stylebox(&"focus"), row.get_theme_stylebox(&"normal"), "焦点环与选中底色独立")
 
 
 func test_window_1920_to_1280_keeps_columns_on_screen() -> void:
@@ -173,11 +175,10 @@ func test_window_1920_to_1280_keeps_columns_on_screen() -> void:
 	UiScale.announce()
 	await wait_process_frames(2)
 	var screen: Rect2 = board.get_viewport_rect().grow(1.0)
-	for path: NodePath in [^"Side", ^"Parent", ^"Live"]:
-		var column: Control = board.get_node_or_null(path) as Control
-		assert_not_null(column, str(path))
-		if column != null:
-			assert_true(screen.encloses(column.get_global_rect()), "%s 不出屏" % path)
+	assert_eq(board.stack.depth(), 2)
+	for card: HdOverlayCard in [board.stack.get_node("Overview"), board.stack.top()]:
+		assert_true(screen.encloses(card.get_global_rect()))
+		assert_eq(card.scale, Vector2.ONE)
 
 
 ## 用户 11-19：线稿小图先嫌发虚、再嫌墨重。定“轻一档”：副文字褐、轮廓约 1.2 屏幕像素，占满行高。
@@ -198,6 +199,9 @@ func test_ship_lineart_thumbnail_inked_and_thickened() -> void:
 	assert_not_null(ship)
 	if ship == null:
 		return
+	assert_true(
+		board.rows()[0].get_global_rect().grow(1).encloses(ship.get_global_rect()), "船图不得越过本行"
+	)
 	var material: ShaderMaterial = ship.material as ShaderMaterial
 	assert_not_null(material, "线稿小图用墨线着色")
 	if material != null:
@@ -205,10 +209,9 @@ func test_ship_lineart_thumbnail_inked_and_thickened() -> void:
 		var thickness: float = material.get_shader_parameter(&"thickness")
 		var footprint: float = material.get_shader_parameter(&"footprint")
 		assert_almost_eq(thickness, 1.2, 0.01, "轮廓约 1.2 屏幕像素")
-		var k: float = UiScale.factor / 1.5
-		var expected: float = 768.0 / (RosterBoard.SHIP_PICTURE.x * k)
+		var expected := maxf(768.0 / ship.size.x, 432.0 / ship.size.y)
 		assert_almost_eq(footprint, expected, 0.05)
-	assert_gte(ship.custom_minimum_size.y, 110.0 * UiScale.factor / 1.5, "小图占满行高")
+	assert_gte(ship.custom_minimum_size.y, board.rows()[0].size.y * 0.90, "小图占满行高")
 
 
 ## 美术小尺寸专用线稿入库后直接用，不再套缩小着色器；未入库时退回大线稿＋着色器（上一条）。
@@ -238,28 +241,89 @@ func test_rc420_row_click_survives_scale_announce() -> void:
 		assert_eq(choice.value, 7)
 
 
-func test_person_can_switch_ship_then_change_personnel_command() -> void:
-	var ships: RosterPickSpec = _ships()
+func test_choose_again_restores_rebuilt_row_and_scroll() -> void:
+	var ships := _ships()
+	for i in 9:
+		ships.options.append(MenuOption.make(2010 + i, TextRef.ui("fleet.ship", ["船%d" % i])))
+		ships.rows.append(ships.rows[0])
 	var got: Array[int] = []
-	var run: Callable = func() -> void:
-		for n: int in 2:
-			var people: Choice = await host.choose(_people(ships))
-			assert_true(people.cancelled)
-			var ship: Choice = await host.choose(ships)
-			if ship.cancelled:
-				break
-			got.append(ship.value)
-		var action: Choice = await host.choose(ships.side)
-		got.append(action.value)
+	var run := func() -> void:
+		var chosen := await host.choose(ships)
+		got.append(chosen.value)
+		var people := _people(ships)
+		people.parent_value = chosen.value
+		var sailor := await host.choose(people)
+		got.append(sailor.value)
+		ships.rows[-1] = {"sub": "新任船长", "ship_type": 1}
+		await host.choose(ships)
 	run.call()
 	await wait_process_frames(4)
-	var board: RosterBoard = A3Screens.of(host).roster
-	await RealInput.press(self, board.get_node("Parent").find_child("Row2", true, false) as Button)
+	var board := A3Screens.of(host).roster
+	var overview := board.stack.top()
+	overview.scroll.scroll_vertical = 9999
+	await wait_process_frames(3)
+	var offset := overview.scroll.scroll_vertical
+	assert_gt(offset, 0)
+	await RealInput.press(self, board.rows()[-1])
+	assert_eq(board.stack.depth(), 2)
+	assert_eq(overview.scroll.scroll_vertical, offset)
+	await RealInput.press(self, board.rows()[2])
 	await wait_process_frames(4)
-	assert_eq(got, [2002])
-	await RealInput.press(self, board.get_node("Side").find_child("Side1", true, false) as Button)
-	await wait_process_frames(4)
-	assert_eq(got, [2002, 1])
+	assert_eq(got, [2018, 7])
+	assert_eq(board.stack.top(), overview)
+	assert_eq(overview.scroll.scroll_vertical, offset)
+	assert_true(board.rows()[-1].has_focus())
+	assert_eq((board.rows()[-1].find_child("Sub", true, false) as Label).text, "新任船长")
+
+
+func test_real_flow_assigns_captain_and_officer() -> void:
+	var data := GameData.load_from(SyntheticData.write_package())
+	var state := GameState.from_dict(data.initial_state())
+	state.party.person_ids.fill(-1)
+	state.party.person_ids[0] = 1
+	state.person(1).post = Person.Post.FIRST_MATE
+	var cargo := ShipRules.inventory(state, 2000)
+	cargo.captain_id = state.player.hero_id
+	var box := GameTextBox.new()
+	add_child_autofree(box)
+	var interaction := GameInteraction.new(host, box)
+	var receipts: Array[StringName] = []
+	interaction.toast = func(ref: TextRef) -> bool:
+		receipts.append(ref.id)
+		return true
+	var session := GameSession.new(data, interaction, EventBus.new())
+	session.adopt(state)
+	var ctx := session.ctx
+	var coordinator := GameUiCoordinator.new()
+	add_child_autofree(coordinator)
+	coordinator.set_process(false)
+	coordinator.session = session
+	host.navigation.coordinator = coordinator
+	var side := OrganizationMenuFlow.menu(ctx, &"city.sidebar.menu27")
+	var board := A3Screens.of(host).roster
+	var flow := PostAssignFlow.new()
+	flow.run_captains(ctx, ctx.services.fleet, side)
+	await wait_process_frames(3)
+	await RealInput.press(self, board.rows()[0])
+	assert_eq(board.stack.depth(), 2)
+	await RealInput.press(self, board.rows()[1])
+	assert_eq(cargo.captain_id, 1)
+	assert_eq(board.stack.depth(), 1)
+	assert_true(board.rows()[0].has_focus())
+	await RealInput.press(self, board.rows()[0])
+	await RealInput.press(self, board.rows()[0])
+	assert_eq(cargo.captain_id, state.player.hero_id)
+	await _key(KEY_ESCAPE)
+	flow.run(ctx, ctx.services.fleet, side)
+	await wait_process_frames(3)
+	await RealInput.press(self, board.rows()[1])
+	assert_eq(board.stack.depth(), 2)
+	await RealInput.press(self, board.rows()[0])
+	assert_eq(state.person(1).post, Person.Post.ACCOUNTANT)
+	assert_eq(receipts.size(), 1)
+	assert_eq(board.stack.depth(), 1)
+	assert_true(board.rows()[1].has_focus())
+	await _key(KEY_ESCAPE)
 	assert_false(host.active)
 
 

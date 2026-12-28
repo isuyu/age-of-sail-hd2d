@@ -30,10 +30,12 @@ float cover(sampler2D sprite, vec2 t, vec2 d) {
 
 void fragment() {
 	float band = smoothstep(focus_band, focus_band + 0.29, abs(SCREEN_UV.y - focus_center));
-	float mask = 0.0;
-	SHARP(0) SHARP(1) SHARP(2) SHARP(3) SHARP(4) SHARP(5) SHARP(6) SHARP(7)
-	SHARP(8) SHARP(9) SHARP(10) SHARP(11) SHARP(12) SHARP(13) SHARP(14) SHARP(15)
-	band *= 1.0 - mask;
+	if (band > 0.001 && sharp_count > 0) {
+		float mask = 0.0;
+		SHARP(0) SHARP(1) SHARP(2) SHARP(3) SHARP(4) SHARP(5) SHARP(6) SHARP(7)
+		SHARP(8) SHARP(9) SHARP(10) SHARP(11) SHARP(12) SHARP(13) SHARP(14) SHARP(15)
+		band *= 1.0 - mask;
+	}
 	COLOR = textureLod(scene_texture, SCREEN_UV, band * strength);
 	if (cheap_glow) {
 		vec3 spread = textureLod(scene_texture, SCREEN_UV, 4.0).rgb;

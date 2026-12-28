@@ -40,9 +40,7 @@ func show_answer() -> Dictionary:
 
 ## 赠礼扣 20 粮：发库存变更事件。
 func test_gift_emits_cargo_changed() -> void:
-	var ctx: FlowContext = context(
-		[{"expect": "confirm:ui:world.gift_confirm", "choose": 1}, show_answer()]
-	)
+	var ctx: FlowContext = context([{"expect": "world.gift", "choose": 1}, show_answer()])
 	await landing(ctx).gift()
 	assert_eq(ctx.state.inventories[0].food, 20)
 	assert_has(_seen, &"economy.cargo_changed", "赠礼后顶栏收得到通知")

@@ -8,6 +8,12 @@ const DETAIL: StringName = &"ship"
 const SHIP: Vector2 = Vector2(448, 252)
 
 
+static func crew_color(row: Dictionary) -> String:
+	if row.crew == 0:
+		return "red"
+	return "gold" if row.crew < row.crew_min else "green"
+
+
 static func fill(card: HdPickCard, option: MenuOption, ui: GameUi) -> void:
 	var list: HdPickList = A3Screens.of(ui).pick_list
 	var spec: PickListSpec = list.spec()
@@ -21,13 +27,27 @@ static func fill(card: HdPickCard, option: MenuOption, ui: GameUi) -> void:
 	var shown: TextureRect = card.find_child("Picture", true, false) as TextureRect
 	if shown != null:
 		ShipArt.fit(shown, SHIP * card.k)
-	var durability: Vector2i = row.get("bar", Vector2i.ZERO)
+	var durability: Vector2i = row.get("durability", row.get("bar", Vector2i.ZERO))
+	var crew := str(row.get("crew", 0))
+	var ink := ParchmentSkin.INK
+	if row.has("crew_max"):
+		crew = "%d/%d" % [row.crew, row.crew_max]
+		if not UiScale.is_compact():
+			# 无底栏的并排船况卡，末行文字避开两侧纸角。
+			var paper := card.get_theme_stylebox(&"panel")
+			paper.content_margin_left = UiScale.ui_px(26)
+			paper.content_margin_right = UiScale.ui_px(26)
+		match crew_color(row):
+			"red":
+				ink = HdPickCard.WARN_INK
+			"gold":
+				ink = Color("905800")
 	(
 		card
 		. pairs(
 			[
 				[TextRef.ui("fleet.bar.durability"), "%d/%d" % [durability.x, durability.y]],
-				[TextRef.ui("fleet.bar.crew"), str(row.get("crew", 0))],
+				[TextRef.ui("fleet.bar.crew"), crew, ink],
 				[
 					TextRef.ui("confirm.cargo"),
 					"%d/%d" % [row.get("used_space", 0), row.get("cargo_capacity", 0)]

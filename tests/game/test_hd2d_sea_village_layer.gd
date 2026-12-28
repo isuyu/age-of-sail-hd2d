@@ -364,3 +364,83 @@ func test_village_light_matches_port_falloff_and_covers_village() -> void:
 	assert_almost_eq(gradient.sample(1.0).a, 0.0, 0.01, "边缘为 0")
 	assert_gte(layer.light_radius_cells * 2.0, layer.width_cells, "柔光直径盖住整簇屋子")
 	glow.free()
+
+
+func test_pending_shaft_tracks_discovery_reload_and_wrapped_chunk() -> void:
+	var camera := _sea_camera(Vector2i(1280, 720))
+	var port_glow := Hd2dSeaPortGlow.new()
+	camera.get_parent().add_child(port_glow)
+	port_glow.modulate = Color.BLACK
+	var layer := _layer()
+	layer.resolver = StubArt.new()
+	layer.attach_glow(port_glow)
+	layer.sites = [{"id": 0, "cell": Vector2i(19, 29)}]
+	var state := GameState.new()
+	var site := DiscoveryState.new()
+	state.discoveries = [site]
+	layer.sync_state(state)
+	var chunk := Hd2dSeaChunk.new()
+	chunk.rect = Rect2(0, 0, 280, 175)
+	chunk.core = Rect2(0, 0, 240, 135)
+	camera.get_parent().add_child(chunk)
+	layer.attach_chunk(chunk)
+	var node: Node3D = chunk.get_node("Village_0")
+	layer.update_glow(camera)
+	assert_false(node.visible)
+	assert_false(node.has_node("SkyLight"))
+	site.rumor = true
+	layer.sync_state(state)
+	layer.update_glow(camera)
+	assert_true(node.visible)
+	var shaft := node.get_node("SkyLight") as MeshInstance3D
+	assert_true(shaft.is_visible_in_tree(), "白天天光随村落显示")
+	assert_eq(shaft.global_position, node.global_position)
+	var mesh := shaft.mesh as QuadMesh
+	var mat := mesh.material as ShaderMaterial
+	assert_eq(mat.shader, Hd2dSeaVillageLayer.SHAFT_SHADER)
+	assert_false(mat.shader.code.contains("depth_test_disabled"))
+	var day: float = mat.get_shader_parameter("night")
+	assert_eq(day, 0.0)
+	assert_true(layer.glow.items.is_empty())
+	var old := site.to_dict()
+	layer.sync_state(state)
+	layer.set_night_amount(1.0)
+	layer.update_glow(camera)
+	assert_true(shaft.is_visible_in_tree(), "搜索失败不改变发现状态，入夜仍有天光")
+	var night: float = mat.get_shader_parameter("night")
+	assert_eq(night, 1.0)
+	assert_eq(layer.glow.items.size(), 1)
+	site.discovered = true
+	layer.sync_state(state)
+	assert_false(shaft.visible, "成功即熄灭，未交报告、可见集合未变")
+	layer.update_glow(camera)
+	assert_true(node.visible)
+	assert_eq(layer.glow.items.size(), 1, "保留暖光")
+	state.discoveries[0] = DiscoveryState.from_dict(old)
+	layer.sync_state(state)
+	assert_true(shaft.is_visible_in_tree(), "读回旧档立即恢复")
+	var original := shaft.global_position
+	chunk.position.x = Hd2dSeaChunkSource.WORLD_W
+	layer.update_glow(camera)
+	assert_eq(shaft.global_position, original + Vector3.RIGHT * Hd2dSeaChunkSource.WORLD_W)
+	camera.position.x += Hd2dSeaChunkSource.WORLD_W
+	layer.update_glow(camera)
+	assert_true(camera.is_position_in_frustum(shaft.global_position), "随环绕后的区块投影")
+	chunk.free()
+	layer.update_glow(camera)
+	assert_false(is_instance_valid(shaft))
+	var next := Hd2dSeaChunk.new()
+	next.rect = Rect2(2160, 0, 280, 175)
+	next.core = Rect2(2160, 0, 240, 135)
+	next.position.x = Hd2dSeaChunkSource.WORLD_W
+	camera.get_parent().add_child(next)
+	layer.attach_chunk(next)
+	layer.update_glow(camera)
+	shaft = next.get_node("Village_0/SkyLight") as MeshInstance3D
+	assert_true(shaft.is_visible_in_tree(), "重挂区块")
+	assert_same(shaft.mesh, mesh)
+	state.discoveries[0].excluded = true
+	layer.sync_state(state)
+	layer.update_glow(camera)
+	assert_false(shaft.visible, "排除的宝图空位不亮")
+	assert_true(layer.glow.items.is_empty())

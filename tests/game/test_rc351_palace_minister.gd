@@ -45,3 +45,31 @@ func test_audience_flag_resets_outside_palace() -> void:
 	view.palace_audience = true
 	view.open_facility(ArtResolver.new(), &"church", 0, "里斯本", "教会", "", 0, &"original:port:0")
 	assert_false(view.palace_audience, "离开王宫：谒见状态清掉")
+
+
+func test_privateer_review_and_grant_follow_speaker_during_audience() -> void:
+	var view := _palace(ArtResolver.new())
+	var minister := view.clerk_id
+	assert_false(minister.is_empty())
+	view.set_dialog_speaker(true, "国王", KING)
+	assert_eq(view.clerk_id, KING)
+	# 当前页未翻走时，关窗也要保留君主名牌和立绘。
+	view.page_token = func() -> int: return 453
+	view.set_dialog_speaker(false, "")
+	await wait_process_frames(2)
+	assert_eq(view.clerk_id, KING)
+	assert_eq(view.nameplate.text, "国王")
+	# 私掠 866、867、868 和 869 都走无人物窗的大臣对白。
+	view.page_token = func() -> int: return 867
+	await wait_process_frames(2)
+	assert_eq(view.nameplate.text, "大臣")
+	assert_eq(view.clerk_id, minister)
+	assert_eq(view.medallion_portrait(), minister)
+	view.set_dialog_speaker(true, "国王", KING)
+	assert_eq(view.nameplate.text, "国王")
+	assert_eq(view.clerk_id, KING, "正式授证时恢复君主")
+	var advisor := &"original:portrait:7"
+	view.set_dialog_speaker(true, "参谋", advisor)
+	assert_eq(view.nameplate.text, "参谋")
+	assert_eq(view.medallion_portrait(), advisor, "已有证或钱不够时保留参谋像章")
+	assert_ne(view.clerk_id, KING)

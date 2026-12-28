@@ -3,7 +3,8 @@ class_name GameMain
 extends Node
 signal boot_failed
 signal flow_finished(result: FlowResult)
-## 默认数据目录；开发运行时可用 --data=<目录> 或环境变量 NEWKOUKAI2_DATA 覆盖（resolve_content_directory）。
+const PreferenceUpdates = preload("res://game/ui/preference_updates.gd")
+const Haptics = preload("res://game/input/mobile_haptics.gd")
 const DEFAULT_CONTENT: String = "res://data"
 ## 进港加载遮罩：管线编译连续这么多帧不再增加才算就绪；最多等这么多帧（_hide_loading_when_stage_ready）。
 const STABLE_FRAMES: int = 3
@@ -22,8 +23,7 @@ var stage: Node
 var settings: AppSettings
 var preferences: Dictionary
 var presentation: GameUiCoordinator
-## A2 海上：快捷环、目标船圈、侦察范围框、“靠港”小钮与海上视图指引层的接线。
-var sea_quick: SeaQuickLink
+var sea_quick: SeaQuickLink  ## 点船、追踪、靠港与战术静止。
 var combat_host: CombatViewHost
 var shutdown: GameShutdown
 var music: MusicPlayer
@@ -39,8 +39,7 @@ var notice_feed: NoticeFeed = NoticeFeed.new()
 ## 甲级大事卡（授爵、海战胜利、伙伴加入、俘获敌船）：正中弹出、暂停、排队，见 MajorCards。
 var major_cards: MajorCards
 var major_feed: MajorFeed = MajorFeed.new()
-## 共用地图面板（宝图）。
-var map_panel: MapPanel
+var map_panel: MapPanel  # 共用地图面板（宝图）。
 ## hd2d.md §11.2：阶段场景只经 ViewSet 选择；测试可在加入场景树前注入。
 var views: ViewSet
 var replay: StoryReplay
@@ -49,23 +48,20 @@ var _fallback_stage: StageResolver
 ## 剧情说话人名字表（RC-044 配套，#800）；现场剧情与回想重看共用。
 var _stages: Node
 var _smoke_title: bool = false
-## 舞台视图共用的素材解析器：新建要读清单与索引（约 50 毫秒），每次切换舞台都建会造成长帧
-## （docs/release/perf.md）。内容目录变了才重建。
+## 舞台共用素材解析器，仅内容目录变化时重建，避免切换时读清单与索引耗时约 50 毫秒（docs/release/perf.md）。
 var _stage_art: ArtResolver
 ## 进港加载遮罩的等待状态（_on_loading_frame 每帧推进）。
 var _loading_started: int = 0
 var _loading_compiled: int = 0
 var _loading_stable: int = 0
 var _loading_frames: int = 0
-## 开局进港的不透明底板（P0“进入游戏卡顿”）：切舞台、搭城、首帧编译的冻结都落在它后面，舞台就绪才和
-## loading 文字一起收起。挂在界面根节点、紧贴 loading 之下。
+## 开局进港时，界面根节点下紧贴 loading 的不透明底板遮住切舞台、搭城和首帧编译的卡顿，舞台就绪后与 loading 一起收起。
 var _curtain: LoadingCurtain
 ## 开场章题卡（A4④）：盖在加载遮罩上面，舞台就绪后停够时间才收。
 var _chapter: OpeningChapterCard
 
 
-## p0（10-24）：开发运行（非导出模板）且仍是默认目录时，先认 --data=<目录>/--data <目录>，
-## 再认环境变量 NEWKOUKAI2_DATA；导出包与显式注入的目录不变。
+## 开发时仅默认目录可由 --data=<目录>/--data <目录> 覆盖，其次取 NEWKOUKAI2_DATA；导出包与注入目录不变。
 static func resolve_content_directory(
 	current: String, arguments: PackedStringArray, environment: String, exported: bool
 ) -> String:
@@ -99,7 +95,7 @@ func _ready() -> void:
 		)
 	_smoke_title = "--smoke-title" in OS.get_cmdline_user_args()
 	# 输入诊断（RC-063、RC-247）与逐帧日志（门槛④），默认关。
-	DiagTools.install(get_tree().root)
+	DiagTools.install(get_tree().root, platform)
 	if views == null:
 		views = ViewSet.from_environment()
 	shutdown = GameShutdown.new()
@@ -119,9 +115,8 @@ func _ready() -> void:
 	original_sfx = OriginalSfxPlayer.new()
 	original_sfx.data_root = content_directory
 	add_child(original_sfx)
-	var original_sfx_enabled: bool = preferences["original_sfx"]
-	original_sfx.set_enabled(original_sfx_enabled)
 	platform_hook.audio_pause_callback = func(paused: bool) -> void:
+		Haptics.set_paused(paused)
 		music.set_paused(paused)
 		original_sfx.set_paused(paused)
 	shutdown.prepared.connect(original_sfx.stop)
@@ -129,7 +124,7 @@ func _ready() -> void:
 	ui_sfx = UiSfxPlayer.new()
 	add_child(ui_sfx)
 	shutdown.prepared.connect(ui_sfx.stop)
-	_apply_volume()
+	_apply_feedback()
 	var window_settings: Dictionary = preferences["window"]
 	var previous_window: Dictionary = window_settings.duplicate(true)
 	preferences["window"] = platform.apply_startup_window(window_settings)  # 命令行指定项不被偏好盖掉
@@ -157,6 +152,7 @@ func _ready() -> void:
 	presentation.loading.add_sibling(_chapter)
 	_chapter.set_art(presentation.resolver)
 	_chapter.closed.connect(_chapter_closed)
+	presentation._thumbnail.watch_covers([_curtain, _chapter, presentation.loading, ui._panel])
 	presentation.preferences_changed.connect(_preferences_changed)
 	presentation.quit_prompt.ui_sound.connect(ui_sfx.play)
 	presentation.quit_confirmed.connect(platform_hook.suspend_and_quit)
@@ -173,7 +169,7 @@ func _ready() -> void:
 	presentation.preferences_panel.save_apply = _apply_save_setting
 	var portraits: DialogPortraits = DialogPortraits.new()
 	add_child(portraits)
-	portraits.resolver = ArtResolver.new(content_directory)
+	portraits.resolver = presentation.resolver
 	portraits.text_box = text_box
 	portraits.anchor = _dialog_anchor
 	portraits.plate_style = _dialog_plate_style
@@ -185,17 +181,18 @@ func _ready() -> void:
 	# RC-175：换成没有头像的说话人（侍从、港口官员）时像章收起，正文同样要还回位置。
 	portraits.speaker_changed.connect(_narration_clear.unbind(3))
 	interaction.portraits = portraits
+	ui.clearance.bind_portraits(portraits)
 	interaction.portrait_key = _dialog_portrait_key
 	interaction.facility_cue = _facility_cue
 	interaction.cue_label = _cue_label
 	# B2（11-02，现代化）：进港自动存档成功时右下角短时角标。
 	autosave_badge = AutosaveBadge.new()
 	add_child(autosave_badge)
-	autosave_badge.set_art(ArtResolver.new(content_directory))
+	autosave_badge.set_art(presentation.resolver)
 	autosave_badge.dialog_rect = _open_dialog_rect
 	notice_cards = NoticeCards.new()
 	add_child(notice_cards)
-	notice_cards.set_art(ArtResolver.new(content_directory))
+	notice_cards.set_art(presentation.resolver)
 	# 开场章题卡在场时短讯（“已自动存档”等）先等，进港后再出。
 	notice_cards.blocked = func() -> bool: return text_box.active or ui.active or _chapter.is_open()
 	notice_cards.avoid = _notice_avoid
@@ -207,20 +204,29 @@ func _ready() -> void:
 		var menu: SeaMenu = presentation.hud.sea_menu
 		presentation.overlay.picture_toggled.connect(func(shown: bool) -> void: menu.quiet = shown)
 	notice_cards.more_text = func(n: int) -> String: return ui.label(TextRef.ui("notice.more", [n]))
-	interaction.hold_text = notice_cards.centered_busy
+	notice_cards.portrait = func() -> Rect2: return ui.facility_view.clerk.get_global_rect()
+	notice_cards.header = func() -> float:
+		var stage := ui.facility_view
+		return (
+			stage.hd_bar.get_global_rect().end.y
+			if is_instance_valid(stage) and stage.visible
+			else 0.0
+		)
 	major_cards = MajorCards.new()
 	add_child(major_cards)
-	major_cards.set_art(ArtResolver.new(content_directory))
+	major_cards.set_art(presentation.resolver)
 	# 剧情进行中也先等：剧情换页之间对话框会短暂收起，不能趁这时弹出、吃掉玩家的确认键。
 	major_cards.blocked = func() -> bool:
 		return text_box.active or ui.active or (story != null and story.active)
 	major_cards.pause = presentation._pause_travel
-	major_cards.hint_text = func() -> String: return ui.label(TextRef.ui("notice.major.continue"))
+	major_cards.hint_text = func() -> String:
+		return ui.label(MajorCards.continue_hint(ui.current_device()))
 	major_cards.prepare = func(card: Dictionary) -> Dictionary:
 		return major_feed.refresh(session.ctx, ui.label, card) if session != null else card
 	map_panel = MapPanel.new()
-	map_panel.art = ArtResolver.new(content_directory)
+	map_panel.art = presentation.resolver
 	add_child(map_panel)
+	map_panel.destination_picked.connect(ui.navigation.walk_to_door.unbind(1))
 	interaction.map_panel = map_panel
 	presentation.map_open = map_panel.is_open
 	ui.facility_view.gamble.labeler = ui.label
@@ -230,7 +236,7 @@ func _ready() -> void:
 	add_child(story)
 	var overlay: StoryOverlay = StoryOverlay.new()
 	overlay.cue_label = _cue_label
-	story.setup(overlay, text_box, ArtResolver.new(content_directory))
+	story.setup(overlay, text_box, presentation.resolver)
 	# C4 第 4 步：室内剧情的立绘按时段乘色，与设施店员同一规则（底图层算好交给演出层）。
 	FacilityStoryBackdrop.of(presentation).tint_changed.connect(overlay.set_light_tint)
 	story.set_skip_label(ui.label(TextRef.ui("story.skip")))
@@ -250,7 +256,7 @@ func _ready() -> void:
 	replay_overlay.cue_label = _cue_label
 	replay_overlay.solo_always = true
 	replay_overlay.canvas_layer = HdTitleScreen.LAYER + 1
-	replay.setup(replay_overlay, text_box, ArtResolver.new(content_directory))
+	replay.setup(replay_overlay, text_box, presentation.resolver)
 	replay.cue_for = _replay_cue
 	replay.fallback_backdrop = _replay_backdrop
 	replay.presenter.set_skip_label(ui.label(TextRef.ui("story.skip")))
@@ -283,7 +289,7 @@ func _open_map_fragment(fragment: Dictionary) -> void:
 	map_panel.open_treasure(column, row)
 
 
-## 情报第 9 项海港地图（core InfoMenuFlow._harbor_map）：整张城市图、现行设施名与玩家站位，只读。
+## 情报、目标条和港名旁的地图钮共用海港地图，关图选门后交回街景寻路。
 func _open_harbor_map() -> void:
 	if map_panel == null or session == null or session.ctx.services.city == null:
 		return
@@ -300,7 +306,7 @@ func _open_harbor_map() -> void:
 	var goals: Array[int] = TaskGoal.strip_targets(session.ctx)
 	# A2 城市 07：卷轴标题同情报第 9 项“海港地图”。
 	map_panel.title = ui.label(InformationText.menu(InfoMenuFlow.OFFSETS[InfoMenuFlow.HARBOR_MAP]))
-	map_panel.footer = ui.label(TextRef.ui("harbor_map.footer"))
+	map_panel.footer = ui.label(TextRef.ui(MapPanel.footer_key()))
 	map_panel.open_city(walk.map, tiles, walk.position(), harbor_labels(walk.map, ui, goals))
 
 
@@ -344,7 +350,7 @@ func boot() -> void:
 		return
 	var data: GameData = injected_data
 	if data == null:
-		data = GameData.load_installed(content_directory)
+		data = GameData.load_installed(content_directory, true)
 	Hd2dCityBuildJob.warm_at_boot(presentation.loading)  # RC-409：底板盖着预读城市几何体形状，再收起
 	if data == null:
 		boot_failed.emit()
@@ -369,19 +375,20 @@ func boot() -> void:
 	session = GameSession.new(
 		data, input, events, content_directory if injected_data == null else "", _seconds
 	)
-	# 单挑默认走甲板读招（duel-deck.md，用户 11-09 定、11-10 起逐步验收；RC-290/292：发布包原来仍是暗牌）。
-	# 命令行 --duel=classic 退回原版三按钮，只供对照与排查；其他 --duel= 取值（含已退役的 cards）打警告、落到甲板读招。
+	# 单挑默认走甲板读招，--duel=classic 只供对照与排查（RC-290/292）。
 	session.duel_rules = _duel_rules(OS.get_cmdline_user_args())
+	session.extended.apply(preferences)
 	session.deck_tutorial = not preferences["duel_tutorial_seen"]
 	CityGuide.attach(self)
 	music.bind_events(events, session)
 	original_sfx.bind_events(events)
+	events.emitted.connect(Haptics.on_event)
 	session.music_can_toggle = music.protocol.can_toggle
 	session.sfx_wait = _wait_original_sfx
 	session.combat_presentation = _present_combat_sfx
 	session.ending_presenter = _present_ending
 	presentation.attach_session(session)
-	combat_host.configure(session, interaction, ui, ArtResolver.new(content_directory))
+	combat_host.configure(session, interaction, ui, presentation.resolver)
 	combat_host.speed = preferences["anim_speed"]
 	interaction.step_input_changed.connect(session.set_step_input)
 	platform.on_suspend(_save_suspend)
@@ -406,11 +413,11 @@ func boot() -> void:
 ## 现代片头：只在 HD 皮肤、正常启动时放一次（测试注入数据、冒烟与无头运行不放）。
 ## 片头配乐分轨就是标题曲开头，放完或跳过后标题曲从片头停下的位置接上；文件缺失或放不起来直接进标题（opening_video.gd）。
 func _play_opening() -> void:
-	if injected_data != null or _smoke_title:
-		return
-	if not OpeningVideo.available():
+	if injected_data != null or _smoke_title or not OpeningVideo.available():
 		return
 	var opening: OpeningVideo = OpeningVideo.new()
+	if UiScale.mobile_layout and ui != null and ui.text_service != null:
+		opening.skip_hint_text = ui.text_service.plain(TextRef.ui("story.skip"))
 	opening.hold = func() -> bool: return presentation.quit_prompt.visible
 	add_child(opening)
 	var pos: float = await opening.play(OpeningVideo.PATH, OpeningVideo.MUSIC_PATH, music.data_root)
@@ -453,11 +460,7 @@ func _event(event: GameEvent) -> void:
 			and session.ctx != null
 		):
 			music.protocol.enabled = session.ctx.state.settings.enabled_option_2
-		if event.type == &"combat.started":
-			music.request_scene_fallback(&"battle")
-		elif event.type == &"combat.duel_started":
-			music.request_scene_fallback(&"duel")
-		elif event.type == &"app.phase_changed" and event.data["phase"] == GameFlow.Phase.SEA:
+		if event.type == &"app.phase_changed" and event.data["phase"] == GameFlow.Phase.SEA:
 			music.request_scene_fallback(&"sea", session.ctx.state.player.hero_id)
 	presentation.on_event(event)
 	if session != null:
@@ -521,17 +524,14 @@ func _event(event: GameEvent) -> void:
 			LoadingPulse.start(presentation.loading)
 		switch_stage(phase)
 		LoadingPulse.stop()
-		_lock_stage(_chapter.is_open())
 		var entered: Node = stage.get_node_or_null("View") if is_instance_valid(stage) else null
-		if (
-			not presentation.loading.visible
-			and entered != null
-			and entered.has_method("is_building")
-			and entered.call("is_building")
-		):
-			# 海上进港等没有开局遮罩的切换：城市后台搭建期间舞台只露背景色（界面审查 V3 的纯蓝画面），
-			# 同样挂底板和“读取中”，舞台就绪再收起。
+		var building: bool = (
+			entered != null and entered.has_method("is_building") and entered.call("is_building")
+		)
+		if not presentation.loading.visible and building:
+			# V3：舞台搭建期间挂底板，避免露出纯蓝背景。
 			_show_loading()
+		_lock_stage(_chapter.is_open())
 		if presentation.loading.visible:
 			_hide_loading_when_stage_ready.call_deferred()
 	elif is_instance_valid(stage):
@@ -546,10 +546,12 @@ func _show_loading(key: String = "startup.loading") -> void:
 	presentation.loading.show_now()
 
 
-## 开场章题卡在场期间舞台不响应移动（按住的方向键、摇杆、点地面都不走）；收卡当帧放开。
+## 海上加载和章题卡都撤下后才放行，城市仍按章题卡开关。
 func _lock_stage(locked: bool) -> void:
 	var view: Node = stage.get_node_or_null("View") if is_instance_valid(stage) else null
-	if view != null and view.has_method("set_input_paused"):
+	if view is Hd2dSeaView:
+		(view as Hd2dSeaView).stage_locked = locked or presentation.loading.visible
+	elif view != null and view.has_method("set_input_paused"):
 		view.call("set_input_paused", locked)
 
 
@@ -574,7 +576,7 @@ func _hide_loading_when_stage_ready() -> void:
 func _on_loading_frame() -> void:
 	_loading_frames += 1
 	var view: Node = stage.get_node_or_null("View") if is_instance_valid(stage) else null
-	if Hd2dCityPipelinePrewarm.pending(view):
+	if Hd2dCityPipelinePrewarm.pending(view) or Hd2dSeaPipelinePrewarm.pending(view):
 		_loading_stable = 0
 	else:
 		var now: int = _pipeline_compilations()
@@ -583,11 +585,14 @@ func _on_loading_frame() -> void:
 	if _loading_stable < STABLE_FRAMES and _loading_frames < LOADING_FRAME_CAP:
 		return
 	Hd2dCityPipelinePrewarm.finish(view)
+	Hd2dSeaPipelinePrewarm.finish(view)
 	Hd2dCityCameraZoom.snap_if_city(view)
 	get_tree().process_frame.disconnect(_on_loading_frame)
 	presentation.loading.hide()
 	_curtain.hide()
 	_chapter.stage_ready()
+	if view is Hd2dSeaView:
+		_lock_stage(_chapter.is_open())
 	presentation.loading.text = ui.label(TextRef.ui("startup.loading"))
 	var waited: int = Time.get_ticks_msec() - _loading_started
 	print("NK2_PHASE stage_ready waited=%dms pipelines=%d" % [waited, _loading_compiled])
@@ -677,19 +682,9 @@ func _layout_stage() -> void:
 
 
 func _preferences_changed(values: Dictionary) -> void:
+	var previous: Dictionary = preferences
 	preferences = values
-	var original_sfx_enabled: bool = preferences["original_sfx"]
-	original_sfx.set_enabled(original_sfx_enabled)
-	story.set_skip_label(ui.label(TextRef.ui("story.skip")))
-	replay.presenter.set_skip_label(ui.label(TextRef.ui("story.skip")))
-	_apply_volume()
-	_apply_quality()
-	combat_host.apply_preferences(values)
-	if is_instance_valid(stage):
-		var current: Node = stage.get_node_or_null("View")
-		if current != null and current.has_method("configure"):
-			var speed: float = preferences["anim_speed"]
-			current.call("configure", session, _stage_resolver(), speed)
+	PreferenceUpdates.apply_runtime(self, previous)
 
 
 func _menu_requested(menu: MenuSpec) -> void:
@@ -735,14 +730,18 @@ func suspend_point() -> StringName:
 	return &""
 
 
-## 平台退出和外部验证共用；仅装配清理助手，不改游戏返回语义。
-## 测试收尾：照关窗走退出准备，再展开非保护点挂起的流程（GameShutdown.unwind）。
+## 平台退出与测试收尾共用，先做关窗准备，再展开非保护点挂起的流程（GameShutdown.unwind）。
 func prepare_shutdown() -> void:
 	await shutdown.prepare()
 	await shutdown.unwind()
 
 
-func _apply_volume() -> void:
+func _apply_feedback() -> void:
+	music.set_music_pack(str(preferences.get("music_pack", "remaster")))
+	var sfx_enabled: bool = preferences["original_sfx"]
+	var haptics_enabled: bool = preferences["haptics"]
+	original_sfx.set_enabled(sfx_enabled)
+	Haptics.configure(haptics_enabled)
 	var volume: Dictionary = preferences["volume"]
 	var music_volume: int = volume["music"]
 	var sfx_volume: int = volume["sfx"]
@@ -769,6 +768,9 @@ func _apply_quality() -> void:
 func _apply_sea_preferences(view: Node) -> void:
 	if view is Hd2dSeaView:
 		var sea: Hd2dSeaView = view as Hd2dSeaView
+		var fog: bool = preferences.get("sea_survey_fog", false)
+		if sea.ground != null:
+			sea.ground.survey.set_enabled(sea, fog)
 		var gradual: bool = preferences.get("sea_steering", false)
 		if sea.controls != null and sea.controls.steering.enabled != gradual:
 			sea.controls.release_held()
@@ -864,8 +866,7 @@ func _facility_cue(kind: DialogPortrait.Kind, id: int, text_key: String, variant
 	return stage.facility_line(state, kind, id, text_key, variant, owner)
 
 
-## C4：说话人解析。正常游戏用会话剧情目录装好的那份；会话没装剧情目录（走查用例注入数据）时，
-## 按数据目录只装说话人表，设施与回想照样认人。
+## C4：正常游戏用会话剧情目录解析说话人。会话未装剧情目录时（如走查注入数据），只从数据目录加载说话人表，供设施与回想认人。
 func _stage() -> StageResolver:
 	if session == null or session.ctx == null or session.ctx.services == null:
 		return null
@@ -901,8 +902,6 @@ func _dialog_portrait_key(kind: DialogPortrait.Kind, id: int) -> StringName:
 	return PortraitIds.dialog(session.ctx.state, kind, id, world.get_port_owner)
 
 
-## 旁白收起名牌与像章后，设施里的文字框也要把让给它们的上边、左边还回来（反之亦然）。
-## 旁白在本页打字前就切换，这时文字框可能还没开页：先改让位，开页排版时就用上。
 ## 设施里短讯卡要避开的矩形（HD 皮肤）：对白框，有菜单时加菜单；不在设施里为空。
 func _notice_avoid() -> Array[Rect2]:
 	var rects: Array[Rect2] = []
@@ -966,7 +965,6 @@ func ending_seen(key: String) -> bool:
 	return seen.has(key)
 
 
-## RC-260：设置面板里的存档设置（背景音乐、镜头跟船、自动航行快慢）；没有局时不列这三行。
 ## 单挑新手引导走完或跳过：记进偏好，之后（含读档重建服务）不再自动出现。
 func _remember_duel_tutorial() -> void:
 	if session != null:

@@ -189,7 +189,10 @@ func _build() -> void:
 	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	paper.add_theme_stylebox_override(&"panel", HdPaper.panel(_art, _k, Vector2.ZERO))
 	add_child(paper)
-	_put(paper, PANEL)
+	var bounds: Rect2 = PANEL
+	if UiScale.mobile_layout:
+		bounds.size.y = FOOT_Y - PANEL.position.y + _foot_height() / _k + 24.0
+	_put(paper, bounds)
 	_title()
 	_header()
 	_clip = Control.new()
@@ -275,6 +278,13 @@ func _header() -> void:
 		x += COLUMNS[index]
 
 
+func _foot_height() -> float:
+	var height: float = FOOT_HEIGHT * _k
+	if UiScale.mobile_layout:
+		height = maxf(height, minf(150 * _k, ceilf(UiScale.device_factor * 44)))
+	return height
+
+
 func _footer() -> void:
 	_cancel = _foot_button("CancelCapture", "bindings.cancel_rebind", "quiet", 220.0, _stop_capture)
 	_reset = _foot_button("ResetBindings", "bindings.reset", "quiet", 300.0, _ask_reset)
@@ -300,7 +310,7 @@ func _foot_button(
 			style.set_content_margin_all(0)
 			button.add_theme_stylebox_override(state, style)
 	button.add_theme_stylebox_override(&"focus", HdKeyCell.frame(_k, 4.0))
-	button.size = Vector2(width, FOOT_HEIGHT) * _k
+	button.size = Vector2(width * _k, _foot_height())
 	button.pressed.connect(action)
 	button.focus_entered.connect(_focus_changed)
 	button.mouse_entered.connect(_hover.bind(button))
@@ -416,6 +426,8 @@ func _row(action: StringName, wide: float) -> Control:
 		made.device = DEVICES[index]
 		tallest = maxf(tallest, made.custom_minimum_size.y)
 		pair.append(made)
+	if UiScale.mobile_layout:
+		tallest = maxf(tallest, ceilf(44 * UiScale.device_factor))
 	var tall: float = ceilf(maxf(maxf(ROW_HEIGHT * _k, ROW_FLOOR), tallest + 14.0 * _k))
 	row.size = Vector2(wide, tall)
 	var title: Label = HdWidgets.line(
@@ -517,7 +529,9 @@ func _refresh() -> void:
 func _refresh_note() -> void:
 	if not is_instance_valid(_note):
 		return
-	var words: String = _label("bindings.note.cell")
+	var words: String = _label(
+		"bindings.note.cell.touch" if UiScale.mobile_layout else "bindings.note.cell"
+	)
 	if is_instance_valid(_waiting):
 		words = _label("bindings.note.waiting", [_label("bindings." + String(_waiting.action))])
 	else:

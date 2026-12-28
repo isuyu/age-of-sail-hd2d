@@ -1,25 +1,25 @@
 {
   "schema": "age-of-sail-hd2d-assets/v1",
   "repo": "zhangqi84/age-of-sail-hd2d",
-  "release_tag": "v0.9.5-oss",
+  "release_tag": "v0.9.7-oss",
   "packs": [
     {
       "name": "assets-hd2d",
       "filename": "assets-hd2d.zip",
       "description": "HD-2D 城市/海上/海战/单挑 3D 与精灵美术资产（content/art/hd2d/）",
       "file_count": 1431,
-      "size": 1536790743,
-      "sha256": "27efd06569c0a7c2284bca7dfe138bd9e5e18fc9f662413c721012dfb1bc4728",
-      "url": "https://github.com/zhangqi84/age-of-sail-hd2d/releases/download/v0.9.5-oss/assets-hd2d.zip"
+      "size": 1536787561,
+      "sha256": "738a5eaf9b185815632e56de3adb255eab46d386b79a0a37b4a8284792e96993",
+      "url": "https://github.com/zhangqi84/age-of-sail-hd2d/releases/download/v0.9.7-oss/assets-hd2d.zip"
     },
     {
       "name": "assets-shared",
       "filename": "assets-shared.zip",
       "description": "共享界面/立绘/设施/结局/片头视频、HD 字库与 11 首纯原创配乐",
-      "file_count": 2188,
-      "size": 1296469232,
-      "sha256": "30ce11721db195b78517ff73e698f987b876bb0eb141a5a69ddb54aa59ebb33b",
-      "url": "https://github.com/zhangqi84/age-of-sail-hd2d/releases/download/v0.9.5-oss/assets-shared.zip"
+      "file_count": 2192,
+      "size": 1296558430,
+      "sha256": "22c8c7c4c98d2aa6673f3c6250f3e432e36aa1b77e7feee50187cfaa7d265365",
+      "url": "https://github.com/zhangqi84/age-of-sail-hd2d/releases/download/v0.9.7-oss/assets-shared.zip"
     }
   ]
 }

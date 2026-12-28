@@ -124,6 +124,12 @@ func test_gift_name_rename_after_default_prompt_without_second_gift_or_payment()
 			var source: StringName = event.data.source
 			assert_eq(source, &"palace")
 	assert_eq(acquisitions, 1)
+	ctx.state.party.person_ids[1] = 2
+	ctx.state.person(2).post = Person.Post.UNASSIGNED
+	ui.choices = [Choice.answer(1)]
+	await ShipyardDeliveryFlow.run(ctx, 0)
+	assert_eq(ShipRules.inventory(ctx.state, result.value).captain_id, 2, "王宫赠船优先待命")
+	assert_eq(ctx.state.person(1).post, Person.Post.FIRST_MATE)
 
 
 ## ACC-M06-SHIPYARD-C20、ACC-X-STAGED-CANCEL-C18
@@ -259,7 +265,7 @@ func test_fortune_rejected_or_poor_never_charges() -> void:
 
 
 ## ACC-M06-SERVICE-C31
-func test_fortune_career_byte_level_and_rank9_read_adjacent_word() -> void:
+func test_fortune_career_byte_level_and_rank9_shows_maximum() -> void:
 	var ctx: FlowContext = context()
 	ctx.state.player.money = 50
 	ui.choices = [Choice.answer(1)]
@@ -280,7 +286,7 @@ func test_fortune_career_byte_level_and_rank9_read_adjacent_word() -> void:
 	assert_eq(rows.size(), 3, "航海、战斗、爵位三行")
 	assert_eq(_fortune_value(rows, 0).args, [65535], "航海按字节等级")
 	assert_eq(_fortune_value(rows, 1).args, [65535], "战斗按字节等级")
-	assert_eq(_fortune_value(rows, 2).args, [14400], "爵位9读相邻字")
+	assert_eq(_fortune_value(rows, 2).id, &"ui:fortune.card.max_rank")
 	assert_eq(ctx.state.player.money, 0)
 
 
@@ -314,13 +320,32 @@ func test_fortune_love_uses_first_eligible_and_only_high_favor_name() -> void:
 
 
 ## ACC-M06-TRADE-C48
+func test_shop_at_two_keeps_regular_items_and_adds_secret_once() -> void:
+	var ctx: FlowContext = context()
+	ctx.state.calendar.tick = 6
+	var port: PortState = ctx.state.port(0)
+	port.shop_item_ids = [0, 1, 2]
+	port.secret_item_id = 3
+	var desk: TradeDeskSpec = TradeDeskSpec.start(&"shop_buy")
+	TradeDeskRows.shop_buy(ctx, 0, desk)
+	assert_eq(desk.rows.size(), 4)
+	assert_eq(ctx.services.economy.item_shop_offers(0), [0, 1, 2, 3])
+	for secret: int in [1, -1, 99999]:
+		port.secret_item_id = secret
+		assert_eq(ctx.services.economy.item_shop_offers(0), [0, 1, 2])
+	assert_eq(port.shop_item_ids, [0, 1, 2])
+
+
+## ACC-M06-TRADE-C48
 func test_shop_secret_hours_and_duplicate_category_seven_boundary() -> void:
 	var ctx: FlowContext = context()
 	ctx.state.port(0).shop_item_ids = [0, -1, 1]
 	ctx.state.port(0).secret_item_id = 2
-	for tick: int in [5, 6, 11, 12]:
+	for tick: int in [5, 6, 7, 8, 9, 11, 12, 24]:
 		ctx.state.calendar.tick = tick
-		assert_eq(ctx.services.economy.item_shop_offers(0), [2] if tick in [6, 11] else [0, 1])
+		assert_eq(
+			ctx.services.economy.item_shop_offers(0), [0, 1, 2] if tick in [6, 7, 8] else [0, 1]
+		)
 	ctx.state.party.item_ids[0] = 0
 	var rows: Array = ctx.data.rows_for_test(&"items")
 	rows[0].category = 6

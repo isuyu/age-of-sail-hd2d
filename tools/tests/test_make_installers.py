@@ -105,10 +105,17 @@ def test_iss_key_directives():
 def test_iss_installs_every_dist_file(mi):
     text = ISS.read_text(encoding="utf-8-sig")
     for name in mi.WIN_FILES + mi.WIN_TEXTS:
+        if name == "MANIFEST.txt":
+            continue  # 随包清单已追加存档工具，和工具一起上传
         assert f'Source: "{{#Src}}\\{name}"' in text, name
     art = next(line for line in text.splitlines() if "\\art.pck" in line)
     assert "nocompression" in art, "art.pck 压不动，原样存放"
     files = text.split("\n[Files]\n")[1].split("\n[Icons]\n")[0]
+    assert 'Source: "MANIFEST.txt"; DestDir: "{app}"' in files
+    assert (
+        f'Source: "{mi.SAVE_SOURCE.name}"; DestDir: "{{app}}"; DestName: "{mi.SAVE_TOOL}"'
+        in files
+    )
     assert 'Source: "{#Src}\\how-to-open.txt"' in files, (
         "README 指向 how-to-open，安装版也带上"
     )
@@ -150,8 +157,30 @@ def test_windows_commands_pass_versions(mi, tmp_path):
     assert steps[-1].startswith("scp win:") and steps[-1].endswith(str(plan.dist) + "/")
 
 
+def test_setup_stages_save_tool_without_building_zip(mi, tmp_path, monkeypatch):
+    plan = _plan(mi, _fake_dist(tmp_path, mi))
+    staged = {}
+
+    def run(argv, **kwargs):
+        if str(ISS) in argv:
+            for name in ("save_tool.cmd", "MANIFEST.txt"):
+                path = plan.work / "windows" / name
+                assert str(path) in argv
+                staged[name] = path.read_bytes()
+        if argv[0] == "scp" and argv[1].startswith("win:"):
+            plan.target("setup").write_bytes(b"setup")
+
+    monkeypatch.setattr(mi.subprocess, "run", run)
+    mi.build_setup(plan, "C:/ISCC.exe")
+    with zipfile.ZipFile(mi.build_zip(plan)) as archive:
+        top = f"NewKoukai2-{plan.version}/"
+        assert staged["save_tool.cmd"] == archive.read(top + mi.SAVE_TOOL)
+        assert staged["MANIFEST.txt"] == archive.read(top + "MANIFEST.txt")
+
+
 def test_portable_zip(mi, tmp_path):
     plan = _plan(mi, _fake_dist(tmp_path, mi))
+    original = (plan.dist / "windows/MANIFEST.txt").read_bytes()
     target = mi.build_zip(plan)
     assert target == plan.dist / "newkoukai2-0.9.0-rc30-windows.zip"
     with zipfile.ZipFile(target) as archive:
@@ -160,6 +189,22 @@ def test_portable_zip(mi, tmp_path):
         assert {top + n for n in mi.WIN_FILES} <= names, "四个文件同在一个文件夹"
         assert top + "how-to-open.txt" in names and top + "MANIFEST.txt" in names
         assert archive.getinfo(top + "art.pck").compress_type == zipfile.ZIP_STORED
+        tool = top + "大航海2RE-存档备份与还原.cmd"
+        assert archive.getinfo(tool).flag_bits & 0x800
+        assert [n for n in archive.namelist() if n.endswith(".cmd")] == [tool]
+        script = archive.read(tool)
+        assert script.startswith(b"@echo off\r\n")
+        assert b"\n" not in script.replace(b"\r\n", b"")
+        assert script.decode("utf-8").replace("\r\n", "\n") == mi.SAVE_SOURCE.read_text(
+            encoding="utf-8"
+        )
+        assert archive.namelist().count(top + "MANIFEST.txt") == 1
+        archive.extractall(tmp_path / "unzip")
+        extracted = tmp_path / "unzip" / top
+        assert mi.verify_manifest(extracted, True) == len(names) - 1
+        assert mi.SAVE_TOOL in {row[2] for row in mi.read_manifest(extracted)[1]}
+    assert original == (plan.dist / "windows/MANIFEST.txt").read_bytes()
+    assert not (plan.dist / "windows" / mi.SAVE_TOOL).exists()
     assert (plan.dist / (target.name + ".sha256")).is_file()
 
 
@@ -299,10 +344,10 @@ def test_nested_code_finds_dylibs_deepest_first(mi, tmp_path):
 
 def test_notary_commands_use_keychain_profile(mi, tmp_path):
     dmg = tmp_path / "x.dmg"
-    steps = [" ".join(argv) for argv in mi.notary_commands(dmg, "nk2-notary")]
+    steps = [" ".join(argv) for argv in mi.notary_commands(dmg, "example-notary")]
     assert (
         steps[0].startswith("xcrun notarytool submit")
-        and "--keychain-profile nk2-notary" in steps[0]
+        and "--keychain-profile example-notary" in steps[0]
     )
     assert "--wait" in steps[0]
     assert "--password" not in " ".join(steps) and "--apple-id" not in " ".join(

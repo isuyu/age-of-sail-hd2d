@@ -102,43 +102,32 @@ func test_binding_page_uses_rivets() -> void:
 		await wait_process_frames(2)
 
 
-func test_help_pages_use_rivets() -> void:
-	var keys: HdHelpPage = await _help_page(Vector2i(1280, 720), 0)
-	await _walk(keys._pager, func() -> Control: return keys._clip, "帮助操作页")
-	keys.queue_free()
-	await wait_process_frames(2)
-	for pixels: Vector2i in [Vector2i(1920, 1080), Vector2i(1280, 720)]:
-		var long: HdHelpPage = await _help_page(pixels, 5)
-		var pager: RivetPager = long._pager
-		# 全文有几百页：真实点击翻前几页，再跳到末尾附近翻到底、翻回一页。
-		for turn: int in 3:
-			_check(pager, long._body_clip, "许可证首几页")
-			var before: int = pager.first
-			assert_true(await RealInput.click_control(get_tree(), pager.down))
-			assert_gt(pager.first, before, "许可证翻过去了 %s" % pixels)
-		pager.go(pager.last_first() - 2)
-		assert_true(await RealInput.click_control(get_tree(), pager.down))
-		_check(pager, long._body_clip, "许可证末页")
-		assert_eq(pager.last_shown(), pager._units.size() - 1, "看得到最后一行")
-		assert_true(pager.down.disabled, "到底暗")
-		assert_true(await RealInput.click_control(get_tree(), pager.up))
-		assert_true(pager.can_on(), "翻回一页")
-		long.queue_free()
+func test_help_scroll_last_line_and_gutter() -> void:
+	for pixels: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		var help := await _help_page(pixels, 5)
+		var bar := help._progress
+		assert_true(bar.visible)
+		assert_eq(UiGeometry.pair_errors(help._body, bar, &"gutter"), PackedStringArray())
+		assert_eq(bar.mouse_filter, Control.MOUSE_FILTER_STOP)
+		bar.value = bar.max_value
+		await wait_process_frames(2)
+		assert_almost_eq(
+			help._body.get_global_rect().end.y, help._body_clip.get_global_rect().end.y, 1.0
+		)
+		help.queue_free()
 		await wait_process_frames(2)
 
 
-## 长文翻页留一行重叠；短文字页不出铆扣。
 func test_license_pages_overlap_one_line() -> void:
-	var help: HdHelpPage = await _help_page(Vector2i(1920, 1080), 5)
-	var tail: int = help._pager.last_shown()
-	help._pager.page(1)
-	assert_eq(help._pager.first, tail, "上一页最后一行在下一页第一行再出现")
-	help._pager.page(-1)
-	assert_eq(help._pager.first, 0)
+	var help := await _help_page(Vector2i(1920, 1080), 5)
+	help._page_scroll(1)
+	assert_eq(help._progress.value, help._progress.page - UiScale.ui_px(24))
+	help._page_scroll(-1)
+	assert_eq(help._progress.value, 0.0)
 	help.turn_page(-4)
 	await wait_process_frames(4)
 	assert_eq(help.page, 1)
-	assert_eq(help._pager.up.visible, help._pager.overflowing())
+	assert_eq(help._progress.visible, help._progress.max_value > help._progress.page)
 
 
 func test_wheel_moves_one_row() -> void:
@@ -174,20 +163,19 @@ func _trigger(axis: JoyAxis, value: float) -> void:
 ## Home／End、手柄 LT／RT 跳首末；扳机推住只跳一次，松回来再按才算。
 func test_jump_to_both_ends() -> void:
 	var help: HdHelpPage = await _help_page(Vector2i(1920, 1080), 5)
-	var pager: RivetPager = help._pager
+	var bar := help._progress
 	await _press(KEY_END)
-	assert_eq(pager.first, pager.last_first(), "End 到末页")
-	assert_eq(pager.page_number(), pager.page_count())
+	assert_eq(bar.value, bar.max_value - bar.page)
 	await _press(KEY_HOME)
-	assert_eq(pager.first, 0, "Home 回首页")
+	assert_eq(bar.value, 0.0)
 	await _trigger(JOY_AXIS_TRIGGER_RIGHT, 0.9)
-	assert_eq(pager.first, pager.last_first(), "RT 到末页")
-	pager.page(-1)
+	assert_eq(bar.value, bar.max_value - bar.page)
+	help._page_scroll(-1)
 	await _trigger(JOY_AXIS_TRIGGER_RIGHT, 1.0)
-	assert_true(pager.can_on(), "推住不再跳")
+	assert_lt(bar.value, bar.max_value - bar.page)
 	await _trigger(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	await _trigger(JOY_AXIS_TRIGGER_LEFT, 0.9)
-	assert_eq(pager.first, 0, "LT 回首页")
+	assert_eq(bar.value, 0.0)
 	help.queue_free()
 	await wait_process_frames(2)
 	var page: HdBindingPage = await _keys_page(Vector2i(1920, 1080))
@@ -197,26 +185,20 @@ func test_jump_to_both_ends() -> void:
 	assert_between(held.x, page._pager.first, page._pager.last_shown(), "焦点跟过去")
 
 
-## 页数上百才写页码，翻页跟着变；按键设置不写。
-func test_page_count_only_for_long_text() -> void:
-	var help: HdHelpPage = await _help_page(Vector2i(1280, 720), 5)
-	var pager: RivetPager = help._pager
-	assert_gt(pager.page_count(), RivetPager.COUNTED)
-	assert_true(pager.count.visible)
-	assert_eq(pager.count.text, "1 / %d" % pager.page_count())
-	pager.page(1)
-	assert_eq(pager.count.text, "2 / %d" % pager.page_count())
-	assert_false(pager.count.get_global_rect().intersects(pager.down._slot.get_global_rect()))
-	assert_false(pager.count.get_global_rect().intersects(help._done.get_global_rect()))
-	assert_false(pager.count.get_global_rect().intersects(help._body_clip.get_global_rect()))
+func test_license_progress_clear_of_header() -> void:
+	var help := await _help_page(Vector2i(1280, 720), 5)
+	assert_false(help._progress.get_global_rect().intersects(help._done.get_global_rect()))
+	assert_gt(help._progress.global_position.y, help._tabs[0].get_global_rect().end.y)
+	help.queue_free()
+	await wait_process_frames(2)
 	var page: HdBindingPage = await _keys_page(Vector2i(1280, 720))
 	assert_false(page._pager.count.visible)
 
 
 ## 按住下沿铆扣连续翻页，松手不多翻一页。
 func test_holding_rivet_keeps_turning() -> void:
-	var help: HdHelpPage = await _help_page(Vector2i(1920, 1080), 5)
-	var pager: RivetPager = help._pager
+	var page := await _keys_page(Vector2i(1280, 720))
+	var pager := page._pager
 	var at: Vector2 = pager.down.get_global_rect().get_center()
 	await RealInput.move(get_tree(), get_viewport(), at)
 	var event: InputEventMouseButton = InputEventMouseButton.new()
@@ -238,16 +220,3 @@ func test_holding_rivet_keeps_turning() -> void:
 	var rest: int = pager.first
 	await wait_seconds(0.6)
 	assert_eq(pager.first, rest, "停住")
-
-
-## 铆扣不压说明句与正文字（许可证页说明句在横线上面）。
-func test_license_rivets_clear_of_intro_text() -> void:
-	for pixels: Vector2i in [Vector2i(1920, 1080), Vector2i(1280, 720)]:
-		var help: HdHelpPage = await _help_page(pixels, 5)
-		var intro: Label = help.find_child("Intro", true, false) as Label
-		var points: int = intro.get_theme_font_size(&"font_size")
-		# 汉字实际占字号见方，行盒上下另有留白。
-		var ink: float = intro.get_global_rect().get_center().y + points * 0.5
-		assert_gte(help._pager.up._slot.get_global_rect().position.y, ink, "不压说明句 %s" % pixels)
-		help.queue_free()
-		await wait_process_frames(2)

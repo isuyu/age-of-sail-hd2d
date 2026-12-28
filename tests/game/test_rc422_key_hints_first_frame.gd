@@ -10,6 +10,7 @@ var art: ArtResolver
 var window_size: Vector2i
 var _snapshot: Dictionary = {}
 var _last: StringName
+var _mobile: bool
 
 
 func before_each() -> void:
@@ -18,6 +19,7 @@ func before_each() -> void:
 	for action: StringName in InputMap.get_actions():
 		_snapshot[action] = InputMap.action_get_events(action)
 	GameInputBindings.reset()
+	_mobile = UiScale.mobile_layout
 	_last = HdKeyHints.last_device
 	HdKeyHints.last_device = &""
 	window_size = get_window().size
@@ -36,6 +38,7 @@ func after_each() -> void:
 		host.release_for_quit()
 	HdMenuLayout.art = art
 	get_window().size = window_size
+	UiScale.mobile_layout = _mobile
 	HdKeyHints.last_device = _last
 	for action: StringName in _snapshot:
 		InputMap.action_erase_events(action)
@@ -272,3 +275,28 @@ func test_hidden_hints_catch_up_when_shown_again() -> void:
 	HdKeyHints.last_device = &"keyboard"
 	hints.show()
 	assert_eq(hints.device, &"keyboard")
+
+
+func test_mobile_hints_follow_controller_then_touch_without_mouse_fallback() -> void:
+	UiScale.mobile_layout = true
+	HdKeyHints.last_device = &"mouse"
+	var strip: HdKeyHints = HdKeyHints.new()
+	strip.follows_input = true
+	var parent: Control = Control.new()
+	add_child_autofree(parent)
+	parent.add_child(strip)
+	strip.show_hints({&"mouse": [["mouse_left", "", "确认"]], &"controller": [["a", "A", "确认"]]})
+	assert_eq(strip.device, &"touch")
+	assert_false(strip.visible)
+	strip._input(InputEventJoypadButton.new())
+	assert_eq(strip.device, &"controller")
+	assert_true(strip.visible)
+	strip._input(InputEventScreenTouch.new())
+	var mouse: InputEventMouseButton = InputEventMouseButton.new()
+	mouse.device = InputEvent.DEVICE_ID_EMULATION
+	strip._input(mouse)
+	host._track_device(mouse)
+	assert_eq(host.current_device(), &"touch")
+	assert_eq(strip.device, &"touch")
+	assert_true(strip.items().is_empty())
+	assert_false(strip.visible)

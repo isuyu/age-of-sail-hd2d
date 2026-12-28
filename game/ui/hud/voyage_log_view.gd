@@ -63,6 +63,14 @@ var _art: ArtResolver
 var _spec: VoyageLogSpec
 var _scale: float = 1.0
 var _origin: Vector2 = Vector2.ZERO
+## 移动端把翻页、范围与返回收进同一行，正文按实际字号重算每页行数。
+var _book: Rect2 = BOOK
+var _rows: int = ROWS
+var _lines: int = ENTRY_LINES
+var _font_k: float = 1.0
+var _footer_height: float
+var _finger: int = -1
+var _start: Vector2
 ## 这一摊第一条在全部条目里的下标。
 var _first: int = 0
 var _entries: Array[Dictionary] = []
@@ -101,16 +109,16 @@ func present(menu: MenuSpec) -> bool:
 	# 只给了当页 fields 的调用方（没有 entries）：就摊这一页的条目。
 	if _entries.is_empty():
 		_entries = _spec.fields
-	_first = _last_first()
+	_finger = -1
 	show()
-	_build()
+	_build(true)
 	_back.grab_focus()
 	return true
 
 
 ## 这一摊显示的条目范围 [起, 止)。
 func shown_range() -> Vector2i:
-	return Vector2i(_first, mini(_first + SPREAD, _entries.size()))
+	return Vector2i(_first, mini(_first + _rows * 2, _entries.size()))
 
 
 func has_previous() -> bool:
@@ -123,13 +131,13 @@ func has_next() -> bool:
 
 ## 翻一摊（-1 前、1 后）；到头不动，返回是否翻了。
 func turn(delta: int) -> bool:
-	var target: int = clampi(_first + delta * SPREAD, 0, _last_first())
+	var target: int = clampi(_first + delta * _rows * 2, 0, _last_first())
 	if target == _first:
 		return false
 	_first = target
 	var held: Control = get_viewport().gui_get_focus_owner()
 	var again: StringName = held.name if held != null and is_ancestor_of(held) else &"Back"
-	_build()
+	_build(false, false)
 	var focus: Button = _root.find_child(String(again), true, false) as Button
 	(focus if focus != null and not focus.disabled else _back).grab_focus()
 	return true
@@ -173,20 +181,40 @@ func _turn_step(event: InputEvent) -> int:
 	return 0
 
 
+func _notification(what: int) -> void:
+	super._notification(what)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_VISIBILITY_CHANGED:
+		_finger = -1
+	elif what == NOTIFICATION_PREDELETE:
+		UiScale.unlisten(_relayout)
+
+
 func _gui_input(event: InputEvent) -> void:
+	if UiScale.mobile_layout and event is InputEventScreenTouch:
+		var tap: InputEventScreenTouch = event
+		if tap.pressed and _finger < 0 and _at(_book).has_point(tap.position):
+			_finger = tap.index
+			_start = tap.position
+		elif tap.index == _finger and not tap.pressed:
+			_finger = -1
+			var travel: Vector2 = tap.position - _start
+			if not tap.canceled and absf(travel.x) >= maxf(_touch_least(), absf(travel.y) * 1.5):
+				turn(-1 if travel.x > 0 else 1)
+			accept_event()
+		return
 	if event is InputEventMouseButton and handle_input(event):
 		accept_event()
 
 
 func _last_first() -> int:
-	return maxi(0, _entries.size() - SPREAD)
+	return maxi(0, _entries.size() - _rows * 2)
 
 
 func _relayout() -> void:
 	if visible and _spec != null:
 		var held: Control = get_viewport().gui_get_focus_owner()
 		var keep: bool = held != null and is_ancestor_of(held)
-		_build()
+		_build(not has_next())
 		if keep:
 			_back.grab_focus()
 
@@ -203,7 +231,46 @@ func _put(node: Control, rect: Rect2) -> void:
 	node.size = placed.size
 
 
-func _build() -> void:
+## 同一字号下固定每摊容量。以最长一条的实际换行数预留空间，翻回时不跳过记录。
+func _mobile_layout(safe: Rect2) -> void:
+	var phone: bool = UiScale.is_compact()
+	var wide: float = safe.size.x * (0.86 if phone else 0.80)
+	wide = minf(wide, safe.size.x - 2.0 * PreferenceGear.slot_width())
+	_scale = minf(wide / BOOK.size.x, safe.size.y / (890.0 if phone else 1040.0))
+	_font_k = maxf(UiScale.device_factor * 0.5, minf(_scale * 1.22, UiScale.factor * 0.79))
+	_footer_height = ceilf(maxf(_touch_least(), 66.0 * _scale))
+	var gap: float = roundf(FOOT_GAP * _scale)
+	var full: float = minf(safe.size.y * 0.78, 890.0 * _scale + gap + _footer_height)
+	_book.size.y = (full - gap - _footer_height) / _scale - (BOOK.position.y - TITLE.position.y)
+	_origin = (safe.get_center() - Vector2(DESIGN.x * _scale, full) * 0.5).round()
+	_origin.y -= TITLE.position.y * _scale
+	var font: Font = UiSkinHd.font()
+	var size: int = TextFit.font_size(ENTRY_FONT, _font_k)
+	var width: float = floorf((BOOK.size.x * 0.5 - PAGE_INSET.x - 100 - TEXT_X) * _scale) - 2
+	var line: float = ceilf(font.get_height(size))
+	var head: float = maxf(
+		ENTRY_TEXT_Y * _scale, ceilf(UiSkinHd.font(true).get_height(size)) + 2 * _scale
+	)
+	var room: float = (_book.size.y - ENTRY_TOP - PAGE_INSET.y - 16) * _scale
+	_lines = 1
+	for field: Dictionary in _entries:
+		var words: String = DisplayFormat.space_digits(_shown(field.get("value", "")))
+		var extent: Vector2 = font.get_multiline_string_size(
+			words,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			width,
+			size,
+			-1,
+			TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+		)
+		_lines = maxi(_lines, ceili(extent.y / line))
+	var each: float = maxf(ENTRY_LINE * _scale, line)
+	var space: float = maxf(8 * _scale, 4 * UiScale.device_factor)
+	_lines = clampi(_lines, 1, maxi(1, floori((room - head - space) / each)))
+	_rows = clampi(floori(room / (head + _lines * each + space)), 1, ROWS)
+
+
+func _build(latest: bool = false, measure: bool = true) -> void:
 	if is_instance_valid(_root):
 		remove_child(_root)
 		_root.queue_free()
@@ -211,9 +278,20 @@ func _build() -> void:
 	_icons.clear()
 	_texts.clear()
 	var viewport: Vector2 = get_viewport().get_visible_rect().size
-	var safe: Rect2 = DisplayLayout.safe_rect(viewport)
-	_scale = minf(safe.size.x / DESIGN.x, safe.size.y / DESIGN.y)
-	_origin = safe.position + ((safe.size - DESIGN * _scale) * 0.5).round()
+	_finger = -1
+	# 翻页沿用这次打开或缩放时的分页结果，避免重复测量整本日志。
+	if measure:
+		if UiScale.mobile_layout:
+			_mobile_layout(DisplayLayout.control_safe_rect(viewport))
+		else:
+			var safe: Rect2 = DisplayLayout.safe_rect(viewport)
+			_scale = minf(safe.size.x / DESIGN.x, safe.size.y / DESIGN.y)
+			_origin = safe.position + ((safe.size - DESIGN * _scale) * 0.5).round()
+			_book = BOOK
+			_rows = ROWS
+			_lines = ENTRY_LINES
+			_font_k = _scale
+	_first = _last_first() if latest else mini(_first, _last_first())
 	_root = Control.new()
 	_root.name = "Book"
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -238,10 +316,10 @@ func _build() -> void:
 	var page_wide: float = BOOK.size.x * 0.5 - PAGE_INSET.x
 	for side: int in 2:
 		var left: float = BOOK.position.x + (PAGE_INSET.x if side == 0 else BOOK.size.x * 0.5)
-		_page(side, Rect2(left, BOOK.position.y + PAGE_INSET.y, page_wide, BOOK.size.y - 64))
+		_page(side, Rect2(left, BOOK.position.y + PAGE_INSET.y, page_wide, _book.size.y - 64))
 		var parts: Array[Dictionary] = []
-		for row: int in ROWS:
-			parts.append(_entry(_first + side * ROWS + row, page_wide - 100.0))
+		for row: int in _rows:
+			parts.append(_entry(_first + side * _rows + row, page_wide - 100.0))
 		_flow(parts, left + ENTRY_LEFT, page_wide - 100.0)
 	_spine()
 	_title_bar()
@@ -282,7 +360,7 @@ func _cover() -> void:
 			line.set(margin, -roundf(14 * _scale))
 		cover.add_child(line)
 	_root.add_child(cover)
-	_put(cover, BOOK)
+	_put(cover, _book)
 
 
 ## 一页羊皮纸：有切图 logbook.page 用切图（右页水平镜像），没有就画纸色底加外沿厚边。
@@ -355,7 +433,7 @@ func _spine() -> void:
 			BOOK.position.x + BOOK.size.x * 0.5 - 40.0,
 			BOOK.position.y + PAGE_INSET.y,
 			80.0,
-			BOOK.size.y - 64.0
+			_book.size.y - 64.0
 		)
 	)
 
@@ -374,7 +452,7 @@ func _entry(index: int, width: float) -> Dictionary:
 	_root.add_child(icon)
 	_icons.append(icon)
 	var date: Label = HdWidgets.line(
-		_root, _date_text(field), ENTRY_FONT, ParchmentSkin.INK, _scale, true
+		_root, _date_text(field), ENTRY_FONT, ParchmentSkin.INK, _font_k, true
 	)
 	date.name = "Date"
 	_dates.append(date)
@@ -383,12 +461,12 @@ func _entry(index: int, width: float) -> Dictionary:
 		DisplayFormat.space_digits(_shown(field.get("value", ""))),
 		ENTRY_FONT,
 		ParchmentSkin.INK,
-		_scale
+		_font_k
 	)
 	text.name = "Entry"
 	text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.max_lines_visible = ENTRY_LINES
+	text.max_lines_visible = _lines
 	text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	text.clip_text = true
 	# 记事两行之间收紧行距，整页六条都是两行时也放得下（_flow 的最坏情况）。
@@ -396,7 +474,7 @@ func _entry(index: int, width: float) -> Dictionary:
 	_texts.append(text)
 	# 按实际宽度量行数（Label 取行数时就地排版）。
 	text.size = Vector2((width - TEXT_X) * _scale, 0.0)
-	var lines: int = clampi(text.get_line_count(), 1, ENTRY_LINES)
+	var lines: int = clampi(text.get_line_count(), 1, _lines)
 	# 实际一行的高（含行距），换回设计稿像素；记事框按它撑高，否则第二行放不进框会被省略号截掉。
 	var spacing: int = text.get_theme_constant(&"line_spacing")
 	var line: float = maxf(ENTRY_LINE, (text.get_line_height() + spacing) / _scale)
@@ -423,6 +501,8 @@ func _flow(parts: Array[Dictionary], left: float, width: float) -> void:
 	# 翻页钮顶：钮按触点下限撑高时以中线为准上下各长一半（_floor_height），条目要停在它上面。
 	var grow: float = maxf(0.0, (_touch_least() / _scale - TURN.y) * 0.5)
 	var bottom: float = BOOK.end.y - TURN_Y - TURN.y * 0.5 - grow - ENTRY_FOOT
+	if UiScale.mobile_layout:
+		bottom = _book.end.y - PAGE_INSET.y - 16
 	var room: float = bottom - (BOOK.position.y + ENTRY_TOP)
 	var body: float = 0.0
 	for part: Dictionary in parts:
@@ -469,17 +549,25 @@ func _title_bar() -> void:
 	icon.custom_minimum_size = Vector2(TITLE_ICON, TITLE_ICON) * _scale
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon)
-	_title = HdWidgets.line(row, _text(_spec.title), 28, ParchmentSkin.INK, _scale, true)
+	_title = HdWidgets.line(row, _text(_spec.title), 28, ParchmentSkin.INK, _font_k, true)
 	_title.name = "TitleText"
 
 
 ## 书页下角的“◀ 前页”“后页 ▶”：细框文字钮，没有时压淡不隐藏。
 func _turn_buttons() -> void:
 	var y: float = BOOK.end.y - TURN_Y - TURN.y * 0.5
-	_previous = _turn_button("Previous", "◀ " + _text(TextRef.of(VoyageLogFlow.PREVIOUS_PAGE)), -1)
+	var previous := TextRef.of(VoyageLogFlow.PREVIOUS_PAGE)
+	var following := TextRef.of(VoyageLogFlow.NEXT_PAGE)
+	# 独立界面包不含原版字符串时也显示本地化页签。
+	if UiScale.mobile_layout and host != null and host.text_service != null:
+		if not host.text_service.has(previous.id):
+			previous = TextRef.ui("save.previous_page")
+		if not host.text_service.has(following.id):
+			following = TextRef.ui("save.next_page")
+	_previous = _turn_button("Previous", "◀ " + _text(previous), -1)
 	_put(_previous, Rect2(BOOK.position.x + PAGE_INSET.x + ENTRY_LEFT - 12.0, y, TURN.x, TURN.y))
 	_previous.disabled = not has_previous()
-	_next = _turn_button("Next", _text(TextRef.of(VoyageLogFlow.NEXT_PAGE)) + " ▶", 1)
+	_next = _turn_button("Next", _text(following) + " ▶", 1)
 	_put(_next, Rect2(BOOK.end.x - PAGE_INSET.x - ENTRY_LEFT + 12.0 - TURN.x, y, TURN.x, TURN.y))
 	_previous.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_next.alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -543,6 +631,46 @@ func _footer() -> void:
 	_root.add_child(_back)
 	_put(_back, Rect2(BOOK.end.x - 252.0, top, BACK.x, BACK.y))
 	_floor_height(_back)
+	if UiScale.mobile_layout:
+		_mobile_footer(tag)
+
+
+func _mobile_footer(tag: PanelContainer) -> void:
+	var rect: Rect2 = _at(_book)
+	var y: float = rect.end.y + roundf(6 * _scale)
+	var gap: float = roundf(18 * _scale)
+	var width: float = UiScale.pill_minimum(_footer_height, 2.2, 194 * _scale).x
+	# 书脊下方续一条深色包边，让页码与三枚按钮落在同一条底托上。
+	var rail := Panel.new()
+	rail.name = "BookRail"
+	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rail.position = Vector2(rect.position.x, rect.end.y - 12 * _scale)
+	rail.size = Vector2(rect.size.x, y + _footer_height - rail.position.y + 8 * _scale)
+	rail.add_theme_stylebox_override(
+		&"panel",
+		FleetPanelShell._flat(Color("472c21"), Color("ad8346"), maxf(1, 2 * _scale), 8 * _scale)
+	)
+	_root.add_child(rail)
+	_root.move_child(rail, 0)
+	var font: int = TextFit.font_size(26, _font_k)
+	_range.add_theme_font_size_override(&"font_size", TextFit.font_size(24, _font_k))
+	tag.reset_size()
+	var center: float = rect.get_center().x
+	# 范围纸签与前后页构成一组，返回与书页右沿对齐。
+	var span: float = width * 2 + tag.size.x + gap * 2
+	var left: float = roundf(center - (span + width + gap) * 0.5)
+	var x: float = left
+	for button: Button in [_previous, _next, _back]:
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ParchmentSkin.button(button, _art, "primary" if button == _back else "big", font)
+		button.clip_text = true
+		button.size = Vector2(width, _footer_height)
+		button.position = Vector2(x, y)
+		if button == _previous:
+			tag.position = Vector2(x + width + gap, roundf(y + (_footer_height - tag.size.y) * 0.5))
+			x = tag.position.x + tag.size.x + gap
+		else:
+			x = left + span + gap
 
 
 ## 触点下限：1280 档按 2/3 缩后不到 44 像素的钮，以中线为准补到 44。
@@ -570,7 +698,7 @@ func _hint_bar() -> void:
 	_hints.set_art(_art)
 	var back: String = _text(TextRef.ui("common.back"))
 	var turn_words: String = _text(TextRef.ui("log.hint.turn"))
-	var many: bool = _entries.size() > SPREAD
+	var many: bool = _entries.size() > _rows * 2
 	var sets: Dictionary = {}
 	for pair: Array in [[&"keyboard", "keyboard"], [&"controller", "gamepad"]]:
 		var kind: String = pair[1]
@@ -587,8 +715,14 @@ func _hint_bar() -> void:
 		mouse.append(["mouse_wheel", "", turn_words])
 	mouse.append(["mouse_right", "", back])
 	sets[&"mouse"] = mouse
+	sets[&"touch"] = []
 	_hints.show_hints(sets)
-	_hints.fit(Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size), _scale)
+	var viewport: Vector2 = get_viewport_rect().size
+	if UiScale.mobile_layout:
+		var area: Rect2 = DisplayLayout.control_safe_rect(viewport)
+		_hints.fit(area, minf(_scale, area.size.y * 0.0011))
+	else:
+		_hints.fit(Rect2(Vector2.ZERO, viewport), _scale)
 
 
 func _cap(action: StringName, kind: String, words: String) -> Array:

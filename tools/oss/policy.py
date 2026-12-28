@@ -22,6 +22,9 @@ FORBIDDEN_FILES = (
 
 # P1：不应进入开源分支或公开仓库的内部开发、原型、交接与私有目录
 FORBIDDEN_PREFIXES = (
+    "content/music/neon_remix/",
+    "docs/mobile/",
+    "tools/art/comfyui/",
     "art_source/",
     "prototypes/",
     ".claude/",
@@ -40,9 +43,15 @@ FORBIDDEN_PREFIXES = (
 
 # 禁止出现在公开仓库文本中的个人路径与高危引用（audit.py 自身与 policy.py 除外）
 FORBIDDEN_TEXT_PATTERNS = (
-    r"/Users/zhangqi",
-    r"/Volumes/Game-Workspace",
-    r"/Volumes/Mac-Offload",
+    # 私有签名标识前缀及账号格式，避免把实际值写入公开策略。
+    r"(?i)\b(?:e57a|f4d5)[0-9]{4}\b",
+    r"(?i)\b(qi[a-z])\1[0-9]{2}\b",
+    r"(?i)\bnk[0-9]+[-_]notary\b",
+    r"/Users/[A-Za-z0-9_.-]+/",
+    r"/Volumes/[A-Za-z0-9_.-]+/",
+    r"-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----",
+    r'(?m)^application/(?:app_store_team_id|provisioning_profile_uuid_\w+|code_sign_identity_\w+)="[^"]+"',
+    r'(?m)^keystore/\w+="[^"]+"',
     r"orig_empty_eyes",
     r"ORIG:empty_eyes",
 )
@@ -88,6 +97,25 @@ ASSET_PACKS = (
 
 
 def is_forbidden_path(rel_posix: str) -> bool:
+    path = PurePosixPath(rel_posix)
+    if path.suffix.lower() in {
+        ".jks",
+        ".keystore",
+        ".p12",
+        ".pfx",
+        ".mobileprovision",
+        ".pem",
+        ".key",
+        ".ipa",
+        ".apk",
+        ".aab",
+        ".mml",
+        ".lzw",
+        ".com",
+        ".exe",
+        ".dat",
+    } or path.name in {".env", "export_credentials.cfg"}:
+        return True
     if rel_posix in FORBIDDEN_FILES:
         return True
     for prefix in FORBIDDEN_PREFIXES:
@@ -122,3 +150,37 @@ def classify_release_asset(rel_posix: str) -> str | None:
         if any(rel_posix.startswith(prefix) for prefix in pack["prefixes"]):
             return pack["name"]
     return None
+
+
+# 公开文档按用途列入，避免未来合入新的工作记录、截图或交接材料。
+PUBLIC_DOCS = {
+    "docs/.gdignore",
+    "docs/assets/wechat_qrcode.jpg",
+    "docs/release/build.md",
+    "docs/release/release-notes.md",
+    "docs/release/release-notes.zh_hant.md",
+    "docs/inputs/original-files.sha256",
+    "docs/text/glossary.json",
+    "docs/architecture/schemas/event-script.schema.json",
+    "docs/architecture/data-field-coverage.json",
+    "docs/story/presentation-tiers.md",
+    "docs/story/reachability.md",
+}
+
+
+def is_private_only(rel: str) -> bool:
+    if rel.startswith(("data/", "build/", ".godot/", "dist/", "local/")):
+        return True
+    if rel.startswith("docs/"):
+        return rel not in PUBLIC_DOCS
+    return rel.startswith(
+        (
+            ".github/ISSUE_TEMPLATE/",
+            "tools/art/walk_redo/",
+            "tools/export/issue45_repro.",
+        )
+    ) or rel in {
+        ".github/PULL_REQUEST_TEMPLATE.md",
+        "tests/oracles/text/README.md",
+        "tests/oracles/combat/README.md",
+    }

@@ -6,6 +6,7 @@ extends RefCounted
 
 
 static func run(ctx: FlowContext, port_id: int) -> FlowResult:
+	var owner: GameState = ctx.state
 	var economy: EconomyService = ctx.services.economy
 	var session: PubSession = economy.pub_session(port_id)
 	if ctx.state.daily.action_condition_1:
@@ -30,6 +31,8 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 		var card: ConfirmCardSpec = DialogPortrait.advisor_card(ctx.state, question, true)
 		card.caption = TextRef.ui("pub.confirm", [31])
 		var answer: Choice = await ctx.ui.confirm(question, card)
+		if ctx.state != owner:
+			return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 		var proceed: bool = not answer.cancelled and answer.value == 1
 		if not proceed:
 			return FlowResult.make(FlowResult.Kind.CANCELLED)
@@ -48,6 +51,8 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 		DialogPortrait.show_advisor(ctx)
 		await ctx.ui.show_text(TextRef.ui("facility.say.pub.recruit_few"))
 		DialogPortrait.close(ctx)
+	if ctx.state != owner:
+		return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 	var maximum: int = PubRules.recruit_limit(
 		session.atmosphere, commerce, rank, space, IntOps.s32(economy.get_money())
 	)
@@ -60,6 +65,8 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 	# 问句由老板在对白框里说（追加不等键，留在卡旁），卡上只写数字（样板 Q12）。
 	var ask: TextRef = TextRef.ui("facility.say.pub.recruit_ask")
 	await ctx.ui.append_text(ask)
+	if ctx.state != owner:
+		return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 	var quantity: Choice = await ctx.ui.input_number(
 		ask,
 		0,
@@ -71,10 +78,14 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 		TextRef.ui("pub.recruit_offer", [pool, DisplayFormat.purse(price)]),
 		total
 	)
+	if ctx.state != owner:
+		return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 	if quantity.cancelled or quantity.value == 0:
 		return FlowResult.make(FlowResult.Kind.CANCELLED)
 	economy.add_money(-PubRules.recruit_payment(quantity.value, price), &"pub.recruit")
 	var remaining: int = await PubCrewDistributionFlow.run(ctx, quantity.value, false, price)
+	if ctx.state != owner:
+		return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 	var refund: int = PubRules.recruit_refund(quantity.value, remaining, price)
 	var refunded: int = (
 		mini(600000000, IntOps.s32(economy.get_money()) + refund) - IntOps.s32(economy.get_money())

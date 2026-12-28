@@ -71,7 +71,10 @@ func test_strip_sits_right_of_fleet_bar() -> void:
 		assert_gt(strip.position.x, bar.end.x, "%s：不压舰队栏" % size)
 		assert_lte(strip.end.x, float(size.x), "%s：不出右缘" % size)
 		assert_almost_eq(
-			strip.end.y, bar.end.y - roundf(20. * UiScale.factor / 1.5), 1., "%s：保留提示条原底距" % size
+			strip.end.y,
+			float(size.y) - roundf(20. * UiScale.factor / 1.5),
+			1.,
+			"%s：保留提示条原底距" % size
 		)
 		assert_lte(strip.end.y, float(size.y))
 		assert_has(_hud.occupied_rects(), strip, "算进占用区")

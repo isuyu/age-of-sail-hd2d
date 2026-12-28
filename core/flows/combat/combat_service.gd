@@ -123,6 +123,34 @@ func get_battle_state() -> BattleState:
 	return _battle
 
 
+## 海战观察用快照，脱离规则对象。选格、情报菜单和 AI 仍各走原查询。
+class ActiveUnit:
+	var uid: int
+	var position: Vector2i
+	var camp: StringName
+	var flagship: bool
+
+
+func list_all_active_units() -> Array[ActiveUnit]:
+	var result: Array[ActiveUnit] = []
+	if _battle == null:
+		return result
+	for side: BattleSide in _battle.sides:
+		var camp: StringName = &"enemy" if side.index < 2 else &"enemy_ally"
+		if is_player_camp(side):
+			camp = &"own" if side.is_player else &"ally"
+		for unit: BattleUnit in side.units:
+			if unit.durability <= 0 or (unit.orders & 0x40) != 0:
+				continue
+			var contact := ActiveUnit.new()
+			contact.uid = unit.id()
+			contact.position = unit.position
+			contact.camp = camp
+			contact.flagship = unit.ordinal == 0
+			result.append(contact)
+	return result
+
+
 ## 中文149E3/FA0A：只读逻辑视窗；表现层不得扩展舰船可见范围。
 func list_visible_units() -> Array[BattleUnit]:
 	var visible: Array[BattleUnit] = []

@@ -304,7 +304,7 @@ def test_static_tables_exclude_runtime_fields(
     state_tables.build_tables(
         tmp_path / "project",
         tmp_path / "original",
-        tmp_path / "research",
+        None,
         False,
         Path(__file__).resolve().parents[2],
     )

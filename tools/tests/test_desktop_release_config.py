@@ -107,8 +107,8 @@ def test_display_name_changes_but_save_directory_and_identifiers_stay():
     windows = presets["Windows Desktop"]
     assert windows["application/product_name"] == "大航海时代Ⅱ RE"
     assert windows["application/file_description"] == "大航海时代Ⅱ RE"
-    for name in ("macOS", "iOS"):
-        assert presets[name]["application/bundle_identifier"] == "org.newkoukai2.game"
+    assert presets["macOS"]["application/bundle_identifier"] == "org.newkoukai2.game"
+    assert presets["iOS"]["application/bundle_identifier"] == ""
     assert presets["Android"]["package/unique_name"] == "org.newkoukai2.game"
     titles = {}
     for locale in ("zh_hans", "zh_hant"):

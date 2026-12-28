@@ -18,6 +18,8 @@ var land_color: Color = Color("7d7a62")
 var port_color: Color = Color("c9b48a")
 var tier: int = Hd2dStage.TIER_HIGH
 var _world: WorldService
+var _port_tiles: Dictionary[Vector2i, bool] = {}
+var _known: Dictionary[int, bool] = {}
 var _focus: Vector2i = Vector2i.ZERO
 ## 船头方向（世界格，+x 东、+z 南）；正式模块按它优先预载前方区块，占位不用。
 var _heading: Vector2 = Vector2.ZERO
@@ -54,11 +56,21 @@ func configure(desc: Dictionary, meters: float) -> void:
 	port_color = Hd2dSceneDesc.color(colors, "port", port_color)
 
 
-## 换世界（读档、新游戏）时清空全部区块。
+## 换世界或已知港集合变化时重建灰盒。只有已知港的 2×2 占地使用港口色。
 func set_world(world: WorldService) -> void:
-	if world == _world:
+	var ids: Dictionary[int, bool] = {}
+	if world != null:
+		ids = Hd2dSeaPortLabels.known_ids(world.state.port_locations)
+	if world == _world and ids == _known:
 		return
 	_world = world
+	_known = ids
+	_port_tiles.clear()
+	for entry: Dictionary in Hd2dSeaPortLabels.catalog(world.data) if world != null else []:
+		if ids.has(entry["id"]):
+			var cell: Vector2i = entry["cell"]
+			for offset: Vector2i in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
+				_port_tiles[cell + offset] = true
 	_unload_all()
 
 
@@ -156,7 +168,9 @@ func _build_chunk(chunk: Vector2i) -> Node3D:
 			if kind <= 0:
 				continue
 			var center: Vector3 = Hd2dPicker.square_center(cell, cell_meters, land_height * 0.5)
-			(ports if kind == 2 else land).append(Transform3D(Basis.IDENTITY, center))
+			(ports if kind == 2 and _port_tiles.has(cell) else land).append(
+				Transform3D(Basis.IDENTITY, center)
+			)
 	var box: Vector3 = Vector3(cell_meters, land_height, cell_meters)
 	if not land.is_empty():
 		holder.add_child(Hd2dPlaceholder.boxes(land, land_color, box))

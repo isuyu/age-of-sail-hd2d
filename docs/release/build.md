@@ -1,173 +1,232 @@
-# 发布构建说明（桌面版）
+# v0.9.7-oss 四端构建指南 / Build guide
 
-对应审计 M7-23 与[交付门槛](release-gate.md)的文档部分。从一份干净的检出到可以分发的 Windows、macOS 发布包，一次走完；主导机器上出正式候选包的一键脚本见第九节。分项细节仍在原文档：内容构建见 [content-build.md](../validation/content-build.md)，导出与冒烟记录见 [export-smoke.md](export-smoke.md)，预设与签名见 [desktop.md](desktop.md)，性能见 [perf.md](perf.md)。
+[中文首页](../../README.md) · [English overview](../../README.en.md) · [Windows](#windows) · [macOS](#macos) · [Android](#android) · [iOS](#ios) · [可选曲库](#remix)
 
-## 一、环境
+首次构建按顺序完成环境、资产、数据和导入，再选目标平台。移动端另做[纹理准备](#mobile)。示例使用 Bash 或 PowerShell，从项目根目录执行。命令中的示例目录、包名和账户信息均由构建者自行替换。保留足够空间存放源码、两份 ZIP、解压资源、临时副本、纹理缓存和最终应用。
 
-| 项 | 要求 | 说明 |
+| 产物 | 构建主机 | 附加工具 |
 |---|---|---|
-| Godot | 官方 4.7.2.stable 标准版 | `godot --version` 必须是 `4.7.2.stable.official.*`；不用 .NET 版 |
-| 导出模板 | 官方 `Godot_v4.7.2-stable_export_templates.tpz` | 核对同页 `SHA512-SUMS.txt`；解压到 Godot 默认模板目录（macOS 为 `~/Library/Application Support/Godot/export_templates/4.7.2.stable`） |
-| Python | 3.11 及以上 | `pip install -r tools/requirements.txt`（锁定版本） |
-| Git LFS | 已安装并登录 | 字体、现代美术、音效、交响音乐都在 LFS |
-| 原版文件与研究包 | 只在主导机器 `../NewKoukai2-research/` | 完整内容构建必需；不进仓库 |
-| 音乐工具 | `MUSIC_TOOL` 指向 OPL 渲染器 | 见 content-build.md“音乐工具准备” |
+| Windows x86_64 EXE | Windows 或 macOS | Windows 模板，Windows 本机冒烟 |
+| macOS Universal APP | macOS | macOS 模板 |
+| Android 单 APK | macOS 或 Linux x86_64/arm64 | Android 与主机模板、JDK 17、SDK/NDK、Gradle、WebP、ASTC |
+| iPhone / iPad APP、IPA | macOS | iOS 与 macOS 模板、完整 Xcode、Apple 签名、WebP、ASTC |
 
-## 二、取代码与素材
+## 环境和数据 / Common setup
 
-```bash
-git clone https://github.com/zhangqi84/NewKoukai2.git
-```
+1. 安装 Git、Python 3.11 和 [Godot 4.7.2 标准版](https://godotengine.org/download/archive/)。在编辑器的「管理导出模板」安装 **4.7.2.stable 官方模板**。运行 `godot --version` 应以 `4.7.2.stable.official.` 开头。Windows 请将控制台版可执行文件路径赋给下文的 `$Godot`。macOS 可将应用内的可执行文件链接到 PATH 或设置 `GODOT`。
+2. 准备合法取得的 DOS 中文版原件，放在仓库外的独立目录。路径直接指向含 `MAIN.EXE` 等文件的层级。保持[输入清单](../inputs/original-files.sha256)中的文件名和大小写。无需提供私人研究目录或音乐包。
+3. 在干净的工作目录执行以下命令。已有旧构建时另建工作目录，避免旧曲库残留或 `build/members` 已存在导致拒绝覆盖。换版本前备份存档与本地签名资料。
 
-```bash
-git lfs pull --include="content/**"
-```
+**macOS / Linux · Bash**
 
 ```bash
+git clone --branch v0.9.7-oss https://github.com/zhangqi84/age-of-sail-hd2d.git
+cd age-of-sail-hd2d
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install Pillow==11.3.0 jsonschema opencc-python-reimplemented
+export GODOT="$(command -v godot)"  # 或指定 Godot 可执行文件的绝对路径
+"$GODOT" --version
+export DOS_DIR="$HOME/Games/dos-original"
+python tools/fetch_assets.py
 python tools/ci/check_lfs_real.py
+python tools/build_content.py --project . --original "$DOS_DIR" --verify
+"$GODOT" --headless --path . --editor --import
+"$GODOT" --headless --path . -- --smoke-title
 ```
 
-最后一条确认 LFS 文件都是实际内容而不是指针。
+**Windows · PowerShell**
 
-## 三、内容构建
-
-运行时数据 `data/` 由原版文件离线构建，不进仓库。完整 12 步：
-
-```bash
-python tools/build_content.py --project <新输出目录> --original <DOS中文原件目录> --research <研究exports目录> --only ls,tables,initial,maps,images,font,text,ending,music,story,sfx,packs --verify
+```powershell
+git clone --branch v0.9.7-oss https://github.com/zhangqi84/age-of-sail-hd2d.git
+Set-Location age-of-sail-hd2d
+py -3.11 -m venv .venv
+$Py = ".\.venv\Scripts\python.exe"
+$Godot = (Get-Command godot).Source
+$Dos = Join-Path $HOME "Games\dos-original"
+& $Godot --version
+& $Py -m pip install Pillow==11.3.0 jsonschema opencc-python-reimplemented
+& $Py tools/fetch_assets.py
+& $Py tools/ci/check_lfs_real.py
+& $Py tools/build_content.py --project . --original $Dos --verify
+& $Godot --headless --path . --editor --import
+& $Godot --headless --path . -- --smoke-title
 ```
 
-- 输出目录必须不存在；报告在 `<输出目录>/build/content-report.json`，`data/manifest.json` 的 `verified` 必须为 true。
-- 把 `<输出目录>/data` **实拷**到仓库根的 `data/`（导出越界检查不接受符号链接）。
-- 主导机器上可以直接用评审工具链 `nk2-review/bin/build.sh <工作树> <输出名>`，它做同样的事并写逐文件 SHA。
+下载脚本按[资产清单](../../content/assets-manifest.json)核对 `assets-hd2d.zip` 和 `assets-shared.zip` 的 SHA-256 再解压。离线时以 `python tools/fetch_assets.py --local-dir ./releases` 替换下载步骤，两个对应版本的压缩包都放进该目录。仓库不需安装 Git LFS。数据构建成功会生成 `data/manifest.json`，启动检查应出现 `NK2_SMOKE_TITLE_READY` 且无 `ERROR:`。实际游玩执行 `"$GODOT" --path .` 或 `& $Godot --path .`。
 
-## 四、导入与自测
+## Remix
 
-```bash
-godot --headless --path . --editor --import
+**完全可选。** 热心玩家帮忙联系授权的高品质《大航海时代Ⅱ》Remix 由 B 站 UP 主[霓虹回路](https://space.bilibili.com/232613228)创作，可到[原视频](https://www.bilibili.com/video/BV1JoQ8B7EAF/)试听并了解获取方式。公开仓库及两份资产包都不含这 23 首音频或专属索引。跳过后可正常编译游玩，设置 → 声音 → 配乐风格中的 Remix 选项不改变实际播放。使用授权不包含第三方单独使用或再分发权。
+
+已有合法、兼容的个人曲库时，在上述 **build_content 之前** 设置 `export NK2_NEON_DIR="$HOME/Music/neon_remix"`，PowerShell 用 `$env:NK2_NEON_DIR = Join-Path $HOME "Music\neon_remix"`。该仓库外目录直接放 `index.json` 和对应的 Ogg Vorbis 文件。构建会验证后复制到 `data/music/neon_remix/`，自动纳入清单及四端导出。索引声明 `format=music-pack-v1`、`sample_rate=48000`、`channels=2`。每条 `tracks` 记录含稳定 ID、文件名、SHA-256、实际采样帧数及循环字段，规则见[校验器](../../tools/content/music_remaster.py)。文件集合、帧数或摘要不符将停止构建。无需曲库时取消环境变量，在全新目录按默认步骤重建。
+
+A fellow player helped arrange permission for the project to use this high-quality Remix. The [artist](https://space.bilibili.com/232613228) and [original video](https://www.bilibili.com/video/BV1JoQ8B7EAF/) are on Bilibili. Skip it freely. Without the pack, selecting Remix leaves playback unchanged. For a lawfully acquired compatible pack, point `NK2_NEON_DIR` at the external folder containing the index and Ogg files before building. No redistribution rights are granted.
+
+## Windows
+
+在已完成准备的 PowerShell 会话中运行。默认不签名。如需签名，请用自己的代码签名证书和 Windows SDK 的 SignTool，在生成所有包后签名，再用 `signtool verify /pa` 校验。
+
+```powershell
+New-Item -ItemType Directory -Force dist/windows | Out-Null
+& $Py tools/export_game.py --project . --godot $Godot --preset "Windows Desktop" --output dist/windows/NewKoukai2.exe --release --check-art
+& $Py tools/ci/smoke_export.py --binary dist/windows/NewKoukai2.exe
 ```
 
-```bash
-bash tools/run_tests.sh
-```
+在 macOS 上交叉导出可用 `mkdir -p dist/windows`，再运行 `python tools/export_game.py --project . --godot "$GODOT" --preset "Windows Desktop" --output dist/windows/NewKoukai2.exe --release --check-art`。将整个输出目录复制到 Windows 后进行启动检查。保留同目录的主 PCK、`art.pck`、`audio.pck` 和许可文件。
+
+## macOS
 
 ```bash
+mkdir -p dist/macos
+python tools/export_game.py --project . --godot "$GODOT" --preset macOS \
+  --output dist/macos/NewKoukai2.app --release --check-art
+python tools/ci/smoke_export.py --binary dist/macos/NewKoukai2.app
+```
+
+保留 APP 内的 `Contents/Resources` 分包及旁边的许可说明。默认不做 Developer ID 签名和公证。自用如需本地临时签名，可执行 `codesign --force --deep --sign - dist/macos/NewKoukai2.app`，然后以 `codesign --verify --deep --strict dist/macos/NewKoukai2.app` 核验。临时签名不能替代 Developer ID 和公证。
+
+## Mobile
+
+移动端在 **macOS 或 Linux Bash** 中继续使用同一个 Python 3.11 环境。iOS 只支持 macOS。需要 `unzip`、libwebp 的 `cwebp` 与匹配主机的 Godot 模板。macOS 可用 `brew install webp astcenc`，Linux 可用发行版的 `webp` 与 `astcenc` 包。独立 astcenc 命令仅供诊断，实际编码使用下列固定版本的 Python 绑定。
+
+```bash
+python -m pip install -r tools/export/requirements-astc.txt
+cwebp -version
+python -c "import astc_encoder, PIL, archspec"
+export NK2_MOBILE_OUT="$PWD/build/mobile-out"
+export OUT="$NK2_MOBILE_OUT"
+```
+
+`--out` 优先于 `NK2_MOBILE_OUT`，默认 `build/mobile-out`。项目内只允许写到 `build/` 下，也可以使用项目外的独立目录。非标准位置可设 `CWEBP` 和 `GODOT` 指向可执行文件。勿提交输出、证书、密钥或签名配置。
+
+后续两端命令都会调用 [mobile_art.py](../../tools/export/mobile_art.py) 生成 WebP、拆分模型，再调用 [mobile_astc.py](../../tools/export/mobile_astc.py) 按画质阈值选择 4×4 或 8×8 的硬件纹理块。保留原图回退。可用 `NK2_ASTC_CACHE` 指定缓存，默认在 `$OUT/astc-cache`，报告位于 `$OUT/models/astc-report.json`。首次构建耗时较长。诊断用 `--no-city-astc` 或 `--lossless`，复核时带相同参数。
+
+## Android
+
+**准备 SDK**　使用 Android Studio SDK Manager 安装 Command-line Tools，或将 `sdkmanager` 加入 PATH。安装 OpenJDK 17。版本取自 Godot 4.7.2 的 `android_source.zip/config.gradle`。macOS 示例见下，Linux 请用实际 SDK 和 JDK 根目录替换前两行。
+
+```bash
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-36" \
+  "build-tools;36.1.0" "ndk;29.0.14206865" "cmake;3.10.2.4988404"
+sdkmanager --sdk_root="$ANDROID_HOME" --licenses
+java -version
+```
+
+在 Godot 编辑器设置 → 导出 → Android 中，将 Java SDK Path 和 Android SDK Path 分别设为上述目录。首次 Gradle 构建需要联网。脚本解压官方 Android 源模板，配置 NKP 免二次压缩，使用 Android 构建号 4。详见 [Godot Android 导出](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html)。
+
+仅设置环境变量时，已有编辑器配置可能仍指向旧 JDK，报“编辑器设置中需要有效的 Java SDK 路径”。除了在编辑器中手动更正，macOS 也可用以下命令配置一个全新的独立编辑器副本，保留日常编辑器设置。仅在首次配置时运行，目录须为新建专用目录，使用默认模板安装位置。
+
+```bash
+mkdir -p "$OUT"
+ENGINE="$(mktemp -d "$OUT/engine.XXXXXX")"
+cp -R /Applications/Godot.app "$ENGINE/Godot.app"
+touch "$ENGINE/_sc_"
+python tools/ci/prepare_android.py --config-home "$ENGINE" \
+  --android-sdk "$ANDROID_HOME" --java-sdk "$JAVA_HOME"
+mv "$ENGINE/godot" "$ENGINE/editor_data"
+ln -s "$HOME/Library/Application Support/Godot/export_templates" "$ENGINE/editor_data/export_templates"
+export GODOT="$ENGINE/Godot.app/Contents/MacOS/Godot"
+```
+
+**调试与安装**　使用编辑器生成的调试密钥。也可在本机设置 `GODOT_ANDROID_KEYSTORE_DEBUG_PATH`、`GODOT_ANDROID_KEYSTORE_DEBUG_USER`、`GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD`。打开设备 USB 调试并授权，只连接目标设备。
+
+```bash
+python tools/export/mobile_export.py --preset Android
+adb devices
+adb install -r "$OUT/android/debug/NewKoukai2.apk"
+```
+
+**正式 APK**　用自己的私有目录和新文件名创建密钥。已有密钥时跳过生成步骤，保持更新签名一致。以下使用 PKCS12，密钥和容器使用同一密码。密码只在交互提示中输入，勿写入脚本、命令历史或仓库。
+
+```bash
+mkdir -p "$HOME/.android"
+export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$HOME/.android/sail-release.p12"
+export GODOT_ANDROID_KEYSTORE_RELEASE_USER="sail"
+keytool -genkeypair -storetype PKCS12 -keyalg RSA -keysize 3072 -validity 10000 \
+  -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" -alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER"
+read -r -s -p "Keystore password: " GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
+echo
+export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
+python tools/export/mobile_export.py --preset Android --release --out "$OUT"
+unset GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
+APK="$OUT/android/release/NewKoukai2.apk"
+BT="$ANDROID_HOME/build-tools/36.1.0"
+"$BT/zipalign" -c -P 16 4 "$APK"
+"$BT/apksigner" verify --verbose --print-certs "$APK"
+"$BT/aapt" dump badging "$APK"
+python tools/export/mobile_export.py --preset Android --release --check-only
+adb install -r "$APK"
+```
+
+脚本对未签名包先做 [16 KiB ZIP 对齐](https://developer.android.com/tools/zipalign)，再签名并复核。该检查针对 APK 内未压缩库的对齐。单 APK 覆盖项目支持的 Android 10+、arm64-v8a、Vulkan 1.1 设备，不含 x86 或 32 位 ABI。调试包和正式包签名不同，覆盖安装失败时先备份存档，勿直接卸载。APK 校验与无头启动无法代替真机测试。
+
+## iOS
+
+**准备 Apple 开发环境**　在 Mac 安装完整 Xcode 并首次打开，安装 iOS 平台组件，登录 Apple 开发者账号，在项目对应团队下准备唯一 Bundle Identifier。启用真机开发者模式并连接、信任设备。公开预设中团队、Bundle ID、签名身份、描述文件 UUID 均为空。脚本只在临时副本写入团队与包名。详见 [Godot iOS 导出](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_ios.html)。
+
+```bash
+xcodebuild -version
+xcrun --sdk iphoneos --show-sdk-path
+read -r -p "Your 10-character Apple Team ID: " APPLE_TEAM_ID
+read -r -p "Your registered bundle identifier: " APPLE_BUNDLE_ID
+export APPLE_TEAM_ID APPLE_BUNDLE_ID
+python tools/export/mobile_export.py --preset iOS --release --out "$OUT"
+python tools/export/mobile_export.py --preset iOS --release --check-only
+PROJ="$OUT/ios/release/NewKoukai2.xcodeproj"
+xcodebuild -list -project "$PROJ"
+open "$PROJ"
+```
+
+保留工程旁的 PCK、框架和资源。在 Xcode 的 Signing & Capabilities 选择团队，核对 Bundle Identifier。自动签名可由 Xcode 创建或下载匹配描述文件。手动签名时安装自己的证书和 Provisioning Profile，关闭自动签名，在 Release 中选择对应身份和描述文件。以下命令以自动签名为例。手动模式去掉 `-allowProvisioningUpdates` 并采用本机工程设置。
+
+**Release 真机安装**　通过 `xcrun devicectl list devices` 查看已连接设备，输入自己设备的标识。选择与真机匹配的开发签名，或在 Xcode 中选择设备并 Run。
+
+```bash
+xcrun devicectl list devices
+read -r -p "Device identifier: " DEVICE
+xcodebuild -project "$PROJ" -scheme NewKoukai2 -configuration Release \
+  -destination "platform=iOS,id=$DEVICE" -derivedDataPath "$OUT/DerivedData" \
+  -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+APP="$OUT/DerivedData/Build/Products/Release-iphoneos/NewKoukai2.app"
+codesign --verify --deep --strict "$APP"
+xcrun devicectl device install app --device "$DEVICE" "$APP"
+```
+
+**归档与 IPA**　需要支持对应分发方式的 Apple 开发者资格、证书与描述文件。示例供已登记设备调试使用。先运行 `xcodebuild -help` 核对本机支持的导出方法。也可在 Organizer 选择归档后通过 Distribute App → Development / Debugging 本地导出。
+
+```bash
+ARCHIVE="$OUT/ios/NewKoukai2.xcarchive"
+xcodebuild -project "$PROJ" -scheme NewKoukai2 -configuration Release \
+  -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
+  -derivedDataPath "$OUT/DerivedData" -allowProvisioningUpdates archive
+PLIST="$OUT/ios/ExportOptions.plist"
+plutil -create xml1 "$PLIST"
+plutil -insert method -string debugging "$PLIST"
+plutil -insert signingStyle -string automatic "$PLIST"
+plutil -insert teamID -string "$APPLE_TEAM_ID" "$PLIST"
+plutil -lint "$PLIST"
+xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$PLIST" \
+  -exportPath "$OUT/ios/ipa" -allowProvisioningUpdates
+unzip -t "$OUT"/ios/ipa/*.ipa
+```
+
+Ad Hoc 导出需选已登记设备的分发描述文件，并按本机 Xcode 说明改用 `release-testing`。个人免费团队的真机运行能力与 IPA 分发权限不同。自动签名若失败，请检查团队、Bundle ID、证书、描述文件与设备是否匹配。安装后实测片头跳过、触摸、旋转与安全区、存读档和音频切换。
+
+Godot 4.7.2 模板在 Xcode 中可能提示相机、麦克风或照片库的用途说明为空，另有 `dummy.h` 的 `#pragma once` 警告及未使用 AppIntents 时跳过元数据提取的提示。在游戏不访问这些权限的情况下，这些模板提示不影响本地构建或签名后的真机测试。提交 TestFlight 或 App Store 前请核对 `Info.plist`，移除未使用的空权限声明，并为确实使用的权限填写真实用途。
+
+## 开发自测 / Checks
+
+移动脚本输出 `MOBILE_PACK_OK` 后还会用主机模板无头加载游戏并检查 `NK2_SMOKE_TITLE_READY`。运行测试和 `tools/ci/lint.py` 前须先用 `python tools/fetch_assets.py` 拉取完整资产，否则美术索引校验会报告缺失文件。公开模式审计只在**未下载资产的干净源码副本**执行。维护者如需在已下载资产的副本上检查压缩海图路径，Python 3.11–3.13 还需安装 `zstandard`，Python 3.14 起使用标准库。
+
+```bash
+python -m pip install pytest numpy fonttools ruff==0.13.3 gdtoolkit==4.5.0
 python -m pytest -q tools
-```
-
-```bash
 python tools/ci/lint.py
-```
-
-```bash
-python tools/ci/acc_trace.py
-```
-
-`run_tests.sh` 会在日志出现 `ERROR:` 时判失败。全部通过再导出。
-
-## 五、导出
-
-先确认第三方许可清单是最新的（`tools/export_game.py` 会检查，不是最新就拒绝导出）。`--check` 只检查不改写；不是最新时去掉 `--check` 重新生成并提交：
-
-```bash
 python tools/export/build_notices.py --check
 ```
 
-macOS（universal）：
-
-```bash
-python tools/export_game.py --project . --godot godot --preset macOS --output <输出>/macos/NewKoukai2.app --release --check-art
-```
-
-Windows（x86_64）：
-
-```bash
-python tools/export_game.py --project . --godot godot --preset "Windows Desktop" --output <输出>/windows/NewKoukai2.exe --release --check-art
-```
-
-- `--release`：发布导出。导出插件加 `art_release` 特性，排除 `data/images/` 等原版图像，运行时 ArtResolver 严格模式、视图恒为 HD-2D。
-- 文本发布门（TEXT-14）：`--release` 先核对默认语言（简体）文本，要求审校全部 `approved`、没有 `stale`/`outdated_batches`、界面包里没有未绑定原文的占位条目（`binding_status: unbound`）；不达标就拒绝导出并列出问题。兜底键（`city.message`、`combat.message`、`facility.message`、`story.message`，只在遇到未登记消息号时出现）不拦，只打印 `WARNING:` 和清单。内部测试包可加 `--allow-text-gaps`，问题改为 `WARNING:` 打印，不能当正式发布包。本地冒烟（`tools/ci/local_export_smoke.py`）带这个参数。
-- **分包**（[资源打包设计](../architecture/asset-packaging.md) §5.3）：两个桌面预设都带 `split_packs` 特性，基础包只放脚本、场景、字库、核心数据与文本；导出后 `tools/export_game.py` 再调 `godot -s res://tools/export/pack_tool.gd -- split --out <目录>`，按 `content/art/export_manifest.json` 打 `art.pck`、按 `data/manifest.json` 的 `music/`、`sfx/` 条目打 `audio.pck`，逐项核 SHA。包放在基础包旁边：Windows 在 exe 同目录，macOS 在 `.app/Contents/Resources`。游戏启动时 autoload `Packs`（`game/platform/pack_mount.gd`）在 `_init()` 里按“美术 → 音频 → 扩展 `ext_*.pck` → 补丁 `patch_*.pck`”的顺序载入；同一类按文件名排序，后载入的覆盖先载入的。缺包只报错不退出，画面会缺图缺声，冒烟要看日志里有没有“缺少资源包”。
-- **数据打包**（[nkp-format.md](../architecture/nkp-format.md)）：导出前 `tools/export_game.py` 把 `data/` 的 `tables`、`events`、`maps`、`images` 按类别重新打成 `.nkp`，放到临时目录，经环境变量 `NK2_EXPORT_DATA_PACKS` 交给导出插件；这四类的散放文件不再进包。工程数据目录散放或已打包都行，导出不改它。发布导出不出 `images` 包，`maps` 包去掉原版图块 PNG。导出日志有一行 `NK2_DATA_PACKS tables.nkp=… events.nkp=… maps.nkp=…`。
-- `--check-art`：导出后用 `tools/art/export_check.py` 读基础包加旁边的分包，先核对各包只装自己那一类（美术不在基础包、`art.pck` 只有 `content/art/`、`audio.pck` 只有音乐音效），再把 `data/packs.json` 列出的数据包展开、合起来检查美术载荷（四个打包类别不得再有散放文件）；应出现 `EXPORT_CHECK_OK mode=release … classic_images=0 packs=NewKoukai2.pck,art.pck,audio.pck`（macOS 基础包名取可执行文件名）。
-- 导出日志里出现 `ERROR:` 即失败，不产出可发布的包。
-- 产物旁会生成 `licenses/`（第三方清单、许可全文、引擎许可）和 `how-to-open.txt`（未签名应用打开说明，见 [unsigned-apps.md](unsigned-apps.md)）。
-- 签名：导出预设不签名（`codesign/codesign=0`），不改预设里的签名设置，不给 Godot 编辑器或模板做改签名副本。2026-12-09 起：出包脚本最后一步 `make_dist.py` 对发布目录 `dist/macos` 里的应用做临时签名（`codesign --force --deep --sign -`）并 `--verify --deep --strict` 校验，不过就停止出包（主导 12-09 放开，范围只限这一步）；原因是导出包里留着模板签名却没有资源封印，带下载标记时系统直接拒绝启动。macOS 正式版用用户的开发者证书签名并公证，在正式出包时由安装包脚本做（用户 12-09 定）；Windows 不签名。
-- 资源包不加密（用户 2026-11-07 决定）。
-
-### 扩展包与补丁包签名
-
-扩展包 `ext_*.pck`、补丁包 `patch_*.pck` 必须带同名 `.sig`（整包 SHA-256 的 RSA-4096 签名，PKCS#1 v1.5），游戏用基础包里 `PackSignature.PUBLIC_KEY` 验签，不通过就不载入。美术包、音频包与基础包同批发出，不验签。
-
-- **私钥**只放发布机（主导 Mac）：`~/Library/Application Support/NewKoukai2-release/pack_signing_key.pem`，权限 600，**不进仓库、不进任何工作树、不传服务器**。要另做离线备份；丢了就只能换公钥重发基础包，已发的扩展包和补丁包全部要重签。
-- 签名：`godot --headless --path . -s res://tools/export/pack_tool.gd -- sign --key <私钥> <包>…`，在包旁写出 `.sig`。
-- 换密钥（只在私钥泄露或丢失时）：`… pack_tool.gd -- keygen --private <新私钥文件>`，把打印出的公钥 PEM 换进 `game/platform/pack_signature.gd`，走 PR 合入后重出基础包。
-- 补丁包用 Godot 的 Patching（Base Packs）导出：导出预设“Patches”里选上一版的基础包，只导出变化的文件，产物改名 `patch_<三位版本序号>.pck` 后签名。
-
-**改发布形态的 PR 合入后，RC 要重跑载入和导出验证**：第五节导出加 `--check-art`、第六节带窗口冒烟，确认日志里没有“缺少资源包”“签名无效”，画面有图有声。
-
-## 六、冒烟
-
-一次跑完三平台导出与本机冒烟（M7-29，CI 停用期间每个 PR 合并前在主导机器跑）：
-
-```bash
-python tools/ci/local_export_smoke.py --out <新输出目录> --release
-```
-
-- macOS 主机：macOS 导出后无头启动到 `NK2_SMOKE_TITLE_READY`；Windows 只验证导出；Android 默认跳过（加 `--android` 且本机配好 SDK 才导出调试包）。
-- 加 `--windows-host <ssh主机>` 时把 Windows 产物拷到那台机器并在那里冒烟。
-- 结果写在 `<输出目录>/local_export_smoke.json`，命令日志在同目录 `local_export_smoke.log`。
-
-带窗口、真实渲染器的冒烟（单独跑一次）：
-
-```bash
-<输出>/macos/NewKoukai2.app/Contents/MacOS/NewKoukai2 -- --smoke-title
-```
-
-日志应有 `Metal … Forward+` 和 `NK2_SMOKE_TITLE_READY`。可执行文件名取自 `Info.plist` 的 `CFBundleExecutable`。
-
-## 七、打包分发
-
-| 平台 | 分发内容 |
-|---|---|
-| macOS | `NewKoukai2.app`（`art.pck`、`audio.pck` 已在 `Contents/Resources` 里）、`how-to-open.txt`、`licenses/` 打成一个 zip |
-| Windows | `NewKoukai2.exe`、`NewKoukai2.pck`、`art.pck`、`audio.pck`、`how-to-open.txt`、`licenses/` 打成一个 zip |
-
-两个 zip 都可以另放 `README.txt`（版本说明）和 `known-issues.txt`（已知问题），内容分别取自 [release-notes.md](release-notes.md) 第二节（繁体用 [release-notes.zh_hant.md](release-notes.zh_hant.md)）和 [known-issues.md](known-issues.md) 第一、二节。
-
-下载页的版本说明用 [release-notes.md](release-notes.md) 第二节，贴之前按它第一节核对；已知问题链接到 [known-issues.md](known-issues.md)。
-
-存档目录（改名前后不变）：macOS `~/Library/Application Support/Godot/app_userdata/NewKoukai2`，Windows `%APPDATA%/Godot/app_userdata/NewKoukai2`。
-
-## 八、发布前核对
-
-- [ ] `data/manifest.json` 的 `data_version` 记入 [M7 验收总记录](m7-acceptance.md)；
-- [ ] 第四节全部通过，并附日志；
-- [ ] `local_export_smoke.py` 三平台结果（Windows 只导出时写明）；
-- [ ] 导出日志 `EXPORT_CHECK_OK`，`classic_images=0`，`packs=` 列出基础包、`art.pck`、`audio.pck`；
-- [ ] 版本号 `project.godot` 的 `application/config/version` 已改成首发的 `0.9.0`（用户 2026-10-31 定）；
-- [ ] 实机用例按 [device-matrix.md](device-matrix.md) 记录。
-- [ ] [版本说明](release-notes.md)第一节已逐条核对，简繁两版同步；[已知问题清单](known-issues.md)与当时的台账一致。
-
-## 九、正式候选包一键出包（主导机器）
-
-线 6 出 RC 包用 `line6-wt/run_rc4.sh <输出目录名>`（在 `<local-release-worktree> 下运行），把第三至七节串成一条命令，并加了出包前全量复验和存档目录保护。脚本先 `source nk2-review/bin/env.sh` 取得 `godot`、Python 环境，然后依次：
-
-1. **切到最新 main**：线 6 的出包工作树 `line6-wt/g18` 临时 `checkout --detach origin/main`。脚本开头打印出包前所在的分支，出完要手动 `git -C line6-wt/g18 switch <原分支>` 切回。
-2. **出包前全量复验**：`nk2-review/bin/remote/rgut.sh <工作树> <输出名>-full --shards ${RC_SHARDS:-8}`，在 Windows 服务器上跑全部 GUT 分片和全部场景。任何失败都会中止出包，日志在 `<输出>/logs/full-verify.log`。
-3. **内容构建**：`nk2-review/bin/build.sh <工作树> main-rc4` 重建数据，再用 `rsync -a --delete` 实拷进工作树的 `data/`（同第三节，导出检查不接受符号链接）。
-4. **导入**：`godot --headless --path . --editor --import`。
-5. **严格走查**：`python tools/art/release_walkthrough.py --data <工作树>/data --out <输出>/walk`，按发布严格模式走一遍关键画面，确认美术都能取到。
-6. **许可清单检查**：`python tools/export/build_notices.py --check`。
-7. **发布导出**：macOS、Windows 各跑一次第五节的 `tools/export_game.py … --release --check-art`。**不带 `--allow-text-gaps`**，文本发布门不达标就导出失败。
-8. **Windows 调试版（内部用）**：把同一套 `NewKoukai2.pck`、`art.pck`、`audio.pck` 用 `cp -c` 复制到 `<输出>/windows/debug/`，配上 Godot 官方调试模板 `windows_debug_x86_64.exe`、`windows_debug_x86_64_console.exe`，供 Codex 在 Windows 上查脚本错误。这份不发布。
-9. **带窗口冒烟**：先把本机存档目录（`~/Library/Application Support/Godot/app_userdata/NewKoukai2`）用 `cp -cRp` 备份，再以 `--smoke-title` 启动 macOS 包，要求日志出现 `Metal` 和 `NK2_SMOKE`，没有 `SCRIPT ERROR`。跑完用 `rsync` 还原存档目录并核对一致，避免冒烟改动开发者自己的存档。
-
-每一步的退出码都打印成 `import 0`、`walk 0`、`macos 0`、`windows 0` 这样的一行，日志都在 `<输出>/logs/`。全部为 0、导出日志里有 `EXPORT_CHECK_OK`、冒烟日志里有 `NK2_SMOKE_TITLE_READY`，才算出包成功。之后按第七节打包，产物同时放到服务器的 `D:\nk2-rc\RCn\` 供 Codex 测试。
-
-几点说明：
-
-- 输出目录名不能和草稿目录（`rc*-prompt*`）或工作树目录（`g数字`）同名，脚本会拒绝。
-- 工作树可以是稀疏检出、不含 `art_source/`。游戏和导出都不读它，只有单挑源帧对照用例会因此变成 pending。
-- 复制美术或包内文件一律用 `cp -c`（APFS 克隆），不占额外磁盘。
-
+排查下载失败时先核对源码版本与 manifest 标签。未通过 SHA-256 校验的文件不要解压。签名和构建日志可能包含个人信息，提交问题时先脱敏。

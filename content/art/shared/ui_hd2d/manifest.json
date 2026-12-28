@@ -13566,6 +13566,46 @@
         "sha256": "6408d3d2e24be98ac0fe841c342f7940be8eca842cdd6985e9247d198169cc25",
         "model": "Qwen-image 2.1（本地 ComfyUI）"
       }
+    },
+    {
+      "id": "gamble.card.face",
+      "path": "gamble_card_face.webp",
+      "size": [
+        280,
+        400
+      ],
+      "sha256": "e2f9d8cd5dcb946e16f3145408dc6dcb92db13ead68877f4ac2f0ec9f6e12f44",
+      "purpose": "酒馆二十一点复古羊皮纸牌面底纹（Batch 14，Qwen-image 2.1）"
+    },
+    {
+      "id": "gamble.card.back",
+      "path": "gamble_card_back.webp",
+      "size": [
+        280,
+        400
+      ],
+      "sha256": "e588ca232a120e7019c56219e8cd78324a1ecb498ffd2d3eb2eb53a610365a3b",
+      "purpose": "酒馆二十一点红金罗盘牌背（Batch 14，Qwen-image 2.1）"
+    },
+    {
+      "id": "harbor_map.close_badge",
+      "path": "harbor_map_close_badge.webp",
+      "size": [
+        128,
+        128
+      ],
+      "sha256": "410f5bfee0b73f54be5b577458682618ed517c96ac6a08556ae538537c7ef93d",
+      "purpose": "海港地图圆形黄铜关闭徽章（Batch 14，Qwen-image 2.1）"
+    },
+    {
+      "id": "harbor_map.parchment_bg",
+      "path": "harbor_map_parchment_bg.webp",
+      "size": [
+        960,
+        640
+      ],
+      "sha256": "ea437adbc9399f301e12dff0cb1269655b939dc35ccfac6b4ce06d29ee6df326",
+      "purpose": "海港地图复古羊皮纸航海底纹（Batch 14，Qwen-image 2.1）"
     }
   ]
 }

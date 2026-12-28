@@ -56,14 +56,6 @@ static func screen_angle(wind_direction: int, camera: Camera3D, center: Vector3)
 	return atan2(delta.x, -delta.y)
 
 
-## 放到 anchor 矩形（我方舰栏）的上方、左缘对齐；k 为 1920 像素到当前像素的换算。
-func place_above(anchor: Rect2, k: float) -> void:
-	var box: Rect2 = HdBattleHud.compass_box(anchor, k)
-	size = box.size
-	position = box.position
-	needle.pivot_offset = size * 0.5
-
-
 ## 放到 area 矩形（画面区域）的右下角。
 func place_in_corner(area: Rect2, k: float) -> void:
 	size = Vector2.ONE * SIZE * k

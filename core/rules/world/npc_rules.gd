@@ -23,8 +23,8 @@ static func position(fleet: Fleet) -> Vector2i:
 
 
 static func ship_speed(ship: SailingShip, wind: int, difference: int) -> int:
-	var strength: int = wind if ship.wind_floor_disabled else maxi(wind, 3)
-	var product: int = IntOps.s16(ship.coefficient * ship.power * strength)
+	# 中文1FF87乘实际风力；桨船位只影响舰队无风归零门（20038）。
+	var product: int = IntOps.s16(ship.coefficient * ship.power * wind)
 	var first: int = IntOps.u8(IntOps.div_trunc(product, 150))
 	var leveled: int = mini(
 		30, IntOps.u16(first + IntOps.div_trunc(IntOps.s16(ship.nav_level * first), 10))

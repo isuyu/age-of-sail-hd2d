@@ -51,16 +51,31 @@ func _run() -> void:
 		print("NK2_QUIT_PROBE 没进城")
 		quit(2)
 		return
+	var pub: bool = OS.get_cmdline_user_args().has("pub")
+	if pub:
+		CityFixture.prepare_facility(_main.session.ctx, 1)
 	(_main.interaction.city_view as Hd2dCityView).controls.answered.emit(&"move", 0)
 	await _wait_menu()
 	if not _main.ui.active:
 		print("NK2_QUIT_PROBE 设施菜单没打开")
 		quit(3)
 		return
+	if pub:
+		_main.session.ctx.services.economy.pub_session(0).atmosphere = 70
+		_main.ui.submit(Choice.answer(0))
+		_main.ui.submit(Choice.answer(10))
+		if not _main.ui.active or _main.ui.menu_id != &"pub.crew.ship":
+			quit(4)
+			return
 	print("NK2_QUIT_PROBE menu=", _main.ui.menu_id)
 	_session = weakref(_main.session)
-	_main.platform.notify_suspend()
-	_main.shutdown.request_quit()
+	_main.platform_hook.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	if not _main.presentation.quit_prompt.visible:
+		quit(5)
+		return
+	await process_frame
+	await process_frame
+	await RealInput.click_control(self, _main.presentation.quit_prompt.yes_button())
 
 
 func _wait_menu() -> void:

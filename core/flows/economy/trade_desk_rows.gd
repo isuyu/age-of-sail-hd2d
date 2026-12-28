@@ -12,6 +12,7 @@ static func market_buy(ctx: FlowContext, port_id: int, desk: TradeDeskSpec) -> v
 	var port: PortState = ctx.state.port(port_id)
 	desk.money = service.get_money()
 	desk.rows.clear()
+	var exempt: bool = service.has_permit(port_id)
 	for offer: MarketOffer in service.offers(port_id):
 		var line: TradeDeskRow = TradeDeskRow.new()
 		line.key = offer.goods_id
@@ -20,9 +21,7 @@ static func market_buy(ctx: FlowContext, port_id: int, desk: TradeDeskSpec) -> v
 		line.price = desk.agreed.get(offer.goods_id, offer.price)
 		line.can_haggle = not desk.agreed.has(offer.goods_id)
 		line.rate = port.market_rates[offer.category]
-		line.base_price = TradeRules.buy_price(
-			offer.base_price, TradeDeskSpec.NORMAL_RATE, service.has_permit(port_id)
-		)
+		line.base_price = TradeRules.buy_price(offer.base_price, TradeDeskSpec.NORMAL_RATE, exempt)
 		line.held = _held(service, offer.goods_id)
 		# 中文MESSAGE22：现金不足半价时不能买也不能讲价。
 		if not service.can_pay(IntOps.div_trunc(offer.price, 2)):
@@ -31,8 +30,12 @@ static func market_buy(ctx: FlowContext, port_id: int, desk: TradeDeskSpec) -> v
 		desk.rows.append(line)
 	_ships(ctx, desk, true)
 	desk.note.clear()
-	if not service.has_permit(port_id):
-		desk.note.append(TextRef.ui("trade.no_permit"))
+	var nation: int = PortInfoCard.controller(ctx, port_id)
+	if nation < 0 or nation >= NationDomain.KINGDOMS:
+		desk.note.append(TextRef.ui("trade.neutral"))
+	else:
+		var key: String = "trade.exempt" if exempt else "trade.need_permit"
+		desk.note.append(TextRef.ui(key, [CombatText.nation(nation)]))
 	var message: int = service.specialty_message(port_id)
 	if message != 0:
 		# 中文MESSAGE 4/5：商品名占位在选择号之后。
@@ -132,7 +135,9 @@ static func _item_row(ctx: FlowContext, item: ItemDef) -> TradeDeskRow:
 	_equipment(ctx, item, line)
 	line.desc_key = "item.desc." + item.key
 	line.image_selector = item.image_selector
-	if item.key.begins_with("original:item:"):
+	if item.permit_nation_id >= 0:
+		line.desc = PermitCertificate.description(ctx, item)
+	elif item.key.begins_with("original:item:"):
 		var ordinal: int = item.key.trim_prefix("original:item:").to_int()
 		if not NO_ORIGINAL_DESC.has(ordinal):
 			line.desc = TextRef.of(StringName("dos-zh:ITEM.MES:byte:%08X" % (ordinal * 0x91)))
@@ -175,7 +180,7 @@ static func _equipment(ctx: FlowContext, item: ItemDef, line: TradeDeskRow) -> v
 
 static func _bag(ctx: FlowContext, desk: TradeDeskSpec) -> void:
 	var slots: Array[int] = ctx.state.party.item_ids
-	desk.bag_size = slots.size()
+	desk.bag_size = ctx.services.economy.bag_capacity()
 	desk.bag_used = slots.size() - slots.count(-1)
 
 

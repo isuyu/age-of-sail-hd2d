@@ -1,4 +1,4 @@
-# 中文2ECFB：资金/20槽门→名单→重复/价格→确认→扣款→首空槽；商店不减库存。
+# 中文2ECFB：资金/随身物容量门→名单→重复/价格→确认→扣款→首空槽；商店不减库存。
 # 名单FF退出；确认否回列表，无付款；提交后后续取消不回滚；CANCELLED回设施。
 class_name ItemShopBuyFlow
 extends RefCounted
@@ -11,7 +11,7 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 	var economy: EconomyService = ctx.services.economy
 	var bought: bool = false
 	while d.valid():
-		if economy.get_money() == 0 or not ctx.state.party.item_ids.has(-1):
+		if economy.get_money() == 0 or economy.bag_full():
 			await d.show(236 if economy.get_money() == 0 else 237)
 			return d.result()
 		var options: Array[MenuOption] = []
@@ -33,9 +33,12 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 		if failure not in [&"", &"money"]:
 			continue
 		var item: ItemDef = ctx.data.item(choice.value)
+		var quote: TextRef = TextRef.ui("facility.say.item_shop.price", [item.name])
+		if item.permit_nation_id >= 0:
+			quote = ItemUseRules.concat(quote, PermitCertificate.description(ctx, item))
 		var accepted: bool = await ItemShopSellFlow.price_confirm(
 			d,
-			TextRef.ui("facility.say.item_shop.price", [item.name]),
+			quote,
 			IntOps.s16(item.price_hundreds) * 100,
 			TextRef.ui("confirm.goods", [item.name])
 		)

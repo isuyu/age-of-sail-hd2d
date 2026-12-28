@@ -21,7 +21,7 @@ func after_each() -> void:
 		await get_tree().process_frame
 
 
-func _view() -> Hd2dSeaView:
+func _view(saved_route: bool = false) -> Hd2dSeaView:
 	var data: GameData = GameData.load_from(SyntheticData.write_package())
 	var session: GameSession = GameSession.new(
 		data, ScriptedInteraction.new([], fail_test), EventBus.new()
@@ -36,6 +36,7 @@ func _view() -> Hd2dSeaView:
 	add_child_autofree(stage)
 	var view: Hd2dSeaView = stage.get_node("View")
 	view.configure(session, null, 1000.0)
+	session.ctx.state.voyage.auto_navigation = saved_route
 	view.enter(session.ctx.state)
 	return view
 
@@ -43,6 +44,7 @@ func _view() -> Hd2dSeaView:
 ## 计时用手动时钟推进（ManualSeaClock），断言不依赖墙上时间：服务器忙时一帧可能超过一个周期。
 func test_idle_step_returns_empty_command_after_sea_delay() -> void:
 	var view: Hd2dSeaView = _view()
+	view.session.ctx.state.voyage.auto_navigation = true  # 已启动自动航行。
 	var clock: ManualSeaClock = ManualSeaClock.new()
 	view.clock = clock
 	var settings: SessionSettings = view.session.ctx.state.settings
@@ -86,6 +88,53 @@ func test_idle_step_returns_empty_command_after_sea_delay() -> void:
 	view.leave()
 
 
+## 只推进输入门，逐拍核对实际交给补间的周期，避免墙钟抖动和零秒连拍。
+func test_target_and_drift_periods_by_rate_and_delay() -> void:
+	var view := _view()
+	view.idle_steps = false
+	var state := view.session.ctx.state
+	var resume := GameEvent.new()
+	resume.type = &"voyage.resume"
+	var base: Array[float] = [0.0, 0.2, 0.1, 0.05]
+	var delays: Dictionary[int, float] = {0: 0.0, 5: 0.5, 10: 2.0}
+	var probe: Array[SeaCommand] = []
+	var wait := func() -> void: probe.append(await view.request_input())
+	for level: int in delays:
+		state.settings.sea_delay = level
+		for i: int in base.size():
+			var rate: int = [0, 1, 2, 4][i]
+			view.animation_speed = rate
+			var target := base[i] if rate > 0 else delays[level]
+			var drift := base[i] + delays[level] / rate if rate > 0 else delays[level]
+			var label := "档位 %d，倍率 %d" % [level, rate]
+			view.controls.held = 2
+			wait.call()
+			assert_eq(probe[0].action, &"move")
+			assert_almost_eq(view._pace.tick, base[i], 1e-6, label + " 按住方向")
+			view.controls.held = -1
+			wait.call()
+			view.controls.submit(&"destination", 0)
+			assert_almost_eq(view._pace.tick, target, 1e-6, label + " 设航首拍")
+			wait.call()
+			view.controls.submit(&"menu", 0)
+			view.on_event(resume)
+			assert_almost_eq(view._pace.tick, drift, 1e-6, label + " 普通菜单")
+			state.voyage.auto_navigation = true
+			view.on_event(resume)
+			assert_almost_eq(view._pace.tick, target, 1e-6, label + " 选港首拍")
+			wait.call()
+			view._idle_elapsed(view._idle_token)
+			assert_almost_eq(view._pace.tick, target, 1e-6, label + " 自动续航")
+			state.voyage.auto_navigation = false
+			wait.call()
+			view._idle_elapsed(view._idle_token)
+			assert_almost_eq(view._pace.tick, drift, 1e-6, label + " 取消后漂航")
+			assert_almost_eq(view.idle_seconds(), delays[level], 1e-6, label + " 暂停重查")
+			assert_eq(probe.size(), 5)
+			probe.clear()
+	view.leave()
+
+
 func test_click_sea_opens_destination_and_selects_cell() -> void:
 	var view: Hd2dSeaView = _view()
 	view.idle_steps = false
@@ -93,6 +142,7 @@ func test_click_sea_opens_destination_and_selects_cell() -> void:
 	var wait: Callable = func() -> void: probe.append(await view.request_input())
 	wait.call()
 	await get_tree().process_frame
+	view.session.ctx.state.settings.sea_delay = 10
 	var cell: Vector2i = Vector2i(5, 4)
 	var hud := GameHud.new()
 	add_child_autofree(hud)
@@ -103,6 +153,7 @@ func test_click_sea_opens_destination_and_selects_cell() -> void:
 	assert_true(hud.fleet_bar.collapsed, "同一次点海收起详情并发出航行目标")
 	assert_eq(probe.size(), 1)
 	assert_eq(probe[0].action, &"destination", "点海面进任意点航行")
+	assert_almost_eq(view._pace.tick, view.step_duration(), 0.0001, "点海面首拍与手动同速")
 	var spec: MapPickSpec = MapPickSpec.new()
 	spec.id = &"voyage.destination"
 	spec.options = [
@@ -164,6 +215,7 @@ func test_pick_cursor_starts_at_flagship() -> void:
 ## RC-076：海上开着偏好（set_paused）时计时到点，关掉偏好后时间照常走、点击仍能交出命令。
 func test_idle_tick_during_preferences_pause_is_not_lost() -> void:
 	var view: Hd2dSeaView = _view()
+	view.session.ctx.state.voyage.auto_navigation = true  # 已启动自动航行。
 	var clock: ManualSeaClock = ManualSeaClock.new()
 	view.clock = clock
 	var settings: SessionSettings = view.session.ctx.state.settings
@@ -291,4 +343,40 @@ func test_preparing_without_battle_discards_queue_and_resumes() -> void:
 	await wait_process_frames(2)
 	assert_true(view.controls.waiting)
 	assert_eq(view._queued_pick, Vector2i(-1, -1))
+	view.leave()
+
+
+func test_departure_waits_for_first_order_after_both_covers_lift() -> void:
+	for saved_route: bool in [false, true]:
+		await _check_standby(saved_route)
+
+
+func _check_standby(saved_route: bool) -> void:
+	var view: Hd2dSeaView = _view(saved_route)
+	var clock := ManualSeaClock.new()
+	view.clock = clock
+	view.session.ctx.state.settings.sea_delay = 0
+	view.stage_locked = true
+	view.cover.hold()
+	var probe: Array[SeaCommand] = []
+	var wait: Callable = func() -> void: probe.append(await view.request_input())
+	wait.call()
+	view.stage_locked = false
+	assert_true(view.controls.paused, "海面遮罩仍在")
+	view.stage_locked = true
+	view.cover.hide()
+	assert_true(view.controls.paused, "舞台遮罩仍在")
+	view.stage_locked = false
+	assert_true(view.controls.waiting)
+	await wait_process_frames(4)
+	clock.advance(90.0)
+	assert_true(probe.is_empty(), "首帧及后续待命均不交空拍")
+	assert_eq(clock.pending(), 0)
+	view.controls.submit(&"move", 2)
+	assert_eq(probe.size(), 1)
+	assert_eq(probe[0].action, &"move")
+	wait.call()
+	clock.advance(1.0)
+	await wait_process_frames(2)
+	assert_eq(probe.size(), 2, "起航后漂航恢复")
 	view.leave()

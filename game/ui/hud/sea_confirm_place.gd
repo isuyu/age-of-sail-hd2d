@@ -75,10 +75,11 @@ func place(spec: ConfirmCardSpec, size: Vector2, overhang: float) -> Variant:
 		if sea.port_labels != null:
 			plate = sea.port_labels.plates.get(state.world.current_port_id, null)
 		if plate != null and plate.visible:
-			var name_box: Rect2 = Rect2(plate.position, plate.size)
-			# 名牌右边紧挨着“靠港”钮，一并让开。
-			name_box.size.x += (Hd2dSeaWayfinding.DOCK_BUTTON.x + SeaQuickLink.DOCK_GAP) * k
-			avoid.append(name_box)
+			var sign := plate as Hd2dSeaPortLabels.Plate
+			avoid.append(sign.draw_box.merge(sign.hit) if sign != null else plate.get_rect())
+		var link := coordinator.get_node_or_null(^"SeaQuickLink") as SeaQuickLink
+		if link != null and link.dock.visible:
+			avoid.append(link.dock.get_global_rect())
 	elif spec.ask.id not in NEAR_SHIP_ASKS:
 		return null
 	for reach: float in REACH:

@@ -5,6 +5,7 @@ extends RefCounted
 
 
 static func run(ctx: FlowContext) -> void:
+	var owner: GameState = ctx.state
 	var economy: EconomyService = ctx.services.economy
 	if IntOps.s32(economy.get_money()) < 10:
 		return
@@ -19,25 +20,35 @@ static func run(ctx: FlowContext) -> void:
 	var order: int = 0
 	while true:
 		order = await round_play(ctx, order)
+		if ctx.state != owner:
+			return
 		ctx.rng.main.roll(2, &"pub.dice.round_speaker")
 		if IntOps.s32(economy.get_money()) < 10:
 			break
 		var replay: Choice = await PubGambleFlow.ask(ctx, TextRef.ui("pub.dice.again"))
 		if replay.value != 1:
 			break
-	PubGambleFlow.exit_message(ctx, before)
+	if ctx.state == owner:
+		PubGambleFlow.exit_message(ctx, before)
 
 
 static func round_play(ctx: FlowContext, order: int) -> int:
+	var owner: GameState = ctx.state
 	var economy: EconomyService = ctx.services.economy
 	var speaker: int = ctx.rng.main.roll(2, &"pub.dice.speaker")
 	await ctx.ui.show_text(TextRef.ui("pub.dice.bet_prompt", [speaker]))
+	if ctx.state != owner:
+		return order
 	var maximum: int = mini(500, IntOps.s32(economy.get_money()))
 	var stake: int = await PubGambleFlow.bet(ctx, maximum)
+	if ctx.state != owner:
+		return order
 	var proposed: int = DiceRules.proposal(stake, ctx.rng.main)
 	var accept: bool = false
 	if proposed != stake:
 		var answer: Choice = await PubGambleFlow.ask(ctx, TextRef.ui("pub.dice.raise", [proposed]))
+		if ctx.state != owner:
+			return order
 		accept = answer.value == 1
 	stake = DiceRules.negotiate(stake, proposed, accept, maximum, ctx.rng.main)
 	economy.add_money(-stake, &"pub.dice.stake")
@@ -45,6 +56,8 @@ static func round_play(ctx: FlowContext, order: int) -> int:
 	for offset: int in 3:
 		var role: int = (order + offset) % 3
 		hands[role] = await DiceHandFlow.run(ctx, role, stake)
+		if ctx.state != owner:
+			return order
 	var player: Array[int] = []
 	var first: Array[int] = []
 	var second: Array[int] = []

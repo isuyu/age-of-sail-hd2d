@@ -1,143 +1,200 @@
-# A3 ⑤ 银行金额输入区（定稿帧 08 银-03，T3 小卡）：数量框 A 的紧凑排版，贴在账本卡下、与账本卡同宽。
-# 标题（命令名）与问句、减 数字 加一行、滑条与 0／上限刻度、借后欠款与每月利息一行、确认与取消靠右。
-# 只改尺寸与显隐，不换部件：数值仍由 GameUi 的 SpinBox 持有，滑条、加减、键入、手柄肩键与 X/Y 照旧；
-# 四个步进小钮不画（定稿帧没有，手柄提示条已写 LB/RB 一档、X 最大）。HdNumberInput.fit 在账本卡在场时调用。
+# 银行及通用调量共用同一牌面。保留 SpinBox 与原有提交链，仅调整排版。
 class_name BankAmountCard
 extends RefCounted
 
-## 卡内边距（1920 设计单位，比通用数量卡的 48×36 窄，内容宽 556 才放得下）。
-const PAD: Vector2 = Vector2(40, 18)
-const GAP: int = 8
-## 标题（命令名）字号：比通用数量卡的 40 号小一档，与账本卡标题同号。
-const HEAD_SIZE: int = 34
-const STEP_SIDE: float = 56.0
-const FIELD: Vector2 = Vector2(420, 56)
-const DIGIT_SIZE: int = 36
-## 数字框上下内边距（通用数量框 A 的框高按 76 号大字留，这里只放 40 号）。
-const FIELD_INSET: float = 4.0
-const SLIDER_HEIGHT: float = 28.0
-const KNOB_SIDE: float = 30.0
-const BUTTON: Vector2 = Vector2(160, 48)
-## 两钮字号（1920 设计值，比正文 24 号大一号，与金额卡按钮同档）。
-const BUTTON_TEXT: int = 26
 
-
-## width：卡宽（1920 设计单位）；银行与账本卡同宽，酒馆招募卡（样板 Q12）用 Q12_WIDTH。
-static func compact(
-	ui: GameUi, art: ArtResolver, k: float, width: float = BankLedger.RECT.size.x
-) -> void:
-	var style: StyleBoxTexture = ParchmentSkin.panel(art, k)
-	style.content_margin_left = PAD.x * k
-	style.content_margin_right = PAD.x * k
-	style.content_margin_top = PAD.y * k
-	style.content_margin_bottom = PAD.y * k
-	ui._panel.add_theme_stylebox_override(&"panel", style)
-	ui._list.add_theme_constant_override(&"separation", roundi(GAP * k))
-	ui._menu_column.add_theme_constant_override(&"separation", roundi(GAP * 0.5 * k))
-	# 定稿帧的输入区标题下不画细线。
-	var rule: Control = ui._menu_column.get_node_or_null(^"ParchmentRule") as Control
-	if rule != null:
-		rule.hide()
-	var list: VBoxContainer = ui._list
-	# 问句已由银行流程写在标题行右侧（HdNumberInput.status），列表里不再重复一行。
-	var head: HBoxContainer = ui._menu_column.get_node_or_null(^"ParchmentHead") as HBoxContainer
-	if head != null and is_instance_valid(ui._title):
-		var asked: Label = head.get_child(head.get_child_count() - 1) as Label
-		if asked != null and not asked.text.is_empty():
+static func compact(ui: GameUi, art: ArtResolver, k: float, width: float) -> void:
+	var list := ui._list
+	var tight := UiScale.is_compact()
+	var bank := tight and BankLedger.below(ui.facility_view).size.x > 0
+	var supply := SupplyTableView.beside(ui).size.x > 0
+	var pad := UiScale.ui_px((8 if tight else 12) if UiScale.mobile_layout else 18)
+	var gap := UiScale.ui_px(2 if tight else 8)
+	var inner := floorf(width - 2 * pad)
+	var hot := HdNumberInput.touch_side()
+	var plate := ParchmentSkin.panel(art, UiScale.ui_unit() / 1.5)
+	plate.set_content_margin_all(pad)
+	ui._panel.add_theme_stylebox_override(&"panel", plate)
+	list.add_theme_constant_override(&"separation", gap)
+	ui._menu_column.add_theme_constant_override(&"separation", gap)
+	var head := ui._menu_column.get_node_or_null("ParchmentHead") as HBoxContainer
+	if head != null:
+		if supply:
 			ui._title.hide()
-		var command: Label = head.get_child(0) as Label
-		if command != null:
-			_font(command, TextFit.font_size(HEAD_SIZE, k), k)
-	var row: HBoxContainer = list.get_node_or_null(^"NumberRow") as HBoxContainer
-	if row != null:
-		row.add_theme_constant_override(&"separation", roundi(12 * k))
-		for child: Node in row.get_children():
-			var step: Button = child as Button
-			if step != null:
-				_minimum(step, Vector2.ONE * STEP_SIDE * k, k)
-				_inset(step, 14 * k)
-		if is_instance_valid(ui._number):
-			_minimum(ui._number, FIELD * k, k)
-			var size: int = ceili(DIGIT_SIZE * k)
-			var edit: LineEdit = ui._number.get_line_edit()
-			_font(edit, size, k)
-			var field: StyleBox = edit.get_theme_stylebox(&"normal").duplicate() as StyleBox
-			field.content_margin_top = FIELD_INSET * k
-			field.content_margin_bottom = FIELD_INSET * k
-			edit.add_theme_stylebox_override(&"normal", field)
-			var shown: Label = ui._number.get_node_or_null(^"Shown") as Label
-			if shown != null:
-				_font(shown, size, k)
-	var content: float = width * k - 2.0 * PAD.x * k
-	for child: Node in list.get_children():
-		var slider: HSlider = child as HSlider
-		if slider != null:
-			_minimum(slider, Vector2(content, SLIDER_HEIGHT * k), k)
-			var knob: Texture2D = ParchmentSkin.icon(art, "slider.knob", KNOB_SIDE * k)
-			slider.add_theme_icon_override(&"grabber", knob)
-			var hover: Texture2D = ParchmentSkin.icon(art, "slider.knob.hover", KNOB_SIDE * k)
-			slider.add_theme_icon_override(&"grabber_highlight", hover)
-	var bounds: Control = list.get_node_or_null(^"NumberBounds") as Control
-	if bounds != null:
-		_minimum(bounds, Vector2(content, bounds.custom_minimum_size.y), k)
-		if BankLedger.below(ui.facility_view).size.x > 0 and not bounds.has_node(^"Maximum"):
-			var maximum: Button = Button.new()
-			maximum.name = "Maximum"
-			maximum.text = ui.label(TextRef.ui("harbor.quick.max"))
-			maximum.focus_mode = Control.FOCUS_NONE
-			maximum.disabled = not ui._number.editable
-			maximum.custom_minimum_size.x = 100 * k
-			ParchmentSkin.button(maximum, art, "step", TextFit.font_size(24, k))
-			maximum.pressed.connect(
-				func() -> void: HdNumberInput.adjust(ui._number, ui._number.max_value)
-			)
-			bounds.add_child(maximum)
-			bounds.move_child(maximum, 1)
-	for key: NodePath in [^"NumberSteps", ^"PadHint"]:
-		var hidden: Control = list.get_node_or_null(key) as Control
-		if hidden != null:
-			hidden.hide()
-	# A3 船-14：换型红字警示行与“改装后”同左沿。
-	for key: NodePath in [^"Result", ^"Warn"]:
-		var line: Label = list.get_node_or_null(key) as Label
-		if line != null:
-			line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var buttons: HBoxContainer = _buttons(ui)
-	if buttons != null:
-		buttons.alignment = BoxContainer.ALIGNMENT_END
-		for child: Node in buttons.get_children():
-			var button: Button = child as Button
-			if button != null:
-				_minimum(button, BUTTON * k, k)
-				# 主导 11-20：两钮字号与卡上正文同一规则（TextFit 下限），各档比例一致，不比正文大一截。
-				_font(button, TextFit.font_size(BUTTON_TEXT, k), k)
-
-
-## 确认与取消所在的一行（HdNumberInput.pair 建的无名横排）。
-static func _buttons(ui: GameUi) -> HBoxContainer:
-	for child: Node in ui._list.get_children():
-		var row: HBoxContainer = child as HBoxContainer
-		if row == null or row.name in [&"NumberRow", &"NumberSteps", &"NumberBounds"]:
+		_font(head.get_child(0) as Label, ParchmentSkin.type_px(20), k)
+		if head.get_child_count() > 1:
+			var status := head.get_child(1) as Label
+			_font(status, ParchmentSkin.type_px(14), k)
+			if supply:
+				status.add_theme_color_override(&"font_color", ParchmentSkin.HINT)
+			if (
+				status.text == ui._title.text
+				or (BankLedger.below(ui.facility_view).size.x > 0 and not status.text.is_empty())
+			):
+				ui._title.hide()
+			if head.get_combined_minimum_size().x > inner:
+				HdNumberInput._status_below(ui)
+	var row := list.get_node("NumberRow") as HBoxContainer
+	row.add_theme_constant_override(&"separation", gap)
+	var bet := is_instance_valid(ui.facility_view.gamble) and ui.facility_view.gamble.on_table()
+	if not bet and not row.has_node("Maximum"):
+		var maximum := Button.new()
+		maximum.name = "Maximum"
+		maximum.text = ui.label(TextRef.ui("harbor.quick.max"))
+		maximum.focus_mode = Control.FOCUS_NONE
+		maximum.disabled = not ui._number.editable
+		maximum.pressed.connect(
+			func() -> void: HdNumberInput.adjust(ui._number, ui._number.max_value)
+		)
+		row.add_child(maximum)
+	for child: Node in row.get_children():
+		var button := child as Button
+		if button != null:
+			if button.name == &"Maximum":
+				var w := minf(
+					UiScale.ui_px(80),
+					maxf(UiScale.ui_px(60), inner - 2 * hot - 3 * gap - UiScale.ui_px(94))
+				)
+				_minimum(button, Vector2(w, hot), k)
+				HdWidgets.dress_action(button, art, &"ivory", ParchmentSkin.type_px(15))
+				HdNumberInput.inset(button, hot, false)
+			else:
+				_minimum(button, Vector2.ONE * hot, k)
+				HdNumberInput.square(button, art, hot)
+	_minimum(ui._number, Vector2(hot, hot), k)
+	ui._number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for item: Control in [ui._number.get_line_edit(), ui._number.get_node("Shown")]:
+		_font(item, ParchmentSkin.type_px(18), k)
+	if bank:
+		# 千分位金额随数值变化重新适配，避免标签撑出输入框。
+		var shown := ui._number.get_node("Shown") as Label
+		shown.offset_left = UiScale.ui_px(3)
+		shown.offset_right = -shown.offset_left
+		TextFit.fit_line(shown, ParchmentSkin.type_px(18))
+		var refresh := TextFit.refresh.bind(shown).unbind(1)
+		if not ui._number.value_changed.is_connected(refresh):
+			ui._number.value_changed.connect(refresh)
+	var slider := list.get_node_or_null("NumberSlider") as HSlider
+	if slider == null:
+		slider = list.get_node("NumberBounds/NumberSlider") as HSlider
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_minimum(slider, Vector2(hot, hot), k)
+	var bounds := list.get_node("NumberBounds") as HBoxContainer
+	bounds.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bounds.custom_minimum_size = Vector2.ZERO
+	# 矮屏分船调量的页眉已经写明库存和上限，省下一行让底表实时报价露出。
+	if supply:
+		SupplyTableView.dress_selection(ui._number.get_line_edit())
+		var heading: Array = list.get_meta(&"heading", ["", ""])
+		var safe := DisplayLayout.control_safe_rect(ui.get_viewport().get_visible_rect().size)
+		bounds.visible = safe.size.y >= UiScale.ui_px(300) or str(heading[1]).is_empty()
+	# 矮屏投资卡上方已展示本港投资上限，优先保证归属和支持度预演完整。
+	if tight and ui._menu_column.has_node("ParchmentProgress"):
+		var safe := DisplayLayout.control_safe_rect(ui.get_viewport().get_visible_rect().size)
+		if safe.size.y < UiScale.ui_px(300):
+			bounds.hide()
+			list.add_theme_constant_override(&"separation", 0)
+			ui._menu_column.add_theme_constant_override(&"separation", 0)
+			_minimum(slider, Vector2(hot, UiScale.ui_px(44)), k)
+	for child: Node in bounds.get_children():
+		var label := child as Label
+		if label == null:
 			continue
-		if is_instance_valid(ui._facility_back) and ui._facility_back.get_parent() == row:
-			return row
-	return null
+		if bank:
+			label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_font(label, ParchmentSkin.type_px(13), k)
+		label.add_theme_color_override(
+			&"font_color", ParchmentSkin.HINT if supply else ParchmentSkin.NOTE
+		)
+	# 上下限分列滑轨两端，留出完整一行预演，触控槽保持原高。
+	if bank and slider.get_parent() == list:
+		# 上下双纸先露出可输入的整行，以免滑轨独占首屏。
+		if not BankLedger.stacked(BankLedger.stage(ui.facility_view)):
+			list.move_child(bounds, slider.get_index())
+		slider.reparent(bounds, false)
+		bounds.move_child(slider, 1)
+	if not UiScale.mobile_layout and not ui.facility_view.visible and not supply:
+		for chip: Button in list.get_node("NumberSteps").get_children():
+			HdWidgets.dress_action(chip, art, &"ivory", ParchmentSkin.type_px(15))
+			chip.custom_minimum_size = Vector2(UiScale.ui_px(78), hot)
+	else:
+		(list.get_node("NumberSteps") as Control).hide()
+	for key: String in ["PadHint"]:
+		(list.get_node(key) as Control).hide()
+	for item: Node in ui._menu_column.get_children() + list.get_children():
+		if item is Label and (item as Label).visible:
+			var label := item as Label
+			_font(label, ParchmentSkin.type_px(14 if tight else 15), k)
+			if label.name in [&"Result", &"Total"] and not label.has_node("Alliance"):
+				TextFit.apply(
+					label, TextFit.Mode.SHRINK, 0.7, label.get_theme_font_size("font_size")
+				)
+			label.size.x = inner
+			TextFit.refresh(label)
+			if label.has_node("Alliance"):
+				if tight:
+					_font(label, ParchmentSkin.type_px(12), k)
+				var accent := label.get_node("Alliance") as Label
+				_font(accent, label.get_theme_font_size("font_size"), k)
+				HdNumberInput._mark_alliance(label, accent)
+	var grid := ui._menu_column.get_node_or_null("ParchmentRows")
+	if grid != null:
+		for item: Label in grid.get_children():
+			_font(item, ParchmentSkin.type_px(14), k)
+	var actions := _buttons(ui)
+	if actions != null:
+		if bank:
+			var buttons: Array[Button] = []
+			actions.alignment = BoxContainer.ALIGNMENT_CENTER
+			actions.add_theme_constant_override(&"separation", UiScale.popup_gap())
+			for button: Button in actions.get_children():
+				var primary: bool = button.get_meta(&"primary_action", false)
+				HdWidgets.dress_action(
+					button, art, &"brass" if primary else &"ivory", ParchmentSkin.type_px(16)
+				)
+				buttons.append(button)
+			HdWidgets.popup_actions(buttons, inner, UiScale.popup_gap())
+			for button: Button in buttons:
+				_minimum(button, button.custom_minimum_size, k)
+		else:
+			dress_actions(actions, art, inner, k)
+		if UiScale.mobile_layout and not bet and actions.get_parent() == list:
+			actions.reparent(ui._menu_column, false)
 
 
-## 加减钮里的图形按新尺寸收边距。
-static func _inset(step: Button, inset: float) -> void:
-	for child: Node in step.get_children():
-		var glyph: TextureRect = child as TextureRect
-		if glyph != null:
-			glyph.offset_left = inset
-			glyph.offset_top = inset
-			glyph.offset_right = -inset
-			glyph.offset_bottom = -inset
+static func dress_actions(row: HBoxContainer, art: ArtResolver, inner: float, k: float) -> void:
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var gap := UiScale.ui_px(8)
+	row.add_theme_constant_override(&"separation", gap)
+	var count := row.get_child_count()
+	var h := HdNumberInput.touch_side()
+	var room := floorf((inner - gap * (count - 1)) / count)
+	var band := Vector2(2.8, 3.8) if count == 1 else Vector2(2.6, 3.6)
+	if count == 2 and room < ceili(2.6 * h):
+		band = Vector2(2.2, 3.0)
+	for button: Button in row.get_children():
+		var primary: bool = button.get_meta(&"primary_action", false)
+		HdWidgets.dress_action(
+			button, art, &"brass" if primary else &"ivory", ParchmentSkin.type_px(16)
+		)
+		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var w := minf(room, ParchmentSkin.action_width(button, roundi(h), band))
+		_minimum(button, Vector2(w, h), k)
+		if is_equal_approx(band.x, 2.2):
+			HdNumberInput.inset(button, h, false)
+
+
+static func _buttons(ui: GameUi) -> HBoxContainer:
+	var footer := ui._menu_column.get_node_or_null("NumberActions") as HBoxContainer
+	return footer if footer != null else ui._list.get_node_or_null("NumberActions") as HBoxContainer
 
 
 ## 尺寸与字号都登记逻辑值，免得宿主换倍率时被 UiScale.rescale_controls 再放大一次。
 ## 按设施版式倍率（k×1.5，1280 设计单位）折算，不读 UiScale.factor：宿主可能还没刷新倍率。
 static func _minimum(control: Control, pixels: Vector2, k: float) -> void:
+	if UiScale.touch_probe.call() and (control is Button or control is Slider):
+		pixels.y = maxf(pixels.y, UiScale.target())
 	control.custom_minimum_size = pixels
 	control.set_meta(&"ui_logical_minimum", pixels / (k * 1.5))
 

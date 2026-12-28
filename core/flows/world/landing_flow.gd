@@ -3,9 +3,6 @@
 class_name LandingFlow
 extends RefCounted
 
-## A2 海上 17 赠礼确认卡左侧的图标（ui:hd2d 下的切图键）。
-const GIFT_BADGE: StringName = &"icon.status.food"
-
 var dialog: WorldDialog
 var ctx: FlowContext
 var world: WorldService
@@ -167,27 +164,44 @@ func casualties() -> void:
 	await dialog.show(427, [total])
 
 
-## gift：不跨船凑数，signed16食粮>=20的首船扣20；友好度WORD回绕。
-## RC-280 / DEC-MODERNIZE：确认框原句下另起一行写耗粮（按顶栏换算），不写友好度等隐藏变化。
-func gift() -> void:
-	var cost: int = ExploreRules.GIFT_FOOD
-	var question: TextRef = TextRef.ui(
-		"world.gift_confirm", [TextRef.ui("world.confirm", [433]), SupplyRules.shown(cost)]
-	)
-	# A2 海上 17：卡左放食物图标，不放人物；卡上是带消耗的一句问句。
-	var card: ConfirmCardSpec = ConfirmCardSpec.question(
-		TextRef.ui("sea.gift.ask", [SupplyRules.shown(cost)]), GIFT_BADGE
-	)
-	if not await dialog.confirm_text(433, question, card):
-		return
+## MOD08:DOS:EXPLORE:RULE:gift：按船位找首艘能一次出齐的船，食粮按有符号 WORD 比较。
+func _gift_stock(cost: int) -> ShipInventory:
 	for ship: FleetShip in SupplyRules.active(ctx.state):
-		var inventory: ShipInventory = ShipRules.inventory(ctx.state, ship.ship_uid)
-		if inventory != null and IntOps.s16(inventory.food) >= cost:
-			ctx.services.fleet.apply_world_inventory(ship.ship_uid, {"food": inventory.food - cost})
-			friendship = IntOps.u16(friendship + 5)
-			await dialog.show(434, [friendship])
-			return
-	await dialog.show(435)
+		var stock: ShipInventory = ShipRules.inventory(ctx.state, ship.ship_uid)
+		if stock != null and IntOps.s16(stock.food) >= cost:
+			return stock
+	return null
+
+
+## FB2：选档即确认，耗粮按顶栏单位显示。确认后重查库存，整档只提交一次、通知一次。
+func gift() -> void:
+	var options: Array[MenuOption] = []
+	var current: int = clampi(friendship, 0, ExploreRules.MAX_FRIENDSHIP)
+	for batch: int in ExploreRules.GIFT_BATCHES:
+		var cost: int = ExploreRules.GIFT_FOOD * batch
+		var option: MenuOption = MenuOption.make(
+			batch, TextRef.ui("sea.gift.food", [SupplyRules.shown(cost)]), _gift_stock(cost) != null
+		)
+		var gain: int = ExploreRules.friendship_after_gift(current, batch) - current
+		option.note = TextRef.ui("sea.gift.gain", [gain])
+		if not option.enabled:
+			option.hint = [TextRef.ui("sea.gift.short")]
+		options.append(option)
+	var choice: Choice = await dialog.choose(&"world.gift", options)
+	if choice.cancelled or choice.value not in ExploreRules.GIFT_BATCHES:
+		return
+	var required: int = ExploreRules.GIFT_FOOD * choice.value
+	var stock: ShipInventory = _gift_stock(required)
+	if (
+		stock == null
+		or not ctx.services.fleet.apply_world_inventory(
+			stock.ship_uid, {"food": stock.food - required}
+		)
+	):
+		await dialog.show(435)
+		return
+	friendship = ExploreRules.friendship_after_gift(current, choice.value)
+	await dialog.show(434, [friendship])
 
 
 ## plunder：R5→437→R4→可选438/伤亡；随后品德和共享资源分配。

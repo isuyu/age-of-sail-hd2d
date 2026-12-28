@@ -65,9 +65,14 @@ static func repair_cost(desc: FleetShip, definition: ShipTypeDef) -> int:
 	return IntOps.s16(20 * units)
 
 
-static func figurehead_count(port: PortState, luck: int, rng: GameRng) -> int:
+static func figurehead_count(
+	port: PortState, luck: int, rng: GameRng, guaranteed: bool = false
+) -> int:
 	var count: int = mini(IntOps.div_trunc(port.commerce, 100) + 1, 8)
 	if port.commerce > 800 and port.industry > 800 and luck > 80:
+		# 原版第二次抽签的最大值是幸运减一。扩展开启时仅免去抽签，仍须能抽到 90。
+		if guaranteed:
+			return count + (2 if luck >= 91 else 1)
 		if rng.roll(20, &"shipyard.figurehead.rare") == 0:
 			count += 1
 			if rng.roll(luck, &"shipyard.figurehead.extra") >= 90:
@@ -75,9 +80,9 @@ static func figurehead_count(port: PortState, luck: int, rng: GameRng) -> int:
 	return count
 
 
-static func gun_count(port: PortState, luck: int, rng: GameRng) -> int:
+static func gun_count(port: PortState, luck: int, rng: GameRng, guaranteed: bool = false) -> int:
 	var count: int = mini(IntOps.div_trunc(port.industry + port.commerce, 200) + 1, 6)
 	if port.commerce > 900 and port.industry > 900 and luck > 90:
-		if rng.roll(20, &"shipyard.guns.rare") == 0:
+		if guaranteed or rng.roll(20, &"shipyard.guns.rare") == 0:
 			count += 1
 	return count

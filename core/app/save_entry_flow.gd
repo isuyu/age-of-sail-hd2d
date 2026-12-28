@@ -36,6 +36,8 @@ static func run(session: GameSession, loading: bool = true) -> FlowResult:
 			var prompt: TextRef = TextRef.ui("save.load_confirm")
 			if not loaded.data.ending.is_empty():
 				prompt = TextRef.ui("save.load_ending_confirm")
+			elif session.phase == GameFlow.Phase.TITLE:
+				prompt = TextRef.ui("save.load_title_confirm")
 			var confirmed: Choice = await ctx.ui.confirm(prompt)
 			if ctx.state != owner:
 				return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)

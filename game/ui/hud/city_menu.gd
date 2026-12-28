@@ -14,6 +14,9 @@ const STATES: Dictionary[String, StringName] = {
 	"pressed": &"pressed",
 	"disabled": &"disabled",
 }
+## 手指从港口切换到海上时，入口和六项命令的基准边不变。
+const MOBILE_EDGE := Vector2(0.055, 0.075)
+const GRID_GAP := 8.0
 ## 命令列与入口按钮的间距、压暗程度。
 const GAP: float = 16.0
 const DIM: float = 0.25
@@ -40,7 +43,6 @@ var covered: Callable
 var _tip_label: Label
 ## 各态整图样式（缺图为空）；展开时 normal、hover 换成展开态（A2 共用件）。
 var _boxes: Dictionary[String, StyleBox] = {}
-var _open_box: StyleBox
 var _shown_open: bool = false
 var _host: Node
 var _unfold: Tween
@@ -104,44 +106,54 @@ func set_caption(caption: String) -> void:
 ## 有四态整图就用整图；没有时沿用带框按钮，图标位留透明占位（不用文字或临时图形顶替）。
 func set_art(art: ArtResolver, caption: String) -> void:
 	_tip_label.text = caption
+	button.accessibility_name = caption
 	button.tooltip_text = ""
 	if art == null:
 		return
 	tip.add_theme_stylebox_override(&"panel", UiSkin.box(art, &"hd2d.button.normal"))
-	var whole: bool = UiSkinHd.icon(art, "normal", "menu_button") != null
-	_boxes.clear()
-	for state: String in STATES:
-		var image: Texture2D = UiSkinHd.icon(art, state, "menu_button") if whole else null
-		if image == null:
-			button.remove_theme_stylebox_override(STATES[state])
-			continue
-		var box: StyleBoxTexture = StyleBoxTexture.new()
-		box.texture = image
-		_boxes[state] = box
-		button.add_theme_stylebox_override(STATES[state], box)
-	# 展开态切图 menu_button.open（C3）未交付时用按下态。
-	var opened: Texture2D = UiSkinHd.icon(art, "open", "menu_button") if whole else null
-	_open_box = _boxes["pressed"] if _boxes.has("pressed") else null
-	if opened != null:
-		var open_box: StyleBoxTexture = StyleBoxTexture.new()
-		open_box.texture = opened
-		_open_box = open_box
+	_boxes = anchor_art(button, art)
 	_shown_open = false
 	show_open(open)
-	button.icon = null if whole else UiSkinHd.blank_icon()
+
+
+## 两个入口分别保留自己的展开状态，不借用停船／出航的业务按钮。
+static func anchor_art(target: Button, art: ArtResolver) -> Dictionary[String, StyleBox]:
+	var boxes: Dictionary[String, StyleBox] = {}
+	var whole := UiSkinHd.icon(art, "normal", "menu_button") != null
+	for state: String in ["normal", "hover", "pressed", "disabled", "open"]:
+		var image: Texture2D = UiSkinHd.icon(art, state, "menu_button") if whole else null
+		if image != null:
+			var box := StyleBoxTexture.new()
+			box.texture = image
+			# 手机铜锚常态和禁用态的 256 方图四边各透明 8 像素。只裁绘制区，保留热区和其他态的光晕。
+			if UiScale.is_compact() and state in ["normal", "disabled"]:
+				var size := image.get_size()
+				box.region_rect = Rect2(Vector2.ZERO, size).grow(-size.x * 8.0 / 256.0)
+			boxes[state] = box
+		if state in STATES:
+			if image != null:
+				target.add_theme_stylebox_override(STATES[state], boxes[state])
+			else:
+				target.remove_theme_stylebox_override(STATES[state])
+	target.icon = null if whole else UiSkinHd.blank_icon()
+	return boxes
+
+
+static func anchor_state(target: Button, boxes: Dictionary[String, StyleBox], opened: bool) -> void:
+	for state: String in ["normal", "hover"]:
+		var key := state
+		if opened:
+			key = "open" if boxes.has("open") else "pressed"
+		if boxes.has(key):
+			target.add_theme_stylebox_override(STATES[state], boxes[key])
 
 
 ## 命令列展开时按钮停在展开态（normal、hover 都换成展开态图），收起后恢复。
 func show_open(value: bool) -> void:
-	if value == _shown_open or _open_box == null:
+	if value == _shown_open:
 		return
 	_shown_open = value
-	for state: String in ["normal", "hover"]:
-		var box: StyleBox = _open_box
-		if not value:
-			box = _boxes[state] if _boxes.has(state) else null
-		if box != null:
-			button.add_theme_stylebox_override(STATES[state], box)
+	anchor_state(button, _boxes, value)
 
 
 ## A2 城市 05：港内命令列显隐。打开时纸面板与命令钮以面板底边为轴自下向上展开并淡入，
@@ -215,13 +227,70 @@ func card_open() -> bool:
 
 
 func layout(safe: Rect2, k: float) -> void:
-	button.position = Vector2(
-		safe.end.x - (1920.0 - BUTTON.position.x) * k, safe.end.y - (1080.0 - BUTTON.position.y) * k
-	)
-	button.size = BUTTON.size * k
+	if UiScale.mobile_layout:
+		place_anchor(button, safe, k)
+	else:
+		button.position = Vector2(
+			safe.end.x - (1920.0 - BUTTON.position.x) * k,
+			safe.end.y - (1080.0 - BUTTON.position.y) * k
+		)
+		button.size = BUTTON.size * k
 	dim.position = Vector2.ZERO
 	dim.size = safe.end + safe.position
 	_place_tip()
+
+
+static func touch_height() -> float:
+	return maxf(UiScale.target(), ceilf(48 * UiScale.device_factor))
+
+
+static func place_anchor(target: Button, safe: Rect2, k: float) -> void:
+	var rect := anchor_rect(safe, k)
+	target.size = rect.size
+	target.position = rect.position
+
+
+## 命令格可以在入口按钮首次排版前测量，直接按这次传入的安全区计算。
+static func anchor_rect(safe: Rect2, k: float) -> Rect2:
+	var side := maxf(touch_height(), roundf(minf(BUTTON.size.y * k, 68 * UiScale.device_factor)))
+	# 安全区已避开刘海和手势条，海陆入口共用港内顶栏与齿轮的边距。
+	var pad := (GameHud.TOP_BAR.position * k).ceil()
+	if UiScale.is_compact():
+		# 极矮屏先压缩底部余量，给齿轮和主命令之间留出完整热区。
+		var room := safe.end.y - _below_gear(safe, k) - side - GAP * k
+		room -= grid_height(k) + 2 * GameHud.PAPER_PAD.y * k
+		pad.y = clampf(floorf(room), 0.0, pad.y)
+	var extent := Vector2.ONE * side
+	return Rect2((safe.end - pad - extent).floor(), extent)
+
+
+static func _below_gear(safe: Rect2, k: float) -> float:
+	return safe.position.y + ceilf(GameHud.TOP_BAR.position.y * k) + PreferenceGear.hit_side() + 1
+
+
+static func grid_height(k: float) -> float:
+	return 3 * touch_height() + 2 * ceilf(GRID_GAP * k)
+
+
+## 手机港内、移动海上共用两列三行。纸面内宽按两个完整的文字热区计算。
+static func grid_width(safe: Rect2, k: float) -> float:
+	var minimum := 2 * UiScale.pill_minimum(touch_height()).x + ceilf(GRID_GAP * k)
+	var width := maxf(minimum, minf(safe.size.x * 0.31, 540 * k))
+	return ceilf(width + 2 * GameHud.PAPER_PAD.x * k)
+
+
+func compact_panel(safe: Rect2, k: float, frame: StyleBox) -> Rect2:
+	var extent := Vector2(grid_width(safe, k), frame.get_minimum_size().y + grid_height(k))
+	var origin := Vector2(button.get_rect().end.x, column_bottom(k)) - extent
+	origin.y = maxf(origin.y, _below_gear(safe, k))
+	return Rect2(origin, extent)
+
+
+static func compact_row(inner: Rect2, k: float, index: int) -> Rect2:
+	var gap := ceilf(GRID_GAP * k)
+	var extent := Vector2(floorf((inner.size.x - gap) * 0.5), touch_height())
+	var cell := Vector2(index % 2, floori(index * 0.5))
+	return Rect2((inner.position + cell * (extent + Vector2.ONE * gap)).round(), extent)
 
 
 ## 命令列底边（全局 y）：贴在入口按钮上方。
@@ -230,7 +299,7 @@ func column_bottom(k: float) -> float:
 
 
 func _show_tip(shown: bool) -> void:
-	tip.visible = shown and button.is_visible_in_tree()
+	tip.visible = shown and not UiScale.mobile_layout and button.is_visible_in_tree()
 	_place_tip()
 
 

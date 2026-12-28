@@ -321,7 +321,10 @@ func test_world_confirmation_family_covers_every_literal_call() -> void:
 				assert_true(value in declared, filename)
 				seen.append(value)
 	seen.sort()
-	assert_eq(seen, declared)
+	# FB2：赠礼改为四档菜单，433 只保留双语原文绑定，不再直接询问。
+	var active: Array[int] = declared.duplicate()
+	active.erase(433)
+	assert_eq(seen, active)
 	# 每个登记的确认号在两个语言包里都有原文绑定；439 是“从村落”+440 的接续模板。
 	var service: TextService = TextService.new()
 	service._load_directory("res://content/text/ui", true)

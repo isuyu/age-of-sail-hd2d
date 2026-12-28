@@ -148,6 +148,24 @@ func test_left_click_walks_right_click_runs_and_click_again_changes_gear() -> vo
 	view.leave()
 
 
+func test_running_path_ends_at_cell_and_does_not_change_manual_walk() -> void:
+	var parts: Array = _fixture()
+	var walk: CityWalkState = parts[0]
+	var view: Hd2dCityView = parts[1]
+	var goal := walk.position() + Vector2i(3, 0)
+	await _wait_input(view)
+	view.walk_to_cell(goal, view.cell_screen_position(goal), true)
+	assert_almost_eq(_speed(view), RUN, 0.01)
+	assert_true(view.walker.path_run)
+	assert_eq(_speed(view, 40), 0.0)
+	assert_eq(view.walker.body.cell(), goal)
+	assert_false(view.walker.path_run)
+	_key(view, KEY_RIGHT, true)
+	assert_almost_eq(_speed(view), WALK, 0.01)
+	_key(view, KEY_RIGHT, false)
+	view.leave()
+
+
 func test_right_click_needs_its_own_press_and_never_cancels() -> void:
 	var parts: Array = _fixture()
 	var walk: CityWalkState = parts[0]
@@ -317,7 +335,10 @@ func test_mouse_emulated_from_touch_is_ignored() -> void:
 
 ## 经引擎真实分发：触摸确实另出一次模拟左键（不假设，量出来），走跑判定不受它影响。
 func test_engine_touch_dispatch_counts_once() -> void:
+	var mobile: bool = UiScale.mobile_layout
+	UiScale.mobile_layout = true
 	var parts: Array = _fixture()
+	UiScale.mobile_layout = mobile
 	var walk: CityWalkState = parts[0]
 	var view: Hd2dCityView = parts[1]
 	await _wait_input(view)
@@ -331,6 +352,9 @@ func test_engine_touch_dispatch_counts_once() -> void:
 	Input.flush_buffered_events()
 	await get_tree().process_frame
 	assert_signal_emit_count(view.controls, "target_selected", 1, "一下触摸只选一次")
+	assert_signal_emit_count(view.controls, "target_accepted", 1, "可达目标只确认一次")
+	assert_true(view.controls._feedback.accepted)
+	assert_true(view.walker.follower.active())
 	view.leave()
 
 

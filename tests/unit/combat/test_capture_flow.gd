@@ -10,7 +10,10 @@ func test_capture_commits_before_name_retries_and_preserves_source() -> void:
 	var source_ship: Ship = session.state.ship(source.ship_uid)
 	source_ship.crew_capacity = 60
 	session.state.person(2).post = Person.Post.UNASSIGNED
-	session.state.party.person_ids.assign([0, 2])
+	session.state.person(3).post = Person.Post.FIRST_MATE
+	session.state.party.person_ids.assign([0, 3, 2])
+	assert_eq(RosterRules.auto_captain_candidates(session.state), [3, 2] as Array[int])
+	assert_eq(CaptureFlow.captain(session.state).id, 2)
 	(
 		answers
 		. assign(
@@ -41,9 +44,19 @@ func test_capture_commits_before_name_retries_and_preserves_source() -> void:
 	assert_eq(session.state.ship(captured.ship_uid).custom_name, "俘获船")
 	var inventory: ShipInventory = ShipRules.inventory(session.state, captured.ship_uid)
 	assert_eq(inventory.captain_id, 2)
+	assert_eq(session.state.person(3).post, Person.Post.FIRST_MATE)
 	assert_eq(inventory.secondary_crew_percent, 25)
 	assert_eq(inventory.sailing_crew_percent, 50)
 	assert_eq(inventory.crew_health, 60)
+
+
+## ACC-M10-RESULT-C30
+func test_capture_keeps_free_hero_ahead_of_standby() -> void:
+	var state := CombatFixture.session([], fail_test).state
+	state.party.person_ids.assign([2])
+	state.person(2).post = Person.Post.UNASSIGNED
+	ShipRules.inventory(state, state.player_fleet().ships[0].ship_uid).captain_id = -1
+	assert_eq(CaptureFlow.captain(state).id, state.player.hero_id)
 
 
 ## ACC-X-STAGED-CANCEL-C21、ACC-M10-RESULT-C32

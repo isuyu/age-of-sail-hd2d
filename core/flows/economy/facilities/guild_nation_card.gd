@@ -14,7 +14,7 @@ static func spec(info: NationalInfo) -> InfoCardSpec:
 	var profit: int = card["profit"]
 	var friendship: TextRef = InformationProjection.relation_value(info.friendship)
 	var spec_card: InfoCardSpec = InfoCardSpec.card(
-		TextRef.ui("guild.info.title", [CombatText.nation(nation)]), LodgePortInfoFlow.flag(nation)
+		TextRef.ui("guild.info.title", [CombatText.nation(nation)]), PortInfoCard.flag(nation)
 	)
 	spec_card.pairs(
 		[
@@ -39,7 +39,7 @@ static func spec(info: NationalInfo) -> InfoCardSpec:
 			tags.append(TextRef.ui("guild.info.blockaded"))
 		rows.append(
 			{
-				"icon": LodgePortInfoFlow.flag(other),
+				"icon": PortInfoCard.flag(other),
 				"name": CombatText.nation(other),
 				"value": value,
 				"warn": InformationProjection.relation_ink(value) >= 0,

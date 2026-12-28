@@ -26,6 +26,7 @@ var kicker: Label = Label.new()
 var name_label: Label = Label.new()
 var body: Label = Label.new()
 var _shade: TextureRect = TextureRect.new()
+var _mount := Panel.new()
 var _column: VBoxContainer = VBoxContainer.new()
 var _k: float = 1.0
 
@@ -46,6 +47,8 @@ func _init() -> void:
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shade.texture = _gradient()
 	add_child(_shade)
+	_mount.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_mount)
 	_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_column)
 	kicker.name = "Kicker"
@@ -77,6 +80,11 @@ static func picture_for(art: ArtResolver, identifier: int) -> Texture2D:
 ## texts：kicker 小标题、name 名称、body 说明（都已排好）；instant 为真时不淡入（无界面运行、用例）。
 func show_reveal(texts: Dictionary, image: Texture2D, k: float, instant: bool = false) -> void:
 	_k = k
+	_mount.visible = HdMenuLayout.art != null
+	if _mount.visible:
+		var wood := ParchmentSkin.panel(HdMenuLayout.art, k * 0.75)
+		wood.modulate_color = Color("492e20")
+		_mount.add_theme_stylebox_override(&"panel", wood)
 	picture.texture = image
 	kicker.text = str(texts.get("kicker", ""))
 	name_label.text = str(texts.get("name", ""))
@@ -99,7 +107,6 @@ func _layout() -> void:
 	if not visible:
 		return
 	var view: Vector2 = get_viewport_rect().size
-	var safe: Rect2 = DisplayLayout.safe_rect(view)
 	var top: float = view.y * (1.0 - BAND - FADE_ABOVE)
 	_shade.position = Vector2(0, top)
 	_shade.size = Vector2(view.x, view.y - top)
@@ -111,15 +118,30 @@ func _settle() -> void:
 	if not visible:
 		return
 	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport_rect().size)
+	if UiScale.mobile_layout:
+		safe = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+		# 名胜演出仍显示舰队栏和城内菜单，字幕与暗色衬底一起上移。
+		var bottom: float = safe.end.y
+		for used: Rect2 in GameHud.reserved_rects(true):
+			if used.position.y > safe.get_center().y:
+				bottom = minf(bottom, used.position.y)
+		safe.end.y = bottom
 	var margin: float = MARGIN * _k
 	var width: float = safe.size.x - margin * 2.0
 	body.custom_minimum_size.x = width
 	_column.size = Vector2(width, 0)
 	_column.position = Vector2(safe.position.x + margin, safe.end.y - BOTTOM * _k - _column.size.y)
+	_mount.position = _column.position - Vector2(42, 20) * _k
+	_mount.size = _column.size + Vector2(84, 40) * _k
+	if UiScale.mobile_layout:
+		var height: float = get_viewport_rect().size.y
+		var start: float = minf(height * (1.0 - BAND), _column.position.y)
+		_shade.position.y = maxf(0, start - height * FADE_ABOVE)
+		_shade.size.y = height - _shade.position.y
 
 
 func _dress(label: Label, design: int, color: Color, bold: bool) -> void:
-	var pixels: int = TextFit.font_size(design, _k)
+	var pixels: int = TextFit.readable(design, _k)
 	label.add_theme_font_override(&"font", UiSkinHd.font(bold))
 	label.add_theme_font_size_override(&"font_size", pixels)
 	label.add_theme_color_override(&"font_color", color)

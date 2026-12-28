@@ -16,7 +16,7 @@ func test_preferences_actual_joy_button_changes_once_and_opens_help_once() -> vo
 	var levels: Dictionary = panel.values["volume"]
 	var music: int = levels["music"]
 	assert_eq(music, 90)
-	var help: Button = panel.find_child("Help", true, false) as Button
+	var help: Button = panel.find_child("HelpFooter", true, false) as Button
 	var requests: Array[int] = []
 	panel.help_requested.connect(func() -> void: requests.append(1))
 	help.grab_focus()
@@ -55,3 +55,33 @@ func _press(button: JoyButton) -> void:
 		event.pressed = down
 		Input.parse_input_event(event)
 		await get_tree().process_frame
+
+
+func test_extended_rules_joy_focus_reaches_footer_and_wraps() -> void:
+	GameInputActions.register()
+	var panel := PreferencesPanel.new()
+	add_child_autofree(panel)
+	panel.open(AppSettings.defaults(), TextService.load_from("res://content/text"))
+	await _press(JOY_BUTTON_LEFT_SHOULDER)
+	assert_eq(PreferencesPanel.PAGES[panel.page], "extended")
+	var first: Button = panel._column.get_node(^"ExtendedShipyardRare")
+	var second: Button = panel._column.get_node(^"ExtendedOfficerSkills")
+	assert_true(first.has_focus())
+	await _press(JOY_BUTTON_A)
+	var shipyard_rare: bool = panel.values["extended_shipyard_rare"]
+	assert_true(shipyard_rare)
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	assert_true(second.has_focus())
+	await _press(JOY_BUTTON_A)
+	var officer_skills: bool = panel.values["extended_officer_skills"]
+	assert_true(officer_skills)
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	var third: Button = panel._column.get_node(^"ExtendedItemBag200")
+	assert_true(third.has_focus())
+	await _press(JOY_BUTTON_A)
+	var bag_200: bool = panel.values["extended_item_bag_200"]
+	assert_true(bag_200)
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	assert_true(panel._restore.has_focus())
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	assert_true(first.has_focus())

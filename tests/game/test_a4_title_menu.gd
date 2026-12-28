@@ -1,5 +1,5 @@
 # 验收：无（A4 新-01 定稿帧：标题菜单换羊皮纸竖排小面板；只换表现）
-# HD 皮肤、真实切图下打开标题菜单：纸面板、深墨字、“回想”在“结束”之前、“设置”行收起。
+# HD 皮肤、真实切图下打开标题菜单：纸面板、金木按钮与独立焦点框、“回想”在“结束”之前、“设置”行收起。
 extends UiWalkTest
 
 var _anchor: Rect2
@@ -59,11 +59,26 @@ func test_title_menu_is_parchment_column() -> void:
 		var row: Button = child as Button
 		if row != null and row.visible:
 			shown.append(row.text)
-			assert_eq(row.get_theme_color(&"font_color"), ParchmentSkin.INK, "纸上深墨字")
-			assert_eq(row.alignment, HORIZONTAL_ALIGNMENT_LEFT, "行靠左")
-			assert_not_null(row.icon, "行首有图标")
-	assert_eq(shown.size(), 5, "五行：%s" % [shown])
-	assert_eq(shown[3], ui.label(TextRef.ui("gallery.menu_entry")), "“回想”在“结束”之前")
+			assert_eq(row.alignment, HORIZONTAL_ALIGNMENT_CENTER)
+			assert_eq(row.theme_type_variation, &"HdFramedButton")
+			assert_true(row.get_theme_stylebox(&"focus") is StyleBoxFlat)
+	assert_eq(shown.size(), 4, "齿轮可用时四行：%s" % [shown])
+	assert_eq(shown[2], ui.label(TextRef.ui("gallery.menu_entry")), "“回想”在“结束”之前")
+	assert_false(ui._buttons[TitleMenu.OPTIONS].visible)
+	assert_true(ui._buttons[TitleMenu.CONTINUE].disabled)
+	var start := ui._buttons[TitleMenu.NEW_GAME]
+	assert_true(start.has_focus())
+	assert_eq(start.get_theme_color(&"font_color"), ParchmentSkin.INK)
+	assert_eq(ui._gallery_button.get_theme_color(&"font_color"), ParchmentSkin.WOOD_TEXT)
+	for target: Button in [ui._gallery_button, ui._buttons[TitleMenu.QUIT]]:
+		var down := InputEventKey.new()
+		down.keycode = KEY_DOWN
+		down.pressed = true
+		get_viewport().push_input(down, true)
+		down.pressed = false
+		get_viewport().push_input(down, true)
+		await get_tree().process_frame
+		assert_true(target.has_focus(), "方向键按可见行序选中" + target.text)
 	# RC-344（RCW-0202）：换装随排版重跑（改窗口、回标题）；再排几次，“回想”仍在“结束”之前，点哪行进哪行。
 	for again: int in 3:
 		TitleMenu.dress(ui, HdMenuLayout.art, UiScale.factor / 1.5)
@@ -124,8 +139,8 @@ func _visible_note(ui: GameUi) -> bool:
 	return note != null and note.is_visible_in_tree()
 
 
-## RC-349（RCW-0208）：结局回标题，五行都在面板里，不用翻页（说明行曾残留在菜单列里，把列表挤成四行）。
-func test_title_after_ending_save_shows_all_five_rows() -> void:
+## RC-349（RCW-0208）：结局回标题，所有行都在面板里，不用翻页（说明行曾残留在菜单列里，把列表挤成四行）。
+func test_title_after_ending_save_shows_all_rows() -> void:
 	if not ready_to_walk():
 		return
 	var ui: GameUi = main.ui
@@ -143,7 +158,7 @@ func test_title_after_ending_save_shows_all_five_rows() -> void:
 		if row != null and row.visible:
 			shown += 1
 			assert_true(view.encloses(row.get_global_rect()), "“%s”整行在可见区内" % row.text)
-	assert_eq(shown, 5, "五行")
+	assert_eq(shown, 4, "四行")
 	var bar: VScrollBar = ui._scroll.get_v_scroll_bar()
 	assert_lte(bar.max_value - bar.page, 0.5, "不用翻页")
 	ui.submit(Choice.answer(1))
@@ -173,6 +188,10 @@ func test_overflowing_title_menu_scrolls_by_clicking_down_arrow() -> void:
 	if not ready_to_walk():
 		return
 	_title_anchor()
+	# 有档时初始选中首行，从列表顶部验证鼠标翻页。
+	assert_eq(
+		session.save_store.save(SaveStore.SLOTS[0], SaveData.capture(session.ctx.state, 1)), OK
+	)
 	var menu: MenuSpec = _title_menu()
 	for extra: int in 2:
 		menu.options.append(MenuOption.make(10 + extra, TextRef.ui("common.yes")))
@@ -182,8 +201,11 @@ func test_overflowing_title_menu_scrolls_by_clicking_down_arrow() -> void:
 	for frame: int in 6:
 		await get_tree().process_frame
 	var bar: VScrollBar = ui._scroll.get_v_scroll_bar()
-	assert_gt(bar.max_value - bar.page, 0.5, "七行放不下，需要翻页")
+	assert_true(ui._buttons[TitleMenu.CONTINUE].has_focus())
+	assert_eq(ui._scroll.scroll_vertical, 0)
+	assert_gt(bar.max_value - bar.page, 0.5, "额外两行放不下，需要翻页")
 	assert_true(ui._rivet_down.is_visible_in_tree(), "向下箭头在")
+	assert_false(ui._rivet_down.disabled)
 	var before: int = ui._scroll.scroll_vertical
 	assert_true(await RealInput.click_control(get_tree(), ui._rivet_down), "点得到向下箭头")
 	for frame: int in 4:

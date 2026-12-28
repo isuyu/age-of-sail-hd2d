@@ -77,11 +77,15 @@ func _init() -> void:
 func set_art(art: ArtResolver) -> void:
 	_art = art
 	_frame.texture = UiSkinHd.texture(art, "portrait.frame_square")
-	add_theme_stylebox_override(&"panel", UiSkin.box(art, &"hd2d.panel.s"))
-	action_row.add_theme_stylebox_override(&"panel", UiSkin.box(art, &"hd2d.list.row.selected"))
-	var colors: Array[String] = ["green", "gold", "gold"]
+	var k := UiScale.factor / 1.5
+	add_theme_stylebox_override(&"panel", HdBattleSkin.frame(k))
+	var action := HdBattleSkin.mark(k)
+	# 桌面只重设左边距，保留行动行原本的右留白。
+	action.content_margin_right = UiSkin.box(art, &"hd2d.list.row.hover").content_margin_right
+	action_row.add_theme_stylebox_override(&"panel", action)
+	var colors: Array[String] = ["red", "gold", "gold"]
 	for index: int in bars.size():
-		bars[index].set_art(art, colors[index])
+		HdBattleSkin.meter(bars[index], art, colors[index])
 
 
 func set_captions(texts: Array[String]) -> void:
@@ -105,18 +109,24 @@ func fit(k: float) -> void:
 		box.set_content_margin(side_index, 26 * k)
 	box.set_content_margin(SIDE_TOP, 26 * k)
 	box.set_content_margin(SIDE_BOTTOM, 22 * k)
-	ParchmentSkin.text(name_label, ParchmentSkin.INK, ceili(NAME_SIZE * k), true)
-	ParchmentSkin.text(captain_label, ParchmentSkin.INK, ceili(CAPTAIN_SIZE * k))
+	var floor_px: int = ceili(12 * UiScale.device_factor) if UiScale.mobile_layout else 0
+	if UiScale.mobile_layout:
+		var facts := name_label.get_parent() as VBoxContainer
+		facts.add_theme_constant_override(&"separation", 0)
+		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		(action_icon.get_parent() as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
 	var sizes: Dictionary[Label, int] = {
-		name_label: ceili(NAME_SIZE * k), captain_label: ceili(CAPTAIN_SIZE * k)
+		name_label: maxi(ceili(NAME_SIZE * k), ceili(floor_px * 1.15)),
+		captain_label: maxi(ceili(CAPTAIN_SIZE * k), floor_px)
 	}
 	for line: Label in sizes:
 		var size_px: int = sizes[line]
+		ParchmentSkin.text(line, ParchmentSkin.INK, size_px, line == name_label)
 		# 行高按原字号占住：还没排版时会先缩一下，卡若按矮的行高定位，排好后就会往下掉。
 		line.custom_minimum_size.y = line.get_theme_font(&"font").get_height(size_px)
 		TextFit.apply(line, TextFit.Mode.SHRINK, TextFit.shrink_floor(size_px), size_px)
 	for caption: Label in captions:
-		ParchmentSkin.text(caption, ParchmentSkin.INK, ceili(ROW_SIZE * k), true)
+		ParchmentSkin.text(caption, ParchmentSkin.INK, maxi(floor_px, ceili(ROW_SIZE * k)), true)
 		caption.custom_minimum_size.x = 56 * k
 	for bar: HdProgressBar in bars:
 		bar.fit(k)
@@ -124,6 +134,12 @@ func fit(k: float) -> void:
 		bar.bar_height(20 * k)
 		bar.value_label.custom_minimum_size.x = 90 * k
 		bar.value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		if UiScale.mobile_layout:
+			bar.bar_width(0)
+			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			bar.value_label.add_theme_font_size_override(
+				&"font_size", maxi(floor_px, ceili(24 * k))
+			)
 		(bar.get_parent() as HBoxContainer).add_theme_constant_override(
 			&"separation", roundi(8 * k)
 		)
@@ -132,10 +148,18 @@ func fit(k: float) -> void:
 		&"separation", roundi(14 * k)
 	)
 	var row_box: StyleBox = _own_panel(action_row)
+	var skin := box as HdBattleSkin
+	if skin != null and skin.fit_scale(k):
+		HdBattleSkin.fit_mark(row_box as StyleBoxFlat, k)
+		queue_redraw()
 	row_box.set_content_margin(SIDE_LEFT, 40 * k)
+	if UiScale.mobile_layout:
+		row_box.set_content_margin(SIDE_RIGHT, 40 * k)
 	row_box.set_content_margin(SIDE_TOP, 6 * k)
 	row_box.set_content_margin(SIDE_BOTTOM, 6 * k)
-	ParchmentSkin.text(action_label, ParchmentSkin.INK, ceili(ACTION_SIZE * k), true)
+	ParchmentSkin.text(
+		action_label, HdBattleSkin.SEAL, maxi(floor_px, ceili(ACTION_SIZE * k)), true
+	)
 
 
 ## 取控件自己的框体来改边距：还没有覆盖框体时（fit 先于 set_art）复制一份再覆盖，

@@ -1,6 +1,4 @@
-# 验收：无（RC-281：设置页鼠标点 ◁ ▷ 后不挪鼠标，数值显示偶尔慢一拍，鼠标一动才变；观察项）
-# 查是否只在输入事件时才重画：真实鼠标按下、松开（之后不再有任何鼠标事件），下一帧值框文字已是新值，
-# 且值框在这一帧里被重画（draw 信号）。动画速度、文字速度两行，◁ ▷ 各一次。HD 皮肤、1280×720。
+# 验收：无（RC-281：点击分段后不动鼠标，下一帧即重绘选中态）
 extends GutTest
 
 var _window_size: Vector2i
@@ -32,9 +30,9 @@ func after_each() -> void:
 func test_value_text_updates_next_frame_without_mouse_motion() -> void:
 	for key: String in ["anim_speed", "text_speed"]:
 		var row: Button = _row(key)
-		var shown: Label = row.get_node(^"SettingsRow/Value/Shown") as Label
-		for side: String in ["Previous", "Next"]:
-			var before: String = shown.text
+		for side: String in ["Option1", "Option2"]:
+			var shown := row.get_node(NodePath("SettingsRow/Value/" + side)) as Button
+			var before := shown.get_theme_color(&"font_color")
 			var drawn: Array[int] = [0]
 			var count: Callable = func() -> void: drawn[0] += 1
 			shown.draw.connect(count)
@@ -43,7 +41,7 @@ func test_value_text_updates_next_frame_without_mouse_motion() -> void:
 			# 松开后不再推任何鼠标事件，只等一帧。
 			await wait_process_frames(1)
 			var tag: String = "%s %s" % [key, side]
-			assert_ne(shown.text, before, "%s：值框文字已变" % tag)
+			assert_ne(shown.get_theme_color(&"font_color"), before, "%s：选中态已变" % tag)
 			assert_true(shown.text.contains(str(_value(key))), "%s：显示的是新值 %s" % [tag, shown.text])
 			assert_gt(drawn[0], 0, "%s：值框在下一帧重画，不等鼠标再动" % tag)
 			shown.draw.disconnect(count)
@@ -74,3 +72,34 @@ func _press_release(at: Vector2) -> void:
 		click.global_position = at
 		get_viewport().push_input(click)
 		await get_tree().process_frame
+
+
+func test_screen_resize_keeps_one_visible_caption_and_value_per_row() -> void:
+	_panel._show_page(2)
+	for size: Vector2i in [
+		Vector2i(1280, 800),
+		Vector2i(1920, 1080),
+		Vector2i(1920, 1200),
+		Vector2i(1280, 800),
+		Vector2i(1280, 720)
+	]:
+		var old := UiScale.factor
+		get_window().size = size
+		UiScale.configure(1, 100, Vector2(size))
+		UiScale.rescale_controls(_panel, UiScale.factor / old)
+		_panel.fit_area(Rect2(Vector2.ZERO, Vector2(size)))
+		_panel.sync_window({"mode": "windowed", "size": [size.x, size.y]})
+		await wait_process_frames(3)
+		for key: String in ["WindowMode", "WindowSize", "UiScalePercent", "QualityTier"]:
+			var rows := _panel.find_children(key, "Button", true, false)
+			assert_eq(rows.size(), 1, key)
+			var button := rows[0] as Button
+			assert_eq(button.get_child_count(), 1, key)
+			var row := button.get_node(^"SettingsRow")
+			assert_eq(row.get_child_count(), 3, key)
+			for caption: String in ["Name", "Description"]:
+				assert_eq(row.find_children(caption, "Label", false, false).size(), 1, key)
+			for state: String in [
+				"", "hover_", "focus_", "pressed_", "hover_pressed_", "disabled_"
+			]:
+				assert_eq(button.get_theme_color("font_" + state + "color").a, 0.0, key)

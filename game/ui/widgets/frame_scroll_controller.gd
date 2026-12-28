@@ -4,6 +4,8 @@ extends Node2D
 
 ## RC-120：鼠标离开记录点这么远才算在用鼠标，悬停才接管焦点。
 const HOVER_SLOP: float = 4.0
+## 速度按秒衰减，约 0.4 秒消去 95%。
+const DAMPING: float = 7.5
 ## 行内部件带这个标记就自己接鼠标（RC-279）。
 const OWN_CLICK: StringName = &"own_click"
 
@@ -22,10 +24,25 @@ var pitch: int = 0
 var visual_scale: float = 1.0
 var page_handler: Callable
 var wheel_pages: bool = false
+## 侧栏模式在外框右侧预留一列，热区不与列表、页签和页脚相交。
+var side_hints: bool = false
+## 手机由宿主选择细条；平板上下铆扣统一收起，独立侧栏保留原翻页交互。
+var prefer_touch_bar: bool = false
+## 全平台只显示进度细条，翻页仍由整块列表的拖动、滚轮和按键处理。
+var use_bar_only: bool = false
+## 需要点击锁定详情卡的名单只显示行悬停样式，不让鼠标经过时改变焦点。
+var focus_on_hover: bool = true
 var _pointer: int = -1
 var _start: Vector2
 var _dragged: bool = false
 var _scroll_start: int = 0
+## 只在触屏直接拖动期间按像素滚动，停稳后恢复整行投影。
+var _moving: bool = false
+var _offset: float = 0.0
+var _velocity: float = 0.0
+var _destination: int = 0
+var _sample_time: int = 0
+var _sample_y: float = 0.0
 var _pressed: Button
 ## 按下处的灰项；原地松开时回一声拒绝音（按下被本组件接走，灰项自己收不到）。
 var _refused: Button
@@ -44,8 +61,55 @@ var _keys: RivetInput = RivetInput.new()
 var _reveal_id: int = 0
 
 
+## 收起图案时同步撤掉触点，侧栏仍可保留节点定位。
+static func show_hint_art(hint: FacilityScrollHint, shown: bool) -> void:
+	if shown and hint._clasp.visible:
+		return
+	hint._slot.visible = shown
+	hint._clasp.visible = shown
+	hint.mouse_filter = Control.MOUSE_FILTER_STOP if shown else Control.MOUSE_FILTER_IGNORE
+	if not shown:
+		hint.disabled = true
+
+
 static func row_pitch(design_height: float, scale_factor: float) -> int:
 	return maxi(1, roundi(design_height * scale_factor))
+
+
+## 细条只提示进度，整行控制器和原生滚动容器共用同一拖动阈值。
+static func enable_touch_bar(viewport: ScrollContainer) -> void:
+	viewport.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	viewport.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	viewport.scroll_deadzone = maxi(viewport.scroll_deadzone, ceili(6 * UiScale.device_factor))
+	style_touch_bar(viewport.get_v_scroll_bar())
+
+
+## 帮助页按完整段落翻页，独立的进度条也用同一套纸面样式。
+static func style_touch_bar(bar: VScrollBar) -> void:
+	var width: int = ceili(7 * UiScale.device_factor)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.focus_mode = Control.FOCUS_NONE
+	bar.custom_minimum_size.x = width
+	var empty := ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
+	for icon: String in ["increment", "decrement"]:
+		for suffix: String in ["", "_highlight", "_pressed"]:
+			bar.add_theme_icon_override(icon + suffix, empty)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("44271570")
+	track.set_corner_radius_all(ceili(width * 0.5))
+	track.content_margin_left = width * 0.5
+	track.content_margin_right = width * 0.5
+	var thumb := StyleBoxFlat.new()
+	thumb.bg_color = Color("c68c42")
+	thumb.border_color = Color("76451f")
+	thumb.set_border_width_all(maxi(1, roundi(UiScale.device_factor * 0.5)))
+	thumb.set_corner_radius_all(ceili(width * 0.5))
+	thumb.content_margin_top = width
+	thumb.content_margin_bottom = width
+	for state: StringName in [&"scroll", &"scroll_focus"]:
+		bar.add_theme_stylebox_override(state, track)
+	for state: StringName in [&"grabber", &"grabber_highlight", &"grabber_pressed"]:
+		bar.add_theme_stylebox_override(state, thumb)
 
 
 func bind(
@@ -70,9 +134,18 @@ func bind(
 		hint.pressed.connect(_hint_pressed.bind(-1 if hint == up else 1))
 		hint.button_down.connect(_keys.hold_started)
 	scroll.follow_focus = false
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	if UiScale.mobile_layout:
+		enable_touch_bar(scroll)
+	else:
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		style_touch_bar(scroll.get_v_scroll_bar())
 	scroll.get_v_scroll_bar().value_changed.connect(refresh, CONNECT_DEFERRED)
+	if UiScale.is_compact():
+		# 自动细条可能晚于列表完成排版，显隐改变时再核对一次铆扣。
+		scroll.get_v_scroll_bar().visibility_changed.connect(
+			_bar_visibility_changed, CONNECT_DEFERRED
+		)
 	scroll.resized.connect(_geometry_changed, CONNECT_DEFERRED)
 	column.resized.connect(_geometry_changed, CONNECT_DEFERRED)
 	frame.resized.connect(refresh, CONNECT_DEFERRED)
@@ -88,6 +161,8 @@ func layout(scale_factor: float, uniform_pitch: float = 0.0) -> void:
 
 
 func reset_pointer() -> void:
+	_moving = false
+	_velocity = 0.0
 	MenuPress.end(_pressed)
 	_pointer = -1
 	_dragged = false
@@ -114,6 +189,10 @@ func rows() -> Array[Control]:
 	return result
 
 
+func _tolerance() -> float:
+	return 1.0 if UiScale.mobile_layout else 0.05
+
+
 func refresh(_value: float = 0.0) -> void:
 	if not is_instance_valid(scroll) or not is_instance_valid(column):
 		return
@@ -126,23 +205,26 @@ func refresh(_value: float = 0.0) -> void:
 		up.hide()
 		down.hide()
 		return
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	# 直接赋值/原生ensure_visible也要吸附；真实末端可非整数pitch，保留最后整行。
 	var limit: int = roundi(
 		maxf(0.0, scroll.get_v_scroll_bar().max_value - scroll.get_v_scroll_bar().page)
 	)
-	if pitch > 0 and scroll.scroll_vertical < limit:
+	if not _moving and pitch > 0 and scroll.scroll_vertical < limit:
 		var aligned: int = mini(limit, _snap(scroll.scroll_vertical))
 		if aligned != scroll.scroll_vertical:
 			scroll.scroll_vertical = aligned
-	var area: Rect2 = scroll.get_global_rect().grow(0.05)
+	var area: Rect2 = scroll.get_global_rect().grow(_tolerance())
 	for row: Control in rows():
 		if not row.has_meta(&"whole_row_color"):
 			row.set_meta(&"whole_row_color", row.modulate)
 			row.set_meta(&"whole_row_mouse", row.mouse_filter)
 		var color: Color = row.get_meta(&"whole_row_color")
 		var mouse: int = row.get_meta(&"whole_row_mouse")
-		if not area.encloses(row.get_global_rect()):
+		if (
+			not area.encloses(row.get_global_rect())
+			and not (_moving and area.intersects(row.get_global_rect()))
+		):
 			color.a = 0.0
 			mouse = Control.MOUSE_FILTER_IGNORE
 			if row not in _faded:
@@ -261,7 +343,8 @@ func hold_hover() -> void:
 	# 取同一条输入流的坐标。子视口转发事件时，系统光标位置不一定是最后一次移动的落点。
 	_hover_anchor = _last_mouse
 	if not _hover_anchor.is_finite() and is_inside_tree():
-		_hover_anchor = get_viewport().get_mouse_position()
+		# 只作为移动距离的起点，离屏转发的首个真实移动仍可接管焦点。
+		_hover_anchor = HoverPointer.position(get_viewport(), Vector2.ZERO)
 
 
 func _track_hover(event: InputEvent) -> void:
@@ -298,6 +381,8 @@ func _leave_hover(button: Button) -> void:
 
 
 func _hover_focus(button: Button) -> void:
+	if not focus_on_hover:
+		return
 	_hovered = button
 	if (
 		_hover_live
@@ -326,7 +411,32 @@ func _row_buttons(row: Control) -> Array[Button]:
 	return result
 
 
+func _overflowing() -> bool:
+	return column.size.y > scroll.size.y + _tolerance()
+
+
+func _bar_visibility_changed() -> void:
+	if prefer_touch_bar and allowed():
+		_refresh_hints()
+
+
 func _refresh_hints() -> void:
+	var overflowing: bool = _overflowing()
+	var auto_bar := scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO
+	var phone_bar := UiScale.is_compact() and prefer_touch_bar and auto_bar
+	var bar_only := phone_bar and scroll.get_v_scroll_bar().visible
+	# 手机长列表等细条可见再撤铆扣和热区；短列表无需翻页。平板沿用原规则。
+	if (
+		use_bar_only
+		or (
+			not side_hints
+			and ((UiScale.is_tablet() and auto_bar) or bar_only or (phone_bar and not overflowing))
+		)
+	):
+		for hint: FacilityScrollHint in [up, down]:
+			hint.hide()
+			show_hint_art(hint, false)
+		return
 	var rect: Rect2 = frame.get_global_rect()
 	var hot: float = maxf(44 * UiScale.device_factor, 44 * visual_scale)
 	var border: StyleBox = frame.get_theme_stylebox(&"panel")
@@ -341,15 +451,25 @@ func _refresh_hints() -> void:
 			# 羊皮纸的九宫格边距含四角花饰，比外框宽得多；铆钉钉在外框线上。
 			upper_edge = border.get_meta(&"rivet_edge")
 			lower_edge = upper_edge
-	var overflowing: bool = column.size.y > scroll.size.y + 0.05
 	for button: FacilityScrollHint in [up, down]:
 		button.visible = allowed() and overflowing
 		var is_down: bool = button == down
 		var enabled: bool = (
-			scroll.scroll_vertical + scroll.size.y < column.size.y - 0.05
+			scroll.scroll_vertical + scroll.size.y < column.size.y - _tolerance()
 			if is_down
 			else scroll.scroll_vertical > 0
 		)
+		if side_hints:
+			var side: float = UiScale.target()
+			# 细条接管后，停用的侧铆扣贴框外沿，列表可以占满框内余宽。
+			var corner: Vector2 = Vector2(
+				rect.end.x if bar_only else rect.end.x - side,
+				rect.end.y - side if is_down else rect.position.y
+			)
+			button.project(art, Rect2(to_local(corner), Vector2.ONE * side), visual_scale, enabled)
+			show_hint_art(button, not bar_only)
+			set_hit(button)
+			continue
 		var point: Vector2 = Vector2(
 			rect.position.x, rect.end.y - bottom if is_down else rect.position.y + top - hot
 		)
@@ -374,6 +494,7 @@ func _refresh_hints() -> void:
 			enabled,
 			to_local(image_center)
 		)
+		show_hint_art(button, not bar_only)
 		set_hit(button)
 
 
@@ -442,6 +563,7 @@ func _snap(value: float) -> int:
 
 
 func turn_page(direction: int) -> void:
+	_moving = false
 	if not allowed():
 		return
 	if page_handler.is_valid():
@@ -449,6 +571,21 @@ func turn_page(direction: int) -> void:
 		return
 	scroll.scroll_vertical = _snap(scroll.scroll_vertical + direction * scroll.size.y)
 	refresh.call_deferred()
+
+
+## GameUi 已在映射层接走翻页键，铜锚子菜单在此翻页并让焦点跟到新页。
+func page_key(event: InputEvent) -> bool:
+	var back := GameInputActions.pressed(event, &"app_page_up", true)
+	if not back and not GameInputActions.pressed(event, &"app_page_down", true):
+		return false
+	if not allowed() or not _overflowing() or not scroll.get_v_scroll_bar().visible:
+		return false
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	if focus != null and not _owns_focus(focus):
+		return false
+	turn_page(-1 if back else 1)
+	_focus_first_visible()
+	return true
 
 
 ## 延迟队列只携带实例ID，行重建/释放后不会在typed参数转换阶段先报引擎错。
@@ -470,12 +607,13 @@ func _reveal_instance(row_id: int) -> void:
 func reveal(row: Control) -> void:
 	if not allowed() or not is_instance_valid(row) or row.get_parent() != column:
 		return
+	_moving = false
 	var lower: float = row.position.y + row.size.y - scroll.size.y
 	if row.position.y < scroll.scroll_vertical:
 		scroll.scroll_vertical = roundi(row.position.y)
 	elif lower > scroll.scroll_vertical:
 		for anchor: int in _anchors():
-			if anchor >= lower - 0.05:
+			if anchor >= lower - _tolerance():
 				scroll.scroll_vertical = anchor
 				break
 	refresh.call_deferred()
@@ -522,7 +660,7 @@ func handle_event(event: InputEvent) -> bool:
 ## 放得下、焦点在列表外（如编辑框、上层窗口）或这个键已绑给别的操作时不接。
 func _jump(event: InputEvent) -> bool:
 	var focus: Control = get_viewport().gui_get_focus_owner()
-	if not up.visible or (focus != null and not _owns_focus(focus)):
+	if not _overflowing() or (focus != null and not _owns_focus(focus)):
 		return false
 	for action: StringName in GameInputActions.MENU_KEYS:
 		if GameInputActions.matches(event, action):
@@ -530,20 +668,27 @@ func _jump(event: InputEvent) -> bool:
 	var side: int = _keys.jump(event)
 	if side == 0:
 		return false
+	# 全锁画廊跳转时没有可聚焦的行触发 reveal，必须在此终止上一次滑动。
+	_moving = false
 	if page_handler.is_valid():
 		page_handler.call(side * maxi(1, column.get_child_count()))
 		return true
 	var bar: ScrollBar = scroll.get_v_scroll_bar()
 	scroll.scroll_vertical = 0 if side < 0 else roundi(maxf(0.0, bar.max_value - bar.page))
+	_focus_first_visible()
+	refresh()
+	return true
+
+
+func _focus_first_visible() -> void:
+	var tolerance: float = _tolerance() if UiScale.mobile_layout else 0.5
 	for row: Control in rows():
 		var top: float = row.position.y - scroll.scroll_vertical
-		if top >= -0.5 and top + row.size.y <= scroll.size.y + 0.5:
+		if top >= -tolerance and top + row.size.y <= scroll.size.y + tolerance:
 			var target: Button = row as Button
 			if target != null and not target.disabled and target.focus_mode != Control.FOCUS_NONE:
 				target.grab_focus()
 				break
-	refresh()
-	return true
 
 
 func _owns_focus(focus: Control) -> bool:
@@ -557,7 +702,11 @@ func _hint_pressed(direction: int) -> void:
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(up) or not allowed():
+		if _moving:
+			reset_pointer()
 		return
+	if _moving and _pointer == -1:
+		_coast(delta)
 	var direction: int = _keys.held_turn(delta, up, down)
 	if direction != 0:
 		turn_page(direction)
@@ -596,6 +745,8 @@ func _mouse_motion(motion: InputEventMouseMotion) -> bool:
 func _touch(touch: InputEventScreenTouch) -> bool:
 	if touch.canceled:
 		if touch.index == _pointer:
+			if _moving:
+				_stop_motion()
 			reset_pointer()
 		return true
 	return _point(touch.position, touch.pressed, touch.index)
@@ -611,7 +762,7 @@ func _point(point: Vector2, pressed: bool, pointer: int) -> bool:
 		return _begin_point(point, pointer)
 	if pointer != _pointer:
 		return false
-	if not _dragged and point.distance_to(_start) > 6 * UiScale.device_factor:
+	if not _dragged and point.distance_to(_start) > _deadzone(pointer):
 		if page_handler.is_valid():
 			var delta: Vector2 = point - _start
 			InputDiag.note("scroll", "release_moved_paging delta=%s" % delta.round())
@@ -621,6 +772,10 @@ func _point(point: Vector2, pressed: bool, pointer: int) -> bool:
 				return true
 			return false
 		_drag(point, pointer)
+	if _moving:
+		if Time.get_ticks_msec() - _sample_time > 90:
+			_velocity = 0.0
+		_destination = _resting_offset(_offset + _velocity / DAMPING)
 	_pointer = -1
 	var selected: Button = _pressed
 	MenuPress.end(selected)
@@ -645,7 +800,8 @@ func _point(point: Vector2, pressed: bool, pointer: int) -> bool:
 		)
 	)
 	if fire:
-		selected.grab_focus()
+		if selected.focus_mode != Control.FOCUS_NONE:
+			selected.grab_focus()
 		selected.pressed.emit()
 	elif not _dragged and is_instance_valid(refused) and button_at(point, true) == refused:
 		DisabledHint.refuse(refused)
@@ -656,11 +812,14 @@ func _begin_point(point: Vector2, pointer: int) -> bool:
 	if _pointer != -1:
 		InputDiag.note("scroll", "press_swallowed pointer_busy=%d" % _pointer)
 		return true
+	var braking: bool = _moving and scroll.get_global_rect().has_point(point)
+	if _moving:
+		_stop_motion()
 	# 铆扣仍走原生Button；不能抢走其按下/松开。
 	for hint: Button in [up, down]:
 		if hint.visible and not hint.disabled and hint.get_global_rect().has_point(point):
 			return false
-	var candidate: Button = button_at(point)
+	var candidate: Button = null if braking else button_at(point)
 	if candidate != null and _owns_click(candidate, point):
 		return false
 	# 滑条/编辑框保留原生拖动，不转成列表拖滚。
@@ -680,7 +839,10 @@ func _begin_point(point: Vector2, pointer: int) -> bool:
 	_pointer = pointer
 	_start = point
 	_scroll_start = scroll.scroll_vertical
-	_dragged = false
+	_velocity = 0
+	_sample_y = point.y
+	_sample_time = Time.get_ticks_msec()
+	_dragged = braking
 	return true
 
 
@@ -701,12 +863,56 @@ func _owns_click(row: Button, point: Vector2) -> bool:
 	return false
 
 
+func _deadzone(pointer: int) -> float:
+	if UiScale.mobile_layout and pointer >= 0:
+		return scroll.scroll_deadzone
+	return 6 * UiScale.device_factor
+
+
+func _resting_offset(value: float) -> int:
+	var bar: VScrollBar = scroll.get_v_scroll_bar()
+	var end: int = maxi(0, roundi(bar.max_value - bar.page))
+	var clamped: float = clampf(value, 0, end)
+	var anchor: int = _snap(clamped)
+	return end if absf(end - clamped) < absf(anchor - clamped) else anchor
+
+
+func _stop_motion() -> void:
+	_moving = false
+	scroll.scroll_vertical = _resting_offset(_offset)
+	refresh.call_deferred()
+
+
+func _coast(delta: float) -> void:
+	# 松手先推算整行落点，再指数逼近，末帧不会突然跳半行。
+	_offset = lerpf(_offset, _destination, 1.0 - exp(-DAMPING * delta))
+	scroll.scroll_vertical = roundi(_offset)
+	if absf(_destination - _offset) < 0.5:
+		_moving = false
+		refresh.call_deferred()
+
+
 func _drag(point: Vector2, pointer: int) -> bool:
 	if pointer != _pointer:
 		return false
-	if point.distance_to(_start) > 6 * UiScale.device_factor:
+	if point.distance_to(_start) > _deadzone(pointer):
 		MenuPress.end(_pressed)
 		_dragged = true
+	if UiScale.mobile_layout and pointer >= 0 and not page_handler.is_valid():
+		if not _dragged:
+			return true
+		var now: int = Time.get_ticks_msec()
+		var elapsed: float = maxf(0.008, (now - _sample_time) * 0.001)
+		var speed: float = (_sample_y - point.y) / elapsed
+		var cap: float = 2200 * UiScale.device_factor
+		_velocity = lerpf(_velocity, clampf(speed, -cap, cap), 0.65 if _moving else 1.0)
+		_sample_time = now
+		_sample_y = point.y
+		_moving = true
+		var bar: VScrollBar = scroll.get_v_scroll_bar()
+		_offset = clampf(_scroll_start + _start.y - point.y, 0, maxf(0, bar.max_value - bar.page))
+		scroll.scroll_vertical = roundi(_offset)
+		return true
 	scroll.scroll_vertical = _snap(_scroll_start - (point.y - _start.y))
 	refresh()
 	return true
@@ -735,7 +941,7 @@ func button_at(point: Vector2, refused: bool = false) -> Button:
 		var clip: Rect2 = frame.get_global_rect() if external else scroll.get_global_rect()
 		if row is Button and row in extra_buttons and is_instance_valid(extra_buttons_frame):
 			clip = extra_buttons_frame.get_global_rect()
-		if not clip.grow(0.05).encloses(row.get_global_rect()):
+		if not clip.grow(_tolerance()).encloses(row.get_global_rect()):
 			continue
 		for button: Button in _row_buttons(row):
 			if not button.is_visible_in_tree() or button.modulate.a == 0:
@@ -752,3 +958,25 @@ func button_at(point: Vector2, refused: bool = false) -> Button:
 	if exact != null:
 		return exact if exact.disabled == refused else null
 	return nearest
+
+
+## 触屏仅显示进度，桌面用更宽的透明命中边。原 style_touch_bar 保持不变。
+static func dress_bar(bar: VScrollBar, resolver: ArtResolver) -> void:
+	bar.set_meta(&"ui_dress", dress_bar.bind(bar, resolver))
+	var mobile := UiScale.mobile_layout
+	var width := ceili(7 * UiScale.device_factor) if mobile else UiScale.ui_px(14)
+	bar.custom_minimum_size.x = width
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE if mobile else Control.MOUSE_FILTER_STOP
+	if mobile:
+		bar.focus_mode = Control.FOCUS_NONE
+		var host := bar.get_parent() as ScrollContainer
+		if host != null:
+			host.scroll_deadzone = maxi(host.scroll_deadzone, ceili(6 * UiScale.device_factor))
+	var empty := ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
+	for key: String in ["increment", "decrement"]:
+		for suffix: String in ["", "_highlight", "_pressed"]:
+			bar.add_theme_icon_override(key + suffix, empty)
+	for state: String in [
+		"scroll", "scroll_focus", "grabber", "grabber_highlight", "grabber_pressed"
+	]:
+		bar.add_theme_stylebox_override(state, ParchmentSkin.scroll_part(resolver, state, width))

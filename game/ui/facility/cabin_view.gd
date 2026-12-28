@@ -5,13 +5,6 @@
 class_name CabinView
 extends UiScreen
 
-const PANEL: Rect2 = Rect2(24, 138, 1358, 858)
-const LEFT: float = 520.0
-## 船图显示框（16:9，用户 11-16“船图放大些”：左栏宽 520 内放满）。
-const PICTURE: Vector2 = Vector2(496, 279)
-const FIELD_WIDTH: float = 500.0
-const STEP: float = 52.0
-const BUTTON: Vector2 = Vector2(190, 52)
 const WARN_INK: Color = Color("a02416")
 
 var _spec: CabinSpec
@@ -36,6 +29,8 @@ func _ready() -> void:
 func present(menu: MenuSpec) -> bool:
 	if not menu is CabinSpec or HdMenuLayout.art == null:
 		return false
+	_crew = null
+	_guns = null
 	_spec = menu as CabinSpec
 	_art = HdMenuLayout.art
 	_row = 0
@@ -113,65 +108,78 @@ func _navigation_input(event: InputEvent) -> bool:
 
 
 func _k() -> float:
-	return UiScale.factor / 1.5
+	return UiScale.ui_unit() / 1.5
 
 
 func _rebuild() -> void:
 	if not visible or _spec == null:
 		return
 	var k: float = _k()
+	HdNumberGhost.release(host)
+	HdPickList.dress_hints.call_deferred(host.facility_view.key_hints, _art)
+	var room := HdPickList.work_area(host)
+	var narrow := room.size.x < UiScale.ui_px(540)
+	var tight := room.size.y < UiScale.ui_px(246) and UiScale.user_factor > 1
+	var pad := UiScale.ui_px(5 if tight else (9 if UiScale.is_compact() else 20))
+	var gap := UiScale.ui_px(8)
+	var width := minf(room.size.x, UiScale.ui_px(748))
+	var right_width := roundf(maxf(width * 0.52, UiScale.ui_px(226 if narrow else 280)))
 	size = get_viewport_rect().size
 	var keep: Vector2i = (
 		Vector2i(_crew.value, _guns.value)
 		if is_instance_valid(_crew) and is_instance_valid(_guns)
 		else Vector2i(_spec.crew, _spec.guns)
 	)
-	var bench: PanelContainer = HdWorkbench.build(self, _art, host.label(_spec.title), k)
-	var body: HBoxContainer = HBoxContainer.new()
-	body.add_theme_constant_override(&"separation", roundi(40 * k))
+	var bench := HdWorkbench.build(self, _art, "", k)
+	var paper := ParchmentSkin.panel(_art, k)
+	paper.set_content_margin_all(pad)
+	bench.add_theme_stylebox_override(&"panel", paper)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override(&"separation", gap)
 	bench.add_child(body)
-	body.add_child(_ship_side(k))
-	var right: VBoxContainer = VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override(&"separation", roundi(14 * k))
+	var left := width - 2 * pad - gap - right_width
+	var side := _ship_side(left, k)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.x = left
+	body.add_child(scroll)
+	scroll.add_child(side)
+	HdPickList.dress_scroll(scroll, side, _art)
+	side.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var right := VBoxContainer.new()
+	right.custom_minimum_size.x = right_width
+	right.add_theme_constant_override(&"separation", 0 if UiScale.is_compact() else gap)
 	body.add_child(right)
-	_crew = _block(right, "shipyard.cabins.crew", _spec.crew_min, _spec.crew_max, keep.x, k, false)
-	_guns = _block(right, "shipyard.cabins.guns", 0, _spec.gun_slots, keep.y, k, true)
-	HdWidgets.rule(right, _art, k)
-	var cargo_row: HBoxContainer = HBoxContainer.new()
-	right.add_child(cargo_row)
-	var caption: Label = HdWidgets.line(
-		cargo_row, host.label(TextRef.ui("shipyard.detail_cargo")), 28, ParchmentSkin.MUTED, k
-	)
-	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_cargo = HdWidgets.line(cargo_row, "", 32, ParchmentSkin.INK, k, true)
-	_cargo.name = "Cargo"
-	_fee = HdWidgets.line(right, "", 26, ParchmentSkin.INK, k, true)
-	_fee.name = "Fee"
-	_fee.visible = _spec.charge
-	var spacer: Control = Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.add_child(spacer)
-	var buttons: HBoxContainer = HBoxContainer.new()
-	buttons.alignment = BoxContainer.ALIGNMENT_END
-	buttons.add_theme_constant_override(&"separation", roundi(20 * k))
+	_crew = _block(right, "shipyard.cabins.crew", _spec.crew_min, _spec.crew_max, keep.x, k, tight)
+	_guns = _block(right, "shipyard.cabins.guns", 0, _spec.gun_slots, keep.y, k, tight)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override(&"separation", gap)
 	right.add_child(buttons)
-	_ok = HdWidgets.button(
-		buttons, _art, host.label(TextRef.ui("shipyard.cabins.ok")), &"primary", k, BUTTON
-	)
+	_ok = Button.new()
+	buttons.add_child(_ok)
+	_ok.text = host.label(TextRef.ui("shipyard.cabins.ok"))
 	_ok.name = "Ok"
 	_ok.pressed.connect(_submit)
 	_crew.guard_submit(_ok)
 	_guns.guard_submit(_ok)
 	_crew.box.get_line_edit().focus_entered.connect(func() -> void: _row = 0)
 	_guns.box.get_line_edit().focus_entered.connect(func() -> void: _row = 1)
-	_cancel = HdWidgets.button(
-		buttons, _art, host.label(TextRef.ui("common.cancel")), &"quiet", k, BUTTON
-	)
+	_cancel = Button.new()
+	buttons.add_child(_cancel)
+	_cancel.text = host.label(TextRef.ui("common.cancel"))
 	_cancel.name = "Cancel"
-	_cancel.pressed.connect(func() -> void: host.cancel())
+	_cancel.pressed.connect(host.cancel)
+	var height := maxi(UiScale.ui_px(44), ceili(UiScale.target()))
+	var compact := right_width - gap < 5.2 * height
+	var band := Vector2(2.2, 3.0) if compact else Vector2(2.6, 3.6)
 	for button: Button in [_ok, _cancel]:
+		HdWidgets.dress_action(
+			button, _art, &"brass" if button == _ok else &"ivory", ParchmentSkin.type_px(16)
+		)
+		var preferred := ParchmentSkin.action_width(button, height, band)
+		button.custom_minimum_size = Vector2(
+			minf(preferred, floorf((right_width - gap) / 2)), height
+		)
 		MenuFocus.follow_pointer(button)
 		button.focus_entered.connect(func() -> void: _row = 2)
 	for button: Button in [_crew.minus, _crew.plus, _guns.minus, _guns.plus]:
@@ -180,87 +188,139 @@ func _rebuild() -> void:
 		button.focus_entered.connect(func() -> void: _row = index)
 	_crew.changed.connect(func(_value: int) -> void: _refresh())
 	_guns.changed.connect(func(_value: int) -> void: _refresh())
-	HdWorkbench.place(self, PANEL, k)
 	_refresh()
+	bench.minimum_size_changed.connect(
+		func() -> void:
+			bench.size = Vector2(
+				width,
+				minf(
+					room.size.y,
+					(
+						maxf(
+							right.get_combined_minimum_size().y, side.get_combined_minimum_size().y
+						)
+						+ 2 * pad
+					)
+				)
+			),
+		CONNECT_DEFERRED
+	)
+	bench.size = Vector2(
+		width,
+		minf(
+			room.size.y,
+			maxf(right.get_combined_minimum_size().y, side.get_combined_minimum_size().y) + 2 * pad
+		)
+	)
+	bench.global_position = room.position
 	_mark_row()
 
 
-func _ship_side(k: float) -> VBoxContainer:
-	var side: VBoxContainer = VBoxContainer.new()
+func _ship_side(width: float, k: float) -> VBoxContainer:
+	var side := VBoxContainer.new()
 	side.name = "Ship"
-	side.custom_minimum_size.x = LEFT * k
-	side.add_theme_constant_override(&"separation", roundi(28 * k))
-	var names: String = host.label(_spec.ship_name) if _spec.ship_name != null else ""
-	if _spec.type_name != null:
-		names += "　" + host.label(_spec.type_name)
-	var heading: Label = HdWidgets.line(side, names, 30, ParchmentSkin.INK, k, true)
+	side.alignment = BoxContainer.ALIGNMENT_CENTER
+	side.custom_minimum_size.x = width
+	side.add_theme_constant_override(&"separation", UiScale.ui_px(4))
+	var title := HdWidgets.line(side, host.label(_spec.title), 30, ParchmentSkin.INK, k, true)
+	title.name = "HdTitle"
+	title.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(20))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	TextFit.apply(title, TextFit.Mode.WRAP)
+	var rule := Panel.new()
+	rule.add_theme_stylebox_override(&"panel", ParchmentSkin.rule(_art))
+	rule.custom_minimum_size.y = UiScale.ui_px(2)
+	side.add_child(rule)
+	var names := PackedStringArray()
+	for ref: TextRef in [_spec.ship_name, _spec.type_name]:
+		if ref != null:
+			names.append(host.label(ref))
+	var heading := HdWidgets.line(side, "\n".join(names), 24, ParchmentSkin.INK, k, true)
+	heading.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(15))
 	heading.name = "ShipName"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	TextFit.apply(heading, TextFit.Mode.SHRINK)
-	var picture: TextureRect = TextureRect.new()
+	heading.visible = not names.is_empty()
+	TextFit.apply(heading, TextFit.Mode.WRAP)
+	var picture := TextureRect.new()
 	picture.name = "Picture"
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	picture.texture = ShipArt.picture(_art, _spec.ship_type)
-	ShipArt.fit(picture, PICTURE * k)
+	ShipArt.fit(
+		picture,
+		Vector2(width, minf(width * 0.56, UiScale.ui_px(58 if UiScale.is_compact() else 132)))
+	)
+	picture.custom_minimum_size.x = 0
+	picture.visible = width > UiScale.ui_px(130)
 	side.add_child(picture)
+	var cargo_row := HBoxContainer.new()
+	cargo_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	cargo_row.add_theme_constant_override(&"separation", UiScale.ui_px(6))
+	side.add_child(cargo_row)
+	var caption := HdWidgets.line(
+		cargo_row, host.label(TextRef.ui("shipyard.detail_cargo")), 24, ParchmentSkin.NOTE, k
+	)
+	_cargo = HdWidgets.line(cargo_row, "", 24, ParchmentSkin.INK, k, true)
+	_cargo.name = "Cargo"
+	if width < UiScale.ui_px(130):
+		for field: Label in [caption, _cargo]:
+			field.add_theme_font_size_override(&"font_size", UiScale.ui_px(13))
+	_fee = HdWidgets.line(side, "", 24, ParchmentSkin.INK, k, true)
+	_fee.name = "Fee"
+	_fee.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fee.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(13))
+	TextFit.apply(_fee, TextFit.Mode.WRAP)
+	_fee.visible = _spec.charge
+	_removed = HBoxContainer.new()
+	_removed.name = "Removed"
+	(_removed as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+	side.add_child(_removed)
 	return side
 
 
-## 一条数量调节：标题与“下限–上限”，炮舱右端留拆炮纸签；下面 −／数量／＋，再下滑条与两端数字。
+## 标题与范围放入步进器首行，把下一整行留给滑轨。
 func _block(
-	parent: VBoxContainer, key: String, low: int, high: int, start: int, k: float, guns: bool
+	parent: VBoxContainer, key: String, low: int, high: int, start: int, k: float, tight: bool
 ) -> HdStepper:
-	var head: HBoxContainer = HBoxContainer.new()
-	head.add_theme_constant_override(&"separation", roundi(16 * k))
-	parent.add_child(head)
-	HdWidgets.line(head, host.label(TextRef.ui(key)), 30, ParchmentSkin.INK, k, true)
-	var span: Label = HdWidgets.line(
-		head,
-		host.label(TextRef.ui("shipyard.cabins.range", [low, high])),
-		22,
-		ParchmentSkin.MUTED,
-		k
-	)
-	span.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	span.size_flags_vertical = Control.SIZE_SHRINK_END
-	if guns:
-		var tags: HBoxContainer = HBoxContainer.new()
-		tags.name = "Removed"
-		tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		head.add_child(tags)
-		_removed = tags
-	var stepper: HdStepper = HdStepper.make(_art, k, low, high, start)
-	stepper.name = "Guns" if guns else "Crew"
-	stepper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# 定稿帧 12：−／＋ 是方形木钮，数量框与钮同高、横向撑满。
-	for button: Button in [stepper.minus, stepper.plus]:
-		HdWidgets.style_button(button, _art, &"secondary", k)
-		button.custom_minimum_size = Vector2.ONE * STEP * k
-		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var field: PanelContainer = stepper.find_child("HdStepperField", true, false) as PanelContainer
-	if field != null:
-		field.custom_minimum_size = Vector2(FIELD_WIDTH, STEP) * k
-		field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		field.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var box: StyleBox = field.get_theme_stylebox(&"panel").duplicate()
-		box.content_margin_top = 0.0
-		box.content_margin_bottom = 0.0
-		field.add_theme_stylebox_override(&"panel", box)
-	stepper.slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var stepper := HdStepper.make(_art, k, low, high, start)
+	stepper.name = "Crew" if parent.get_child_count() == 0 else "Guns"
+	stepper.add_theme_constant_override(&"separation", 0)
 	parent.add_child(stepper)
-	# 定稿帧 12：两端刻度紧贴滑条下方（滑条与刻度放进同一列，不吃步进器的行距）。
-	var track: VBoxContainer = VBoxContainer.new()
-	track.add_theme_constant_override(&"separation", 0)
-	stepper.remove_child(stepper.slider)
-	track.add_child(stepper.slider)
-	stepper.add_child(track)
-	var ends: HBoxContainer = HBoxContainer.new()
-	track.add_child(ends)
-	var left: Label = HdWidgets.line(ends, str(low), 20, ParchmentSkin.MUTED, k)
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	HdWidgets.line(ends, str(high), 20, ParchmentSkin.MUTED, k)
+	var row := stepper.get_child(0) as HBoxContainer
+	row.add_theme_constant_override(&"separation", UiScale.ui_px(4))
+	var head := VBoxContainer.new()
+	head.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_theme_constant_override(&"separation", 0)
+	row.add_child(head)
+	row.move_child(head, 0)
+	var title := HdWidgets.line(head, host.label(TextRef.ui(key)), 24, ParchmentSkin.INK, k, true)
+	var span := host.label(TextRef.ui("shipyard.cabins.range", [low, high]))
+	var limits := HdWidgets.line(head, span, 20, ParchmentSkin.NOTE, k)
+	title.add_theme_font_size_override(
+		&"font_size", UiScale.ui_px(16) if tight else ParchmentSkin.type_px(16)
+	)
+	limits.add_theme_font_size_override(
+		&"font_size", UiScale.ui_px(13) if tight else ParchmentSkin.type_px(13)
+	)
+	var hit := maxf(UiScale.target(), UiScale.ui_px(44))
+	for button: Button in [stepper.minus, stepper.plus]:
+		HdWidgets.dress_action(button, _art, &"wood", ParchmentSkin.type_px(20))
+		button.custom_minimum_size = Vector2.ONE * hit
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var field := row.get_node(^"HdStepperField") as PanelContainer
+	field.add_theme_stylebox_override(&"panel", ParchmentSkin.well(_art))
+	field.custom_minimum_size = Vector2.ONE * hit
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	stepper.box.custom_minimum_size = Vector2.ONE * hit
+	stepper.box.get_line_edit().add_theme_font_size_override(
+		&"font_size", ParchmentSkin.type_px(16)
+	)
+	HdWidgets.dress_slider(stepper.slider, _art)
+	stepper.slider.custom_minimum_size.x = 0
+	stepper.slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stepper.slider.editable = high > low
 	return stepper
 
 
@@ -279,13 +339,8 @@ func _refresh() -> void:
 		child.queue_free()
 	var removed: int = preview.get("guns_removed", 0)
 	if removed > 0:
-		var tag: Control = HdWidgets.tag(
-			_removed,
-			_art,
-			host.label(TextRef.ui("shipyard.cabins.guns_removed", [removed])),
-			&"warn",
-			_k()
-		)
+		var text := host.label(TextRef.ui("shipyard.cabins.guns_removed", [removed]))
+		var tag := HdWidgets.line(_removed, text, 21, WARN_INK, _k(), true)
 		tag.name = "RemovedTag"
 	if _spec.charge:
 		var fee: int = preview.get("fee", 0)
@@ -299,6 +354,7 @@ func _refresh() -> void:
 				]
 			)
 		)
+		_fee.text = _fee.text.replace("　", "\n")
 
 
 func _mark_row() -> void:

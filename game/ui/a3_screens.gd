@@ -6,6 +6,7 @@ extends RefCounted
 const META: StringName = &"a3_screens"
 
 var ledger: HdLedgerView = HdLedgerView.new()
+var dice_hold: DiceHoldView = DiceHoldView.new()
 var choice: HdChoiceView = HdChoiceView.new()
 var duty: HdDutyView = HdDutyView.new()
 var info_card: InfoCardView = InfoCardView.new()
@@ -75,6 +76,7 @@ func all() -> Array[UiScreen]:
 		fleet_wage,
 		fleet_formation,
 		duty,
+		dice_hold,
 		choice,
 	]
 

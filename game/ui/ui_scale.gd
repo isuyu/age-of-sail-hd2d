@@ -2,6 +2,13 @@
 class_name UiScale
 extends RefCounted
 
+enum Form { DESKTOP, TABLET, COMPACT }
+const COMPACT_BELOW: float = 520.0
+
+## 移动版式与触屏物理尺寸分别判断，带触屏的电脑保留桌面布局。离屏夹具可切换。
+static var mobile_layout: bool = OS.has_feature("mobile")
+static var form_override: int = -1
+static var _safe_short: float = 720.0
 static var factor: float = 1.0
 static var device_factor: float = 1.0
 static var _previous_device_factor: float = 1.0
@@ -36,11 +43,34 @@ static func configure(
 		_warned = true
 		Diagnostics.warn(&"ui.scale_fallback")
 	var available: Vector2 = DisplayLayout.safe_rect(viewport).size
+	_safe_short = minf(available.x, available.y)
 	viewport_factor = minf(available.x / 1280.0, available.y / 720.0)
 	if not is_finite(viewport_factor) or viewport_factor <= 0.0:
 		viewport_factor = 1.0
 	user_factor = (percent if percent in [80, 90, 100, 125, 150] else 100) / 100.0
 	factor = viewport_factor * user_factor
+
+
+## 共用物理安全区，方向变化随 configure 更新，不随用户界面倍率跳档。
+static func form() -> Form:
+	if form_override in [Form.DESKTOP, Form.TABLET, Form.COMPACT]:
+		return form_override as Form
+	if not mobile_layout:
+		return Form.DESKTOP
+	return Form.COMPACT if _safe_short / device_factor < COMPACT_BELOW else Form.TABLET
+
+
+static func is_compact() -> bool:
+	return form() == Form.COMPACT
+
+
+static func is_tablet() -> bool:
+	return form() == Form.TABLET
+
+
+## 平板按物理尺寸整行扩展，容器和命中区使用同一个高度。
+static func menu_height(design_px: float) -> float:
+	return maxf(design_px, ceilf(44.0 * device_factor)) if is_tablet() else design_px
 
 
 static func listen(callback: Callable) -> void:
@@ -126,6 +156,48 @@ static func detected_device() -> float:
 	return DisplayServer.screen_get_dpi(screen) / (160.0 if OS.has_feature("mobile") else 96.0)
 
 
+## 宪法单位：物理点或桌面设计单位。用户偏好只在明确需要的地方乘一次。
+static func ui_unit() -> float:
+	return device_factor if mobile_layout else viewport_factor
+
+
+static func ui_px(units: float) -> int:
+	return roundi(units * ui_unit())
+
+
+## 居中决策窗。实测内容和已扣键盘、提示带的可用高度都传视口 px。
+static func decision_height(content_px: float, available_px: float) -> int:
+	var budget := ui_unit() * maxf(1, user_factor)
+	var goal := maxf(0.58 * available_px, minf(264 * budget, 0.92 * available_px))
+	var limit := minf(available_px - 16 * ui_unit(), minf(420 * budget, goal))
+	return maxi(0, mini(ceili(content_px), floori(limit)))
+
+
+## v1.2 角色上限，比例以控制安全区为准。room 已扣顶栏、键盘及立绘。
+static func popup_limit(
+	role: HdOverlayCard.Role, safe: Vector2, room: Vector2, long_list := false
+) -> Vector2:
+	var compact := is_compact()
+	var overview := role == HdOverlayCard.Role.OVERVIEW
+	var ratio := Vector2(0.72, 0.72) if overview else Vector2(0.56, 0.54)
+	var units := Vector2(760, 480) if overview else Vector2(520, 364)
+	if compact:
+		ratio = Vector2(0.76, 0.76) if overview else Vector2(0.68, 0.70)
+		units = Vector2(600, 252) if overview else Vector2(440, 228)
+		if long_list and overview:
+			ratio.y = 0.90
+			units.y = 320
+	return room.min(safe * ratio).min((units * ui_unit()).round()).floor().max(Vector2.ZERO)
+
+
+static func popup_pad() -> int:
+	return ui_px(10 if is_compact() else 12)
+
+
+static func popup_gap() -> int:
+	return ui_px(4 if is_compact() else 6)
+
+
 static func px(pt: float) -> float:
 	return ceilf(pt * factor)
 
@@ -134,6 +206,23 @@ static func target(pt: float = 44.0) -> float:
 	if not touch_probe.call():
 		return ceilf(pt * factor)
 	return ceilf(maxf(pt * factor, 44.0 * device_factor))
+
+
+## 只用于文本操作，图标、步进和数字格保留各自的热区。
+static func pill_minimum(
+	height: float = -1.0, ratio: float = 2.2, min_width: float = 0.0
+) -> Vector2:
+	var h: float = target() if height <= 0.0 else height
+	var w: float = maxf(ceilf(h * ratio), min_width)
+	return Vector2(w, h)
+
+
+## 沿用设计宽度，移动端按最终触控高度补足宽度。
+static func text_minimum(design: Vector2) -> Vector2:
+	if not mobile_layout and not touch_probe.call():
+		return design
+	var height: float = ceilf(maxf(design.y, target())) if mobile_layout else design.y
+	return pill_minimum(height, 2.2, design.x)
 
 
 static func font_size(pt: float = 24.0) -> int:
@@ -166,7 +255,11 @@ static func control_font(control: Control, points: float = 24.0) -> void:
 
 # 跨屏/偏好刷新已有Control；新控件用px/target创建，不缩放Node2D原图。
 static func rescale_controls(root: Node, ratio: float) -> void:
-	if root is Control:
+	# 新着装件持有原始规格，自行重采样。避免从已取整的像素反推旧版设计值。
+	if root.has_meta(&"ui_dress"):
+		var dress: Callable = root.get_meta(&"ui_dress")
+		dress.call()
+	elif root is Control:
 		var control: Control = root as Control
 		var old_factor: float = factor / ratio
 		var touch: bool = control is BaseButton or control is LineEdit or control is SpinBox

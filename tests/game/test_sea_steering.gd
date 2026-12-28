@@ -1,7 +1,7 @@
 # 需求：REQ-M13-INPUT   验收：无（#1904，Q5 自由转舵、抢占和漂航节奏）
 extends HdReleaseTest
 
-const SEA: PackedScene = preload("res://game/scenes/hd2d/sea.tscn")
+const SEA := "res://game/scenes/hd2d/sea.tscn"
 var view: Hd2dSeaView
 var fleet: Fleet
 var voyage: VoyageControl
@@ -25,7 +25,7 @@ func _sea() -> void:
 	voyage.anchored = false
 	var world: WorldService = session.ctx.services.world
 	world.sea_origin = Vector2i(3, 2)
-	var stage: Node3D = SEA.instantiate()
+	var stage: Node3D = (load(SEA) as PackedScene).instantiate()
 	add_child_autofree(stage)
 	view = stage.get_node("View")
 	# 补间由测试手动推进，避免高帧率下拿帧数当时间。
@@ -124,7 +124,7 @@ func test_tap_finishes_on_drift_without_extra_ticks_and_shows_goal() -> void:
 	view._idle_elapsed(view._idle_token)
 	assert_eq(fleet.heading, 0)
 	assert_eq(answers.size(), 2)
-	assert_eq(view._pace.tick, view.step_duration() + 0.5)
+	assert_eq(view._pace.tick, view.step_duration() + 0.5, "不足一倍时不再拉长漂航等待")
 	way.sync_now()
 	assert_eq(way.overlay.helm_direction, Vector2.ZERO)
 	_ask()

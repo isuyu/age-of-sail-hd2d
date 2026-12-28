@@ -68,9 +68,9 @@ func test_cards_show_price_and_durability() -> void:
 	assert_true(view.visible)
 	assert_eq(view.cards().size(), 4)
 	var price: Label = view.cards()[3].find_child("Price", true, false) as Label
-	assert_string_contains(price.text, "40,400")
+	assert_string_contains(price.text, host.label(DisplayFormat.purse(40400)))
 	assert_eq(view.current(), 0)
-	assert_eq(view.compare_text(), "", "第一种不比")
+	assert_string_contains(view.compare_text(), "±0", "第一种显示零差额")
 	var swatch: Control = view.cards()[0].find_child("Swatch", true, false) as Control
 	assert_true(swatch is TextureRect, "材料小图用 D3 切图")
 	assert_not_null(swatch.get_node_or_null(^"Outline"), "小图描深色细边（浅色材料不融进卡面）")
@@ -82,6 +82,8 @@ func test_keys_move_and_compare_with_first() -> void:
 	await _key(KEY_RIGHT)
 	assert_eq(view.current(), 1)
 	await _key(KEY_LEFT)
+	assert_eq(view.current(), 0)
+	await _key(KEY_RIGHT)
 	await _key(KEY_DOWN)
 	assert_eq(view.current(), 3, "↓ 到第二行同列")
 	assert_string_contains(view.compare_text(), "▲ 2,400")

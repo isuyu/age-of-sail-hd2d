@@ -43,7 +43,7 @@ func test_failed_load_keeps_current_state_then_valid_load_replaces_it() -> void:
 			{"expect": "app.load", "choose": 0},
 			{"expect": "show_text:ui:save.load_failed"},
 			{"expect": "app.load", "choose": 1},
-			{"expect": "confirm:ui:save.load_confirm", "choose": 1}
+			{"expect": "confirm:ui:save.load_title_confirm", "choose": 1}
 		],
 		fail_test
 	)
@@ -89,7 +89,7 @@ func test_session_save_load_matches_live_state_and_all_three_rng_streams() -> vo
 	var input: ScriptedInteraction = ScriptedInteraction.new(
 		[
 			{"expect": "app.load", "choose": 0},
-			{"expect": "confirm:ui:save.load_confirm", "choose": 1}
+			{"expect": "confirm:ui:save.load_title_confirm", "choose": 1}
 		],
 		fail_test
 	)
@@ -177,7 +177,7 @@ func test_auto_slot_load_restores_saved_sea_origin() -> void:
 	var input: ScriptedInteraction = ScriptedInteraction.new(
 		[
 			{"expect": "app.load", "choose": SaveEntryFlow.MANUAL_SLOT_COUNT},
-			{"expect": "confirm:ui:save.load_confirm", "choose": 1}
+			{"expect": "confirm:ui:save.load_title_confirm", "choose": 1}
 		],
 		fail_test
 	)
@@ -196,7 +196,7 @@ func test_legacy_missing_origin_rebuilds_without_charting_and_warns_once() -> vo
 	var input: ScriptedInteraction = ScriptedInteraction.new(
 		[
 			{"expect": "app.load", "choose": 0},
-			{"expect": "confirm:ui:save.load_confirm", "choose": 1}
+			{"expect": "confirm:ui:save.load_title_confirm", "choose": 1}
 		],
 		fail_test
 	)

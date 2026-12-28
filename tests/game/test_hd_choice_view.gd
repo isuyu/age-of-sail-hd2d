@@ -99,21 +99,57 @@ func test_battle_unit_id_is_distinct_from_ship_uid() -> void:
 	assert_eq(answers[0].value, 74)
 
 
-func test_rest_disabled_keeps_reason_and_does_not_submit() -> void:
-	var menu: MenuSpec = _menu(&"lodge.rest_until", 4)
-	menu.title = TextRef.ui("lodge.rest_until.title")
+func test_gift_disabled_keeps_reason_and_does_not_submit() -> void:
+	var menu: MenuSpec = _menu(&"world.gift", 4)
 	menu.options[0].enabled = false
-	menu.options[0].hint = [TextRef.ui("lodge.rest_until.past")]
+	menu.options[0].hint = [TextRef.ui("sea.gift.short")]
+	menu.options[0].note = TextRef.ui("sea.gift.gain", [5])
 	await _show(menu)
 	assert_eq(view.current(), 1)
-	assert_eq((view.rows()[3] as HdListRow)._trail.text, "00:00")
-	assert_true(view.rows()[0].has_meta(&"lock_hint"))
+	var first := view.rows()[0] as HdListRow
+	assert_true(first.has_meta(&"lock_hint"))
+	assert_not_null(
+		(first.find_children("*", "TextureRect", true, false)[0] as TextureRect).texture
+	)
+	assert_true(first.disabled)
 	await _press(&"app_up")
 	await _press(&"app_confirm")
 	assert_true(answers.is_empty())
 	assert_true(host.active)
 	assert_true(await click_control(view.back_button()))
 	assert_true(answers[0].cancelled)
+
+
+func test_rest_single_step_keyboard_and_live_preview() -> void:
+	assert_true(
+		host.facility_view.open_facility(HdMenuLayout.art, &"lodge", 0, "里斯本", "旅馆", "", 100)
+	)
+	var session := GameSession.new(
+		GameData.load_from(SyntheticData.write_package()),
+		GameInteraction.new(host, null),
+		EventBus.new()
+	)
+	assert_true(session.reset_title())
+	session.ctx.state.calendar.tick = 30
+	LodgeRestUntilFlow.run(session.ctx, 0)
+	await wait_process_frames(5)
+	assert_eq(view.current(), 11)
+	assert_true(view.rows().is_empty())
+	assert_eq(host.facility_view.dialogue.modulate.a, 0.0)
+	assert_false(host._panel.visible)
+	await _press(&"app_up")
+	assert_eq(view.wheel.preview.text, "次日 10:00 醒来 · 共 24 小时")
+	await _press(&"app_page_down")
+	assert_eq(view.current(), 16)
+	assert_eq(view.wheel.preview.text, "当日 16:00 醒来 · 共 6 小时")
+	await _press(&"app_down")
+	assert_eq(view.wheel.preview.text, "当日 17:00 醒来 · 共 7 小时")
+	await _press(&"app_page_up")
+	assert_eq(view.current(), 11)
+	await _press(&"app_confirm")
+	assert_eq(answers.size(), 1)
+	assert_eq(answers[-1].value, 11)
+	assert_eq(host.facility_view.dialogue.modulate.a, 1.0)
 
 
 func test_short_script_has_no_cancel_when_forced() -> void:
@@ -206,6 +242,56 @@ func test_nation_flag_follows_value_and_device_hints_remain_clickable() -> void:
 	assert_true(answers[0].cancelled)
 
 
+func test_shipyard_full_stock_and_scaled_overflow() -> void:
+	await use_size(Vector2i(1920, 1080))
+	var facility := host.facility_view
+	assert_true(
+		facility.open_facility(
+			HdMenuLayout.art, &"shipyard", 0, "里斯本", "造船厂", "1522", 1000, &"", "工匠"
+		)
+	)
+	var pick := A3Screens.of(host).pick_list
+	for percent: int in [100, 125, 150]:
+		UiScale.configure(1.0, percent, screen)
+		UiScale.announce()
+		facility.dialogue.show()
+		for count: int in [8, 9, 10]:
+			var options: Array[MenuOption] = []
+			for i: int in range(1, count + 1):
+				options.append(MenuOption.make(i, TextRef.ui("shipyard.figurehead", [i])))
+			host.choose(ShipyardRemodelFlow._figurehead_list(options, 1))
+			FacilityChrome.show_hints(facility, FacilityChrome.hints(host))
+			await wait_process_frames(6)
+			var panel := pick._panel.get_global_rect()
+			assert_false(panel.intersects(facility.hd_bar.get_global_rect()))
+			assert_false(panel.intersects(facility.key_hints.get_global_rect()))
+			assert_false(panel.intersects(facility.medallion.get_global_rect()))
+			var scroll := pick._scroll
+			var last: Button = pick.rows()[-1]
+			var overflow := not scroll.get_global_rect().grow(1).encloses(last.get_global_rect())
+			assert_eq(scroll.get_v_scroll_bar().is_visible_in_tree(), overflow)
+			if percent == 100:
+				assert_false(overflow)
+			pick._focus_row(count - 1)
+			await wait_process_frames(3)
+			assert_true(scroll.get_global_rect().grow(1).encloses(last.get_global_rect()))
+			assert_eq(last.modulate.a, 1.0)
+			host.cancel()
+		facility.dialogue.hide()
+		var guns := _menu(&"fleet.cannon", 7)
+		guns.context["ship_uid"] = 12
+		await _show(guns)
+		assert_false(view._panel.get_global_rect().intersects(facility.hd_bar.get_global_rect()))
+		var overflow := not view._whole(view.rows()[-1])
+		assert_eq(view._scroll.scroll.get_v_scroll_bar().is_visible_in_tree(), overflow)
+		assert_false(view._scroll.scroll.has_node(^"Rivets"))
+		assert_false(view._scroll.up.visible or view._scroll.down.visible)
+		view.rows()[-1].grab_focus()
+		await wait_process_frames(3)
+		assert_true(view._whole(view.rows()[-1]))
+		host.cancel()
+
+
 func test_equipment_unit_price_follows_option_value() -> void:
 	var menu: MenuSpec = _menu(&"fleet.cannon", 1)
 	menu.context = {"ship_uid": 12, "unit_prices": {3: 697}}
@@ -214,7 +300,7 @@ func test_equipment_unit_price_follows_option_value() -> void:
 	await _show(menu)
 	assert_eq(lookups, [12])
 	var labels: Array[Node] = view.rows()[0].find_children("*", "Label", true, false)
-	assert_eq((labels[-1] as Label).text, "697")
+	assert_eq((labels[-1] as Label).text, host.label(TextRef.ui("ledger.price", [697])))
 	assert_true(await click_control(view.rows()[0]))
 	assert_eq(answers[0].value, 3)
 
@@ -233,3 +319,22 @@ func test_hover_selects_list_rows_and_short_answers() -> void:
 			assert_false((view.rows()[0] as HdListRow).selected)
 		await _press(&"app_confirm")
 		assert_eq(answers[-1].value, 1)
+
+
+func test_world_plate_is_restored_only_when_hidden_by_modal() -> void:
+	var coordinator := GameUiCoordinator.new()
+	var sea := Hd2dSeaView.new()
+	sea.port_labels = Hd2dSeaPortLabels.new()
+	sea.add_child(sea.port_labels)
+	coordinator.view = sea
+	host.navigation.coordinator = coordinator
+	for shown: bool in [true, false]:
+		sea.port_labels.visible = shown
+		await _show(_menu(&"world.gift", 4))
+		assert_false(sea.port_labels.visible)
+		host.cancel()
+		await wait_process_frames(2)
+		assert_eq(sea.port_labels.visible, shown)
+	host.navigation.coordinator = null
+	sea.free()
+	coordinator.free()

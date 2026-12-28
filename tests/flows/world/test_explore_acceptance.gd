@@ -339,15 +339,15 @@ func test_search_type0_chest_before_431_other_types_431_and_no_rewards_or_draws(
 
 
 ## ACC-M08-EXPLORE-C21
-func test_search_threshold_strict_with_u8_wrapped_friendship_vectors() -> void:
-	# arithmetic-cases.json thresholds：base50（智力100、运气100）+u8(friendship)，u8截断。
+func test_search_threshold_strict_with_saturated_friendship_vectors() -> void:
+	# 保留原版裸分 50 和严格大于判定，溢出时封顶，避免多次宴请反降分。
 	var friendships: PackedInt32Array = [0, 5, 60, 205, 206, 255, 256, 65535]
-	var thresholds: PackedInt32Array = [50, 55, 110, 255, 0, 49, 50, 49]
+	var thresholds: PackedInt32Array = [50, 55, 110, 255, 255, 255, 255, 255]
 	for index: int in friendships.size():
 		assert_eq(ExploreRules.search_score(100, 100, friendships[index]), thresholds[index])
 	# 等于难度不通过（strict_equal_pass=false）：显示429，不置发现位。
 	var ctx: FlowContext = _landing_context([_show_answer()])
-	ctx.data.rows_for_test(&"discoveries")[0]["difficulty"] = 49
+	ctx.data.rows_for_test(&"discoveries")[0]["difficulty"] = 255
 	ctx.state.person(0).intuition = 100
 	ctx.state.person(0).luck = 100
 	var flow: LandingFlow = LandingFlow.new(ctx, _world_of(ctx), 0, 1)

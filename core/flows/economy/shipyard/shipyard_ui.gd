@@ -6,7 +6,7 @@ extends RefCounted
 ## 311F2/313A4/3151A/31764 金币不够由参谋（会计优先）说。印完即关窗。
 const MATE_MESSAGES: Array[int] = [209, 211, 212]
 const ACCOUNTANT_MESSAGES: Array[int] = [207]
-## A3 ⑧：这些选船菜单走名单＋船况卡；酒馆分水手、城市侧栏的选船仍是文字菜单。
+## A3 ⑧：这些选船菜单走名单＋船况卡；城市侧栏的选船仍是文字菜单。
 const CARD_MENUS: Array[StringName] = [
 	&"shipyard.repair.ship",
 	&"shipyard.sell.ship",
@@ -223,6 +223,11 @@ static func _ship_list(
 			"used_space": TradeRules.used_space(inventory) if inventory != null else 0,
 			"cargo_capacity": ship.cargo_capacity if ship != null else 0,
 		}
+		if key == &"pub.crew.ship" and ship != null and definition != null:
+			row["durability"] = row.bar
+			row["bar"] = Vector2i(desc.crew, ship.crew_capacity)
+			row["crew_max"] = ship.crew_capacity
+			row["crew_min"] = definition.min_crew
 		# 没取名的船名单上的名字就是船型，次行不再写一遍（主导 11-16）。
 		var named: bool = ship != null and not ship.custom_name.is_empty()
 		if named and definition != null and not definition.name_text_id.is_empty():
@@ -237,6 +242,8 @@ static func _ship_list(
 			)
 			row["muted"] = intact
 			if key == &"shipyard.sell.ship":
+				if inventory != null and inventory.captain_id == ctx.state.player.hero_id:
+					spec.context["flagship_uid"] = option.value
 				# A3 船-11（定稿帧 21）：行尾写“收购 ×× 金币”，船况卡底部分隔线下再写一行收购价。
 				row["value"] = TextRef.ui("shipyard.sell.offer", [amount])
 				row["total"] = [

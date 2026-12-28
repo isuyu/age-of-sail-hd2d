@@ -1,22 +1,9 @@
-# A3 ⑧ 造新船选材一屏（定稿帧 11，分镜 船-04）：工作台左边船图卡（船型、船图、载货、船员、炮门），
-# 右边“选材”材料卡（色块、材料名、造价、耐久），选中的金框，下面“比第一种：造价 ▲／▼　耐久 ▲／▼”；
-# 底部“选定／返回”。接管 MaterialPickSpec；选定交回材质号，返回走取消。
-# 材料小图是 D3 切图 shipyard.material.<键>（#1264，160×120 不带框），缺图时用纯色块占位。
+# 造船厂选材。沿用上一页的首种材料报价和耐久，选定后只交回材料号。
 class_name MaterialPickerView
 extends UiScreen
 
-## 面板下沿停在提示条上方（定稿帧 11：提示条压在面板外）。
-const PANEL: Rect2 = Rect2(24, 138, 1869, 858)
-const SHIP_CARD: Vector2 = Vector2(645, 0)
-## 船图显示框（16:9，用户 11-16“船图放大些”：接近定稿帧 11 船卡的占比）。
-const PICTURE: Vector2 = Vector2(576, 324)
-const MATERIAL_CARD: Vector2 = Vector2(327, 237)
-## 材料小图（160×120 原图）按定稿帧 11 的高度缩放。
-const SWATCH: Vector2 = Vector2(128, 96)
 ## 材质号 0..5 对应的切图键（与 ShipyardNewFlow.HULL_MATERIALS 同序）。
 const MATERIAL_KEYS: Array[String] = ["teak", "cedar", "beech", "oak", "copper", "iron"]
-const COLUMNS: int = 3
-const BUTTON: Vector2 = Vector2(190, 52)
 ## 定稿帧 11 的占位色：柚木、杉木、山毛榉、橡木、铜皮、铁皮。
 const SWATCHES: Array[Color] = [
 	Color("9a6036"),
@@ -26,12 +13,10 @@ const SWATCHES: Array[Color] = [
 	Color("c06e42"),
 	Color("6e7078")
 ]
-## 卡片与外框同系的羊皮纸色，只比外框亮一档、靠细边与阴影分层（主导 11-16；取样定稿帧 11：外框 #c3a574、卡 #ccaf7e）。
-const CARD_FILL: Color = Color("d4b98b")
-const CARD_EDGE: Color = Color("9a7a4c")
-const GOLD: Color = Color("d4a531")
-const SWATCH_EDGE: Color = Color("4a3320")
 
+var _stack := HdModalStack.new()
+var _paper: HdOverlayCard
+var _hints := HdKeyHints.new()
 var _spec: MaterialPickSpec
 var _art: ArtResolver
 var _cards: Array[Button] = []
@@ -40,10 +25,21 @@ var _back: Button
 var _compare: Label
 var _current: int = 0
 var _armed: int = -1
+var _slot := 0.0
+var _columns := 1
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_stack)
+	_stack.rejected.connect(func() -> void: host.ui_sound.emit(&"reject"))
+	_hints.min_width = 0
+	_hints.follows_input = true
+	_hints.steady = true
+	_hints.drawn_caps = true
+	add_child(_hints)
+	_hints.resized.connect(_dress_hints, CONNECT_DEFERRED)
 	UiScale.listen(_rebuild)
 	hide()
 
@@ -95,32 +91,65 @@ func compare_text() -> String:
 	return _compare.text if is_instance_valid(_compare) else ""
 
 
+## 以实际净宽和最宽的报价确定列数，方向键与排版共用同一结果。
+func _measure_grid() -> void:
+	var compact := UiScale.is_compact()
+	var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	var room := _stack._area(_paper)
+	var width := UiScale.popup_limit(_paper.role, safe.size, room.size).x
+	# 四种材料只需两列。先量两列候选宽，再按最终可用宽决定是否降列。
+	if _spec.options.size() == 4:
+		_paper.preferred_units = minf(
+			_paper.preferred_units, (426 if compact else 528) * maxf(1, UiScale.user_factor)
+		)
+		width = minf(width, UiScale.ui_px(_paper.preferred_units))
+	var bar := ceili(7 * UiScale.device_factor) if UiScale.mobile_layout else UiScale.ui_px(14)
+	var inner := width - 2 * UiScale.popup_pad() - UiScale.ui_px(ParchmentSkin.GUTTER) - bar
+	var gap := UiScale.popup_gap()
+	var font := UiSkinHd.font(true)
+	var need := UiScale.ui_px(136 if compact else 196)
+	for i: int in _spec.prices.size():
+		var text := _coins(_spec.prices[i]) if compact else _price(i)
+		var px := ParchmentSkin.type_px(15 if compact else 16)
+		var cost := ceili(font.get_string_size(text, 0, -1, px).x)
+		need = maxi(need, cost + UiScale.ui_px(41 if compact else 16))
+	_columns = clampi(
+		floori((inner + gap) / (need + gap)), 1, 2 if _spec.options.size() == 4 else 3
+	)
+	_slot = floorf((inner - gap * (_columns - 1)) / _columns)
+
+
 ## ←→ 换材料（到头绕回），↑↓ 按行换、最后一行再往下到按钮；确认键在卡上即选定。
 func handle_input(event: InputEvent) -> bool:
-	if _cards.is_empty():
-		return false
+	if _stack.handle_input(event):
+		return true
+	return _navigate(event) if not _cards.is_empty() else false
+
+
+func _navigate(event: InputEvent) -> bool:
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	var on_buttons: bool = focused == _pick or focused == _back
 	for action: StringName in [&"app_left", &"app_right"]:
 		if GameInputActions.pressed(event, action, true):
 			var step: int = -1 if action == &"app_left" else 1
 			if on_buttons:
-				(_back if focused == _pick else _pick).grab_focus()
+				if _back != null:
+					(_back if focused == _pick else _pick).grab_focus()
 			else:
 				_focus(posmod(_current + step, _cards.size()))
 			return true
 	if GameInputActions.pressed(event, &"app_down", true):
 		if not on_buttons:
-			if _current + COLUMNS < _cards.size():
-				_focus(_current + COLUMNS)
+			if _current + _columns < _cards.size():
+				_focus(_current + _columns)
 			else:
 				_pick.grab_focus()
 		return true
 	if GameInputActions.pressed(event, &"app_up", true):
 		if on_buttons:
 			_focus(_current)
-		elif _current >= COLUMNS:
-			_focus(_current - COLUMNS)
+		elif _current >= _columns:
+			_focus(_current - _columns)
 		return true
 	if GameInputActions.pressed(event, &"app_confirm") and not event is InputEventMouseButton:
 		if focused == _back:
@@ -131,162 +160,189 @@ func handle_input(event: InputEvent) -> bool:
 	return false
 
 
-func _k() -> float:
-	return UiScale.factor / 1.5
-
-
 func _rebuild() -> void:
 	if not visible or _spec == null:
 		return
-	var k: float = _k()
-	size = get_viewport_rect().size
+	HdNumberGhost.release(host)
+	_stack.clear()
 	_cards.clear()
-	var bench: PanelContainer = HdWorkbench.build(self, _art, host.label(_spec.title), k)
-	var body: HBoxContainer = HBoxContainer.new()
-	body.add_theme_constant_override(&"separation", roundi(36 * k))
-	bench.add_child(body)
-	body.add_child(_ship_card(k))
-	var right: VBoxContainer = VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override(&"separation", roundi(20 * k))
-	body.add_child(right)
-	var heading: Label = HdWidgets.line(
-		right, host.label(TextRef.ui("shipyard.material.heading")), 30, ParchmentSkin.INK, k, true
+	var title := "選擇船體材質" if UiSkinHd.locale == &"zh_Hant" else "选择船体材质"
+	_paper = HdOverlayCard.new(
+		_art,
+		title,
+		host.label(TextRef.ui("common.back")),
+		HdOverlayCard.Role.OVERVIEW,
+		_spec.cancellable
 	)
-	heading.name = "Heading"
-	var grid: GridContainer = GridContainer.new()
+	_paper.name = "MaterialsPaper"
+	_stack.facility = host.facility_view
+	_paper.slim = true
+	_paper.preferred_units = 600 if UiScale.is_compact() else 760
+	_measure_grid()
+	_back = _paper.close_button
+	if _back != null:
+		_back.focus_mode = Control.FOCUS_ALL
+	var compact := UiScale.is_compact()
+	_paper.content_root.add_theme_constant_override(&"separation", UiScale.popup_gap())
+	_summary()
+	var grid := GridContainer.new()
 	grid.name = "Materials"
-	grid.columns = COLUMNS
-	grid.add_theme_constant_override(&"h_separation", roundi(24 * k))
-	grid.add_theme_constant_override(&"v_separation", roundi(24 * k))
-	right.add_child(grid)
+	grid.columns = _columns
+	grid.add_theme_constant_override(&"h_separation", UiScale.popup_gap())
+	_paper.grid_gap = UiScale.ui_px(2) if compact else UiScale.popup_gap()
+	grid.add_theme_constant_override(&"v_separation", _paper.grid_gap)
+	_paper.content_root.add_child(grid)
 	for index: int in _spec.options.size():
-		var card: Button = _material_card(index, k)
+		var card := _material_card(index)
 		grid.add_child(card)
+		_paper.grid_row_height = maxi(_paper.grid_row_height, ceili(card.custom_minimum_size.y))
 		_cards.append(card)
-	_compare = HdWidgets.line(right, "", 28, ParchmentSkin.INK, k, true)
-	_compare.name = "Compare"
-	var spacer: Control = Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.add_child(spacer)
-	var buttons: HBoxContainer = HBoxContainer.new()
-	buttons.alignment = BoxContainer.ALIGNMENT_END
-	buttons.add_theme_constant_override(&"separation", roundi(20 * k))
-	right.add_child(buttons)
-	_pick = HdWidgets.button(
-		buttons, _art, host.label(TextRef.ui("shipyard.material.pick")), &"primary", k, BUTTON
-	)
+	for card: Button in _cards:
+		card.custom_minimum_size.y = _paper.grid_row_height
+	var scroll_note := compact and (_columns == 1 or UiScale.user_factor > 1)
+	_compare = _label(_paper.footer_bar, "Compare", "", 15, true)
+	if scroll_note:
+		_compare.reparent(_paper.content_root, false)
+		_paper.footer_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_compare.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_compare.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pick = Button.new()
 	_pick.name = "Pick"
-	MenuFocus.follow_pointer(_pick)
+	_pick.text = host.label(TextRef.ui("shipyard.material.pick"))
+	_pick.disabled = _cards.is_empty()
 	_pick.pressed.connect(_submit)
-	_back = HdWidgets.button(
-		buttons, _art, host.label(TextRef.ui("common.back")), &"quiet", k, BUTTON
+	_paper.add_action(_pick, &"brass")
+	if not _cards.is_empty():
+		_paper.initial_focus = _cards[_current]
+	_stack.push(_paper, host.cancel)
+	_focus(_current)
+	_paper.content_root.resized.connect(_reveal, CONNECT_DEFERRED)
+	_show_hints()
+	_layout()
+
+
+func _layout() -> void:
+	if visible and is_instance_valid(_paper):
+		_stack.layout()
+
+
+func _reveal() -> void:
+	if visible and _current < _cards.size() and _cards[_current].has_focus():
+		var reader := _paper.scroll
+		var selected := _cards[_current]
+		if not reader.get_global_rect().encloses(selected.get_global_rect()):
+			reader.scroll_vertical = roundi(
+				selected.global_position.y - _paper.content_root.global_position.y
+			)
+
+
+func _summary() -> void:
+	var band: BoxContainer = VBoxContainer.new() if _columns == 1 else HBoxContainer.new()
+	band.name = "Summary"
+	band.add_theme_constant_override(&"separation", UiScale.popup_gap())
+	_paper.content_root.add_child(band)
+	var caption := (
+		host.label(_spec.ship_name) if _spec.ship_name != null else host.label(_spec.title)
 	)
-	_back.name = "Back"
-	MenuFocus.follow_pointer(_back)
-	_back.pressed.connect(func() -> void: host.cancel())
-	HdWorkbench.place(self, PANEL, k)
-	_focus(clampi(_current, 0, maxi(0, _cards.size() - 1)))
+	var ship := _label(band, "ShipName", caption, 17, true)
+	ship.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	TextFit.apply(ship, TextFit.Mode.WRAP)
+	if _spec.prices.is_empty() or _spec.durabilities.is_empty():
+		return
+	var base := "基礎" if UiSkinHd.locale == &"zh_Hant" else "基础"
+	_label(band, "BaseDurability", base + _durability(0), 15)
+	_label(band, "BasePrice", base + _price(0), 15, true)
 
 
-func _ship_card(k: float) -> PanelContainer:
-	var card: PanelContainer = PanelContainer.new()
-	card.name = "ShipCard"
-	card.custom_minimum_size = SHIP_CARD * k
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_theme_stylebox_override(&"panel", _card_box(false, k))
-	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", roundi(18 * k))
-	card.add_child(column)
-	var name_label: Label = HdWidgets.line(
-		column,
-		host.label(_spec.ship_name) if _spec.ship_name != null else "",
-		36,
-		ParchmentSkin.INK,
-		k,
-		true
-	)
-	name_label.name = "ShipName"
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var picture: TextureRect = TextureRect.new()
-	picture.name = "Picture"
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	picture.texture = ShipArt.picture(_art, _spec.ship_type)
-	ShipArt.fit(picture, PICTURE * k)
-	column.add_child(picture)
-	var spacer: Control = Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(spacer)
-	var grid: GridContainer = GridContainer.new()
-	grid.name = "Stats"
-	grid.columns = 2
-	grid.add_theme_constant_override(&"v_separation", roundi(14 * k))
-	column.add_child(grid)
-	var stats: Array[Array] = [
-		["shipyard.detail_cargo", TextRef.ui("shipyard.detail_number", [_spec.cargo])],
-		[
-			"shipyard.detail_crew",
-			TextRef.ui("shipyard.detail_crew_range", [_spec.crew_min, _spec.crew_max])
-		],
-		["shipyard.detail_cannons", TextRef.ui("shipyard.detail_number", [_spec.cannons])],
-	]
-	for stat: Array in stats:
-		var caption: Label = HdWidgets.line(
-			grid, host.label(TextRef.ui(str(stat[0]))), 26, ParchmentSkin.MUTED, k
-		)
-		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var value_ref: TextRef = stat[1]
-		var value: Label = HdWidgets.line(
-			grid, host.label(value_ref), 28, ParchmentSkin.INK, k, true
-		)
-		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	return card
+func _price(index: int) -> String:
+	var amount := _spec.prices[index] if index < _spec.prices.size() else 0
+	if UiScale.is_compact():
+		return ("造價 " if UiSkinHd.locale == &"zh_Hant" else "造价 ") + _coins(amount)
+	return host.label(TextRef.ui("shipyard.material.price", [amount]))
 
 
-func _material_card(index: int, k: float) -> Button:
-	var card: Button = Button.new()
+func _coins(amount: int) -> String:
+	return DisplayFormat.money(amount) + (" 金幣" if UiSkinHd.locale == &"zh_Hant" else " 金币")
+
+
+func _durability(index: int) -> String:
+	var amount := _spec.durabilities[index] if index < _spec.durabilities.size() else 0
+	return host.label(TextRef.ui("shipyard.material.durability", [amount]))
+
+
+func _label(parent: Control, key: String, text: String, units: int, bold := false) -> Label:
+	var line := Label.new()
+	line.name = key
+	line.text = text
+	line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ParchmentSkin.text(line, ParchmentSkin.INK, ParchmentSkin.type_px(units), bold)
+	parent.add_child(line)
+	return line
+
+
+func _material_card(index: int) -> Button:
+	var compact := UiScale.is_compact()
+	var card := Button.new()
 	card.name = "Material%d" % index
-	card.focus_mode = Control.FOCUS_ALL
-	card.custom_minimum_size = MATERIAL_CARD * k
+	card.disabled = not _spec.options[index].enabled
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_card(card, index == _current, k)
-	var column: VBoxContainer = VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gap := UiScale.ui_px(5 if compact else 10)
+	var column := VBoxContainer.new()
+	column.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override(&"separation", roundi(4 * k))
-	column.set_anchors_preset(Control.PRESET_FULL_RECT)
+	column.add_theme_constant_override(&"separation", gap)
 	card.add_child(column)
-	var holder: CenterContainer = CenterContainer.new()
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(holder)
-	holder.add_child(_swatch(_spec.options[index].value, k))
-	var title: Label = HdWidgets.line(
-		column, host.label(_spec.options[index].label), 28, ParchmentSkin.INK, k, true
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(row)
+	row.add_theme_constant_override(&"separation", gap)
+	var swatch := _swatch(_spec.options[index].value)
+	row.add_child(swatch)
+	var words := VBoxContainer.new()
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_theme_constant_override(&"separation", UiScale.ui_px(0 if compact else 4))
+	row.add_child(words)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override(&"separation", gap)
+	words.add_child(head)
+	var title := _label(
+		head, "Name", host.label(_spec.options[index].label), 16 if compact else 18, true
 	)
-	title.name = "Name"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var price: int = _spec.prices[index] if index < _spec.prices.size() else 0
-	var durability: int = _spec.durabilities[index] if index < _spec.durabilities.size() else 0
-	var cost: Label = HdWidgets.line(
-		column, host.label(TextRef.ui("shipyard.material.price", [price])), 22, ParchmentSkin.INK, k
-	)
-	cost.name = "Price"
+	var parent: Control = head if compact else words
+	var sturdy := _label(parent, "Durability", _durability(index), 14 if compact else 15)
+	var price := _price(index)
+	if compact:
+		# 横屏窄格统一按金币标价，免去金块与余币的双单位，仍保留精确总额。
+		var amount := _spec.prices[index] if index < _spec.prices.size() else 0
+		price = _coins(amount)
+	var cost_parent: Control = words if compact else column
+	var cost := _label(cost_parent, "Price", price, 15 if compact else 16, true)
 	cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var sturdy: Label = HdWidgets.line(
-		column,
-		host.label(TextRef.ui("shipyard.material.durability", [durability])),
-		22,
-		ParchmentSkin.MUTED,
-		k
+	var slot := _slot
+	var name_width := _measure(title).x
+	title.custom_minimum_size.x = name_width
+	TextFit.apply(title, TextFit.Mode.ELLIPSIS)
+	var need := maxf(name_width, _measure(sturdy).x)
+	var height := _measure(title).y + _measure(sturdy).y + UiScale.ui_px(4)
+	if compact:
+		need = maxf(_measure(cost).x, name_width + gap + _measure(sturdy).x)
+		height = maxf(_measure(title).y, _measure(sturdy).y) + _measure(cost).y
+		if slot - need - 3 * gap < UiScale.ui_px(26):
+			sturdy.reparent(words, false)
+			need = maxf(_measure(cost).x, maxf(name_width, _measure(sturdy).x))
+			height += _measure(sturdy).y
+	var width := clampf(
+		slot - need - 3 * gap, UiScale.ui_px(26), UiScale.ui_px(56 if compact else 104)
 	)
-	sturdy.name = "Durability"
-	sturdy.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	swatch.custom_minimum_size = Vector2(width, roundf(width * 0.75))
+	height = maxf(height, swatch.custom_minimum_size.y)
+	if not compact:
+		height += _measure(cost).y + gap
+	card.custom_minimum_size.y = maxf(
+		UiScale.ui_px(48 if compact else 136), height + UiScale.ui_px(2 if compact else 22)
+	)
 	card.focus_entered.connect(_on_card_focus.bind(index))
-	# 点击先锁定并展示比较结果，再点同一张卡或点“选定”按钮才提交。
 	card.pressed.connect(
 		func() -> void:
 			if _armed == index:
@@ -297,97 +353,84 @@ func _material_card(index: int, k: float) -> Button:
 	return card
 
 
-func _swatch(material: int, k: float) -> Control:
-	var key: String = (
+func _measure(line: Label) -> Vector2:
+	var size_px := line.get_theme_font_size(&"font_size")
+	return (
+		line
+		. get_theme_font(&"font")
+		. get_string_size(line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px)
+		. ceil()
+	)
+
+
+func _swatch(material: int) -> Control:
+	var key := (
 		"shipyard.material." + MATERIAL_KEYS[material]
 		if material >= 0 and material < MATERIAL_KEYS.size()
 		else ""
 	)
+	var sample: Control
 	if not key.is_empty() and HdWidgets.has_cut(_art, key):
-		var picture: TextureRect = TextureRect.new()
-		picture.name = "Swatch"
+		var picture := TextureRect.new()
 		picture.texture = UiSkinHd.texture(_art, key)
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		picture.custom_minimum_size = SWATCH * k
-		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_outline(picture, k)
-		return picture
-	var block: ColorRect = ColorRect.new()
-	block.name = "Swatch"
-	block.color = SWATCHES[posmod(material, SWATCHES.size())]
-	block.custom_minimum_size = SWATCH * k
-	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_outline(block, k)
-	return block
-
-
-## 主导 11-16：浅色材料（山毛榉、杉木）会融进卡面，小图一律描深褐细边、内压一圈淡阴影。
-static func _outline(target: Control, k: float) -> void:
-	var edge: Panel = Panel.new()
+		sample = picture
+	else:
+		var block := ColorRect.new()
+		block.color = SWATCHES[posmod(material, SWATCHES.size())]
+		sample = block
+	sample.name = "Swatch"
+	sample.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var edge := Panel.new()
 	edge.name = "Outline"
-	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var box: StyleBoxFlat = StyleBoxFlat.new()
-	box.draw_center = false
-	box.border_color = SWATCH_EDGE
-	box.set_border_width_all(maxi(1, roundi(2 * k)))
-	edge.add_theme_stylebox_override(&"panel", box)
-	edge.set_anchors_preset(Control.PRESET_FULL_RECT)
-	target.add_child(edge)
-	var inner: Panel = Panel.new()
-	inner.name = "InnerShade"
-	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var shade: StyleBoxFlat = StyleBoxFlat.new()
-	shade.draw_center = false
-	shade.border_color = Color(SWATCH_EDGE, 0.35)
-	shade.set_border_width_all(maxi(1, roundi(4 * k)))
-	inner.add_theme_stylebox_override(&"panel", shade)
-	inner.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var inset: float = maxf(1.0, roundf(2 * k))
-	inner.offset_left = inset
-	inner.offset_top = inset
-	inner.offset_right = -inset
-	inner.offset_bottom = -inset
-	target.add_child(inner)
-
-
-func _card_box(chosen: bool, k: float) -> StyleBoxFlat:
-	var box: StyleBoxFlat = StyleBoxFlat.new()
-	box.bg_color = CARD_FILL
-	box.border_color = GOLD if chosen else CARD_EDGE
-	box.set_border_width_all(maxi(1, roundi((4 if chosen else 2) * k)))
-	box.shadow_color = Color(0, 0, 0, 0.25)
-	box.shadow_size = maxi(1, roundi(4 * k))
-	box.shadow_offset = Vector2(2, 3) * k
-	box.set_content_margin_all(24 * k)
-	return box
-
-
-func _card_hover_box(k: float) -> StyleBoxFlat:
-	var box: StyleBoxFlat = _card_box(false, k)
-	box.bg_color = CARD_FILL.lightened(0.06)
-	box.border_color = Color(GOLD, 0.65)
-	return box
-
-
-func _style_card(card: Button, chosen: bool, k: float) -> void:
-	var base: StyleBoxFlat = _card_box(chosen, k)
-	for state: StringName in [&"normal", &"pressed", &"disabled"]:
-		card.add_theme_stylebox_override(state, base)
-	card.add_theme_stylebox_override(&"hover", base if chosen else _card_hover_box(k))
-	for state: StringName in [&"focus", &"hover_pressed"]:
-		card.add_theme_stylebox_override(state, _card_box(true, k))
+	edge.add_theme_stylebox_override(
+		&"panel", HdSurface.new(Color.TRANSPARENT, ParchmentSkin.INK, ceili(UiScale.ui_unit()))
+	)
+	sample.add_child(edge)
+	edge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return sample
 
 
 func _paint_cards() -> void:
-	var k: float = _k()
 	for index: int in _cards.size():
-		if is_instance_valid(_cards[index]):
-			_style_card(_cards[index], index == _current, k)
+		var selected := index == _current
+		var card := _cards[index]
+		HdWidgets.dress_row(card, _art, selected)
+		if selected:
+			for key: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed"]:
+				var style := card.get_theme_stylebox(key) as HdSurface
+				style.body.set_border_width_all(ceili(UiScale.ui_unit()))
+				style.body.border_color = ParchmentSkin.COPPER
+				style.inner_line(ParchmentSkin.GOLD, UiScale.ui_px(3))
+
+
+func _show_hints() -> void:
+	_stack.bottom_reserved = 0
+	if UiScale.mobile_layout:
+		_hints.clear()
+		return
+	_hints.set_art(_art)
+	_hints.show_hints(FacilityChrome.hints(host))
+	_dress_hints()
+
+
+func _dress_hints() -> void:
+	if not visible or not _hints.visible or UiScale.mobile_layout:
+		return
+	var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	_hints.fit(safe, UiScale.factor / 1.5)
+	HdPickList.dress_hints(_hints, _art)
+	_stack.bottom_reserved = safe.end.y - _hints.position.y + UiScale.ui_px(8)
+	_layout()
+
+
+func owns_hints() -> bool:
+	return _hints.visible
 
 
 func _focus(index: int) -> void:
-	if index < 0 or index >= _cards.size():
+	if index < 0 or index >= _cards.size() or _cards[index].disabled:
 		return
 	_armed = index
 	_cards[index].grab_focus()
@@ -398,28 +441,43 @@ func _on_card_focus(index: int) -> void:
 	_current = index
 	_paint_cards()
 	_compare.text = _comparison(index)
+	if _columns == 1:
+		# 单列大字保留金额与币种同一行，耐久另起一行。
+		_compare.text = _compare.text.replace("　", "\n").replace(" ", "")
+	elif UiScale.is_compact() and _columns == 2 and _compare.get_parent() == _paper.footer_bar:
+		_compare.text = _compare.text.replace("　", "\n")
+	_pick.disabled = _cards[index].disabled
+	_layout.call_deferred()
+	_reveal.call_deferred()
 
 
-## “比柚木：造价 ▲ 2,400　耐久 ▲ 15”；第一种自己不比。
+## “比柚木：造价 ▲ 2,400 金币　耐久 ▲ 15”；首种显示零变化。
 func _comparison(index: int) -> String:
-	if index <= 0 or index >= _spec.prices.size() or _spec.durabilities.size() <= index:
+	if index < 0 or index >= _spec.prices.size() or _spec.durabilities.size() <= index:
 		return ""
 	var price: int = _spec.prices[index] - _spec.prices[0]
 	var durability: int = _spec.durabilities[index] - _spec.durabilities[0]
 	return host.label(
 		TextRef.ui(
 			"shipyard.material.compare",
-			[host.label(_spec.options[0].label), _delta(price), _delta(durability)]
+			[host.label(_spec.options[0].label), _delta(price, true), _delta(durability)]
 		)
 	)
 
 
-static func _delta(amount: int) -> String:
-	if amount == 0:
-		return "±0"
-	return ("▲ " if amount > 0 else "▼ ") + FacilityView.money_caption(absi(amount))
+func _delta(amount: int, price: bool = false) -> String:
+	var prefix: String = "±" if amount == 0 else ("▲ " if amount > 0 else "▼ ")
+	if price and UiScale.is_compact():
+		return prefix + _coins(absi(amount))
+	return prefix + (host.label(DisplayFormat.purse(absi(amount))) if price else str(absi(amount)))
 
 
 func _submit() -> void:
-	if visible and _current >= 0 and _current < _spec.options.size():
+	if (
+		visible
+		and host.active
+		and _current >= 0
+		and _current < _spec.options.size()
+		and _spec.options[_current].enabled
+	):
 		host.submit(Choice.answer(_spec.options[_current].value))

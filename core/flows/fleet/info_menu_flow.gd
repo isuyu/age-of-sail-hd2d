@@ -6,6 +6,7 @@ const OFFSETS: Array[int] = [0x37c, 0x387, 0x390, 0x399, 0x3a2, 0x3ab, 0x3b6, 0x
 ## B1（11-02，现代化）：原版十项之后加一项“当前委托”，原版各项编号不变；
 ## RC-399（用户 11-26 定 B）扩成“当前目标”：主线与委托同卡。
 const CURRENT_TASK: int = 10
+const PORT_INFO: int = 11
 ## 港内（10-21 产品决定开放）：第 7 项海图禁用；第 9 项海港地图（原版 231AF，docs/research/harbor-map.md）
 ## 按 11-03 用户定的现代化方案显示整张城市地图与玩家位置，只读，不推进时间。
 const PORT_CHART: int = 7
@@ -33,6 +34,8 @@ static func run(ctx: FlowContext) -> FlowResult:
 			var option: MenuOption = MenuOption.make(index, InformationText.menu(OFFSETS[index]))
 			option.enabled = (disabled & (1 << index)) == 0
 			entries.append(option)
+		if not at_sea:
+			entries.append(MenuOption.make(PORT_INFO, TextRef.ui("port_info.title")))
 		entries.append(MenuOption.make(CURRENT_TASK, TextRef.ui("info.current_task")))
 		var menu: MenuSpec = MenuSpec.make(&"fleet.information", entries)
 		menu.title = InformationText.menu(OFFSETS[0])
@@ -44,6 +47,9 @@ static func run(ctx: FlowContext) -> FlowResult:
 			return FlowResult.make()
 		var selected: int = answer.value
 		last = selected
+		if selected == PORT_INFO and not at_sea:
+			await PortInfoCard.open(ctx, owner.world.current_port_id)
+			continue
 		if selected == CURRENT_TASK:
 			await current_goal(ctx)
 			continue
@@ -125,7 +131,9 @@ static func _goods(ctx: FlowContext) -> FlowResult:
 		return FlowResult.make()
 	menu.title = InformationText.menu(OFFSETS[5])
 	while _owns(ctx, owner, services, clock):
+		menu.preview = _preview_advice.bind(owner, ctx.data, services.economy)
 		var answer: Choice = await ctx.ui.choose(menu)
+		menu.preview = Callable()
 		if not _owns(ctx, owner, services, clock):
 			return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 		if (
@@ -134,35 +142,9 @@ static func _goods(ctx: FlowContext) -> FlowResult:
 		):
 			return FlowResult.make()
 		menu.initial_focus = answer.value
-		var definition: GoodsDef = ctx.data.goods(answer.value)
-		var port_id: int = InformationAdviceProjection.best_port(
-			owner, ctx.data, services.economy, answer.value
-		)
-		var port: PortLocation = LookoutFlow.find_port(owner, port_id)
-		if definition == null or port == null:
-			return FlowResult.make()
 		var again: bool = false
-		for speaker: Dictionary in InformationAdviceProjection.speakers(owner):
-			var person_id: int = speaker["person_id"]
-			var message_id: int = speaker["message_id"]
-			var person: Person = owner.person(person_id)
-			var args: Array = [definition.name]
-			if message_id != 850:
-				args.append(
-					(
-						port.custom_name
-						if not port.custom_name.is_empty()
-						else TextRef.of(StringName(port.name_text_id))
-					)
-				)
-			var spec: InfoPanelSpec = InfoPanelSpec.new()
-			spec.id = &"fleet.information.advice"
-			spec.title = InformationText.person_name(person)
-			spec.person = person
+		for spec: InfoPanelSpec in _advice_pages(answer.value, owner, ctx.data, services.economy):
 			menu.attach(spec, answer.value)
-			spec.fields.append(
-				InformationText.row(&"advice", InformationText.message(message_id, args))
-			)
 			var page: Choice = await ctx.ui.choose(spec)
 			if page.cancelled and page.return_menu == menu.id:
 				again = true
@@ -172,6 +154,47 @@ static func _goods(ctx: FlowContext) -> FlowResult:
 		if not again:
 			return FlowResult.make()
 	return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
+
+
+## 预览只读首位发言人的建议。正式选择仍逐页等待，预览不绑定父菜单或产生回答。
+static func _preview_advice(
+	goods_id: int, owner: GameState, data: GameData, economy: EconomyService
+) -> InfoPanelSpec:
+	var pages: Array[InfoPanelSpec] = _advice_pages(goods_id, owner, data, economy)
+	return null if pages.is_empty() else pages[0]
+
+
+static func _advice_pages(
+	goods_id: int, owner: GameState, data: GameData, economy: EconomyService
+) -> Array[InfoPanelSpec]:
+	var pages: Array[InfoPanelSpec] = []
+	var definition: GoodsDef = data.goods(goods_id)
+	var port_id: int = InformationAdviceProjection.best_port(owner, data, economy, goods_id)
+	var port: PortLocation = LookoutFlow.find_port(owner, port_id)
+	if definition == null or port == null:
+		return pages
+	for speaker: Dictionary in InformationAdviceProjection.speakers(owner):
+		var person_id: int = speaker["person_id"]
+		var message_id: int = speaker["message_id"]
+		var person: Person = owner.person(person_id)
+		var args: Array = [definition.name]
+		if message_id != 850:
+			args.append(
+				(
+					port.custom_name
+					if not port.custom_name.is_empty()
+					else TextRef.of(StringName(port.name_text_id))
+				)
+			)
+		var spec: InfoPanelSpec = InfoPanelSpec.new()
+		spec.id = &"fleet.information.advice"
+		spec.title = InformationText.person_name(person)
+		spec.person = person
+		spec.fields.append(
+			InformationText.row(&"advice", InformationText.message(message_id, args))
+		)
+		pages.append(spec)
+	return pages
 
 
 static func _discoveries(ctx: FlowContext) -> FlowResult:

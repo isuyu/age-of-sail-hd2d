@@ -237,3 +237,163 @@ func test_all_requests_select_remaster_row_and_native_loop() -> void:
 		var commands: Array[Dictionary] = protocol.request(request)
 		assert_eq(commands, [{"kind": "noop", "request": request, "restart": true}])
 	player.stop()
+
+
+## 默认用相同的测试音频模拟两个库，片头衔接用例使用原创曲。索引顺序刻意与原版行号不同。
+func _pack_fixture(real_title: bool = false) -> MusicPlayer:
+	var root: String = "user://music_pack"
+	var payload: PackedByteArray = PackFiles.read_bytes("res://tests/fixtures/audio/sine_440.ogg")
+	var files: Array[Dictionary] = []
+	var tracks: Array[Dictionary] = []
+	for pack: String in ["remaster", "neon_remix"]:
+		var folder: String = "music/" + pack + "/"
+		DirAccess.make_dir_recursive_absolute(root.path_join(folder))
+		var rows: Array[Dictionary] = []
+		for name: String in ["story_joao_opening.ogg", "track_17.ogg"]:
+			var relative: String = folder + name
+			var file := FileAccess.open(root.path_join(relative), FileAccess.WRITE)
+			if real_title and name == "track_17.ogg":
+				file.store_buffer(
+					PackFiles.read_bytes("res://content/music/remaster/orig_sea_farwater.ogg")
+				)
+			else:
+				file.store_buffer(payload)
+			file.close()
+			files.append({"path": relative, "sha256": PackFiles.sha256(root.path_join(relative))})
+			var row: Dictionary = {
+				"file": name,
+				"id":
+				"STORY:joao_opening" if name.begins_with("story") else "MOD01:DOS-CH:D2.MML:ROW:17",
+				"loop_available": true,
+				"loop_start_frame": 4800 if pack == "remaster" else 0,
+			}
+			rows.append(row)
+			if relative == OpeningVideo.MUSIC_FILE:
+				tracks.append({"id": row["id"], "remaster": row.merged({"file": relative}, true)})
+		_write(root.path_join(folder + "index.json"), {"format": "music-pack-v1", "tracks": rows})
+	_write(
+		root.path_join("music/index.json"),
+		{"tracks": tracks, "requests": [{"request_id": 3, "resource_row": 0}]}
+	)
+	for index: String in ["music/index.json", MusicPlayer.REMASTER_INDEX, MusicPlayer.NEON_INDEX]:
+		files.append({"path": index, "sha256": PackFiles.sha256(root.path_join(index))})
+	_write(root.path_join("manifest.json"), {"files": files})
+	var player := MusicPlayer.new()
+	player.data_root = root
+	add_child_autofree(player)
+	player.protocol.enabled = true
+	return player
+
+
+func test_missing_neon_pack_keeps_current_stream() -> void:
+	var player := _pack_fixture()
+	var root := player.data_root
+	assert_eq(DirAccess.remove_absolute(root.path_join(MusicPlayer.NEON_INDEX)), OK)
+	player.load_index()
+	player.execute(player.protocol.request(3))
+	var first := player.stream_player.stream
+	player.set_music_pack("neon_remix")
+	assert_eq(player.music_pack, "remaster")
+	assert_null(player._fade)
+	assert_not_null(first)
+	assert_same(player.stream_player.stream, first)
+	assert_true(player.stream_player.playing)
+	assert_true(player._warned.is_empty())
+	player.stop()
+
+
+func test_music_pack_switch_keeps_protocol_and_cue() -> void:
+	var player: MusicPlayer = _pack_fixture()
+	player.execute(player.protocol.request(3))
+	player.protocol.dirty = true
+	player.set_music_pack("neon_remix")
+	assert_not_null(player._fade)
+	assert_eq(str(player._track["file"]), OpeningVideo.MUSIC_FILE)
+	await wait_seconds(0.22)
+	assert_eq(str(player._track["file"]), "music/neon_remix/track_17.ogg")
+	assert_true(player.stream_player.playing)
+	assert_eq(player.protocol.current, 3)
+	assert_true(player.protocol.dirty)
+	player.play_cue(&"story.joao_opening")
+	await wait_seconds(0.42)
+	assert_eq(str(player._track["file"]), "music/neon_remix/story_joao_opening.ogg")
+	player.set_music_pack("remaster")
+	await wait_seconds(0.22)
+	assert_true(player.cue_active)
+	assert_eq(str(player._track["file"]), "music/remaster/story_joao_opening.ogg")
+	assert_eq(player.protocol.current, 3)
+	assert_true(player.protocol.dirty)
+	player.stop()
+
+
+func test_music_pack_fallback_keeps_same_stream_and_rejects_tampering() -> void:
+	var player: MusicPlayer = _pack_fixture()
+	player.execute(player.protocol.request(3))
+	var first: AudioStream = player.stream_player.stream
+	player._hashes["music/neon_remix/track_17.ogg"] = "bad"
+	player.set_music_pack("neon_remix")
+	assert_null(player._fade)
+	assert_same(player.stream_player.stream, first)
+	player.play_request(3, true)
+	assert_eq(str(player._track["file"]), OpeningVideo.MUSIC_FILE)
+	player._neon_rows.erase("MOD01:DOS-CH:D2.MML:ROW:17")
+	player.play_request(3, true)
+	assert_eq(str(player._track["file"]), OpeningVideo.MUSIC_FILE)
+	player.stop()
+	var path: String = player.data_root.path_join("music/neon_remix/story_joao_opening.ogg")
+	assert_eq(DirAccess.remove_absolute(path), OK)
+	player.play_cue(&"story.joao_opening")
+	assert_eq(str(player._track["file"]), "music/remaster/story_joao_opening.ogg")
+	assert_true(player.stream_player.playing)
+	assert_false(player._warned.has(&"audio.assets_missing"))
+	player.stop()
+
+
+func test_music_pack_opening_resume_only_matches_remaster() -> void:
+	var player: MusicPlayer = _pack_fixture()
+	for pack: String in ["remaster", "neon_remix"]:
+		player.set_music_pack(pack)
+		player.resume_after_opening(OpeningVideo.MUSIC_FILE, 0.3)
+		player.play_request(3, true)
+		var position: float = player.stream_player.get_playback_position()
+		var expected: String = "music/" + pack + "/track_17.ogg"
+		assert_eq(str(player._track["file"]), expected)
+		assert_almost_eq(position, 0.3 if pack == "remaster" else 0.0, 0.05)
+		assert_eq(player.take_resume(OpeningVideo.MUSIC_FILE, 0.1), 0.0)
+		player.stop()
+
+
+## 发布包只有配乐原字节，没有编辑器生成的 .import。用隔离目录模拟这个差异。
+func test_raw_opening_plays_then_hands_over_to_selected_title_pack() -> void:
+	var raw: String = "user://opening_music.ogg"
+	assert_eq(
+		DirAccess.copy_absolute("res://content/music/remaster/orig_sea_farwater.ogg", raw), OK
+	)
+	assert_false(ResourceLoader.exists(raw), "没有导入资源，不能依赖 load()")
+	for pack: String in ["remaster", "neon_remix"]:
+		var player: MusicPlayer = _pack_fixture(true)
+		player.set_music_pack(pack)
+		var opening: OpeningVideo = OpeningVideo.new()
+		add_child(opening)
+		var run: Callable = func() -> void:
+			var position: float = await opening.play("res://tests/fixtures/video/short.ogv", raw)
+			player.resume_after_opening(OpeningVideo.MUSIC_FILE, position)
+			player.execute(player.protocol.request(3))
+		run.call()
+		var audio: AudioStreamPlayer = opening.music_player
+		assert_not_null(audio.stream, pack)
+		assert_true(audio.playing, pack)
+		assert_false(player.stream_player.playing, "片头期间标题曲不抢播")
+		var start: float = audio.get_playback_position()
+		await wait_seconds(0.3)
+		assert_gt(audio.get_playback_position(), start, pack)
+		await wait_until(func() -> bool: return player.stream_player.playing, 3.0)
+		assert_false(is_instance_valid(opening), "片头已退场")
+		assert_eq(player.protocol.current, 3)
+		assert_eq(str(player._track["file"]), "music/" + pack + "/track_17.ogg")
+		assert_not_null(player.stream_player.stream)
+		assert_true(player.stream_player.playing)
+		start = player.stream_player.get_playback_position()
+		await wait_seconds(0.15)
+		assert_gt(player.stream_player.get_playback_position(), start, pack)
+		player.stop()

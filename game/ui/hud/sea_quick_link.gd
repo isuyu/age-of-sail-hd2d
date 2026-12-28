@@ -9,10 +9,7 @@ class_name SeaQuickLink
 extends Node
 
 const DOCK_FONT: int = 26
-const DOCK_GAP: float = 8.0
-## 港名牌下沿到锚标下沿的高度（1920 像素）。
-const PORT_MARK: float = 76.0
-## 纸签离名牌的间距：让开粗金框（外扩 10）再留 8。
+## “点击驶往”提示与港名之间留出间距。
 const TIP_GAP: float = 18.0
 const LAYER: int = 9
 const REFUSED: int = 441
@@ -25,6 +22,7 @@ var land: Button
 var _way: Hd2dSeaWayfinding
 var _ports: Array[PortDef] = []
 var _dock_cell: Vector2i = Vector2i(-9999, -9999)
+var _dock_state_id: int = 0
 var _dock_port: int = -1
 var _land_site: int = -1
 ## 登陆选点进行中；最近一次输入是不是键盘或手柄；最近一次点在屏幕哪里。
@@ -74,6 +72,10 @@ func _ready() -> void:
 	land.pressed.connect(_land_pressed)
 	ring.chosen.connect(_chosen)
 	ring.closed.connect(_ring_closed)
+	ring.visibility_changed.connect(_ring_visibility_changed)
+	if coordinator.hud != null:
+		coordinator.hud.sea_menu.quick_ring = ring
+		coordinator.hud.sea_speed.pressed.connect(_cycle_speed)
 	var encounter: SeaEncounterView = coordinator.ui.sea_encounter
 	encounter.target_shown.connect(_target_shown)
 	encounter.target_hidden.connect(_target_hidden)
@@ -85,6 +87,7 @@ func _process(_delta: float) -> void:
 	var way: Hd2dSeaWayfinding = Hd2dSeaWayfinding.of(coordinator.view)
 	if way != _way:
 		_bind(way)
+	_refresh_speed()
 	if _way == null:
 		dock.hide()
 		if land != null:
@@ -108,12 +111,12 @@ func _process(_delta: float) -> void:
 
 
 ## 委任目的港列表当前行（焦点行，鼠标悬停的行优先）的港口 id；不在这张列表里为 -1。
-## 地图上对应港名牌随之加金框（定稿帧 06）。
+## 对应港名牌亮边，海图字下显示短金线。
 static func listed_port(ui: GameUi) -> int:
 	if ui == null or not ui.active or ui.menu_id not in SeaSubPanel.LEAVES:
 		return -1
 	var found: int = -1
-	var mouse: Vector2 = ui.get_viewport().get_mouse_position()
+	var mouse: Vector2 = HoverPointer.position(ui.get_viewport())
 	for button: Button in ui._buttons:
 		if not is_instance_valid(button) or not button.has_meta(&"option"):
 			continue
@@ -125,7 +128,76 @@ static func listed_port(ui: GameUi) -> int:
 	return found
 
 
+func _refresh_speed() -> void:
+	var hud: GameHud = coordinator.hud
+	if hud == null:
+		return
+	hud.sea_speed.visible = _way != null and hud.is_sea() and not _fighting()
+	if not hud.sea_speed.visible:
+		return
+	var sea: Hd2dSeaView = _way.view
+	hud.sea_speed.disabled = not _idle() or sea.controls.movement_blocked
+	hud.sea_speed.refresh(
+		sea._pace.tactical or ring.visible,
+		sea.effective_animation_speed(),
+		coordinator.ui.label,
+		sea.is_storm_slowed()
+	)
+
+
+func _cycle_speed() -> void:
+	if _way == null or not _idle() or _way.view.controls.movement_blocked:
+		return
+	var sea: Hd2dSeaView = _way.view
+	if sea.is_storm_slowed():
+		if sea._pace.tactical:
+			sea._pace.hold(sea, false)
+		else:
+			sea.dismiss_storm_slowdown(true)
+	elif sea._pace.tactical or sea.animation_speed <= 0:
+		_set_speed(1)
+	elif sea.animation_speed >= 4:
+		sea._pace.hold(sea, true)
+	else:
+		_set_speed(2 if sea.animation_speed < 2 else 4)
+
+
+func _set_speed(speed: int, resume: bool = true) -> void:
+	var sea: Hd2dSeaView = _way.view
+	if speed != sea.animation_speed:
+		if speed == coordinator.preferences["anim_speed"]:
+			# 本轮临时常速之后，切回已保存的倍率无需重复落盘。
+			sea.animation_speed = speed
+		else:
+			coordinator.save_animation_speed(speed)
+	if resume:
+		sea._pace.hold(sea, false)
+
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.is_pressed() and not event.is_echo() and _way != null:
+		var key: InputEventKey = event
+		if (
+			not key.is_command_or_control_pressed()
+			and not key.alt_pressed
+			and not key.shift_pressed
+			and _idle()
+			and not _way.view.controls.movement_blocked
+		):
+			var sea: Hd2dSeaView = _way.view
+			match key.keycode:
+				KEY_SPACE:
+					sea._pace.hold(sea, not sea._pace.tactical)
+					get_viewport().set_input_as_handled()
+				KEY_BRACKETLEFT, KEY_BRACKETRIGHT:
+					var faster: bool = key.keycode == KEY_BRACKETRIGHT
+					if sea.is_storm_slowed():
+						if faster:
+							sea.dismiss_storm_slowdown(true)
+					else:
+						var rate := roundi(sea.animation_speed)
+						_set_speed(clampi(rate * 2 if faster else rate >> 1, 1, 4), false)
+					get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton or event is InputEventMouseMotion:
 		_keys = false
 		var mouse: InputEventMouse = event
@@ -140,16 +212,22 @@ func pick_cue(id: StringName) -> void:
 		coordinator.hud.set_sea_pick(id)
 
 
-## “从那无法登陆。”（world.message 441）在海上视图里改成点选处的小纸签加红叉，不进对白框。
+## 登陆失败在落点标红叉，点船指令失效在旗舰旁显示短讯，两者都不打断航行。
 func toast(ref: TextRef) -> bool:
-	if _way == null or ref == null or ref.id != &"ui:world.message" or ref.args.is_empty():
+	if _way == null or ref == null:
 		return false
-	var code: Variant = ref.args[0]
+	var quick: bool = String(ref.id).begins_with("ui:sea.quick.")
+	if not quick:
+		if ref.id != &"ui:world.message" or ref.args.is_empty():
+			return false
+		var code: Variant = ref.args[0]
+		if not code is int or code != REFUSED:
+			return false
 	var sea: Hd2dSeaView = coordinator.view as Hd2dSeaView
-	if not code is int or code != REFUSED or sea == null or HdMenuLayout.art == null:
+	if sea == null or HdMenuLayout.art == null:
 		return false
 	var at: Vector2 = _pointer
-	if _keys or at.x < -1.0e5 or at == Vector2.ZERO:
+	if quick or _keys or at.x < -1.0e5 or at == Vector2.ZERO:
 		var spot: Dictionary = _way.project(sea.player.position)
 		at = spot["point"]
 	else:
@@ -159,7 +237,7 @@ func toast(ref: TextRef) -> bool:
 	var k: float = UiScale.factor / 1.5
 	var text: String = UiSkinHd.tighten(coordinator.ui.label(ref))
 	_toast = HdWidgets.tag(_board, HdMenuLayout.art, text, &"paper", k)
-	_toast.name = "LandingRefused"
+	_toast.name = "QuickRefused" if quick else "LandingRefused"
 	_toast.reset_size()
 	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
 	var corner: Vector2 = at + Vector2(-_toast.size.x * 0.5, 28 * k)
@@ -175,7 +253,20 @@ func toast(ref: TextRef) -> bool:
 
 ## 规则层事件：侦察选格范围（SeaEncounterCue.SCOUT_WINDOW）、登陆点锚标（SeaLandingCue.POINTS）。
 func on_event(event: GameEvent) -> void:
+	if event.type == &"world.port_discovered":
+		_dock_cell = Vector2i(-9999, -9999)
 	if _way == null:
+		return
+	if event.type == &"voyage.intercept_cancelled":
+		toast(TextRef.ui("sea.quick.cancel." + str(event.data["reason"])))
+		return
+	if event.type == &"voyage.intercepted":
+		var sea: Hd2dSeaView = _way.view
+		sea.refresh()
+		var uid: int = event.data["uid"]
+		_fleet_clicked(uid, sea.player_screen_rect().get_center())
+		if not SeaAttackRules.daytime(coordinator.session.ctx.state.calendar):
+			toast(TextRef.ui("sea.quick.caught_night"))
 		return
 	if event.type == SeaLandingCue.POINTS:
 		var rows: Array = event.data.get("cells", [])
@@ -209,8 +300,8 @@ func _landing_points(rows: Array) -> void:
 func _bind(way: Hd2dSeaWayfinding) -> void:
 	if is_instance_valid(_way) and _way.fleet_clicked.is_connected(_fleet_clicked):
 		_way.fleet_clicked.disconnect(_fleet_clicked)
-	_way = way
 	ring.close()
+	_way = way
 	_dock_cell = Vector2i(-9999, -9999)
 	if _way != null:
 		_way.fleet_clicked.connect(_fleet_clicked)
@@ -259,6 +350,11 @@ func _fleet_clicked(uid: int, point: Vector2) -> void:
 		if why != &"":
 			reason = label.call(TextRef.ui("sea.quick." + String(why)))
 		entries.append([UiSkinHd.tighten(caption), reason, why])
+	if SeaQuickFlow.blocked(state, uid, SeaQuickFlow.Kind.INTERCEPT, map) == &"":
+		# 远船以追踪替换暂不可用的交涉；到达后恢复原三项。
+		entries[SeaQuickFlow.Kind.NEGOTIATE] = [
+			label.call(TextRef.ui("sea.quick.intercept")), "", &"intercept"
+		]
 	var art: ArtResolver = HdMenuLayout.art
 	if art == null:
 		return
@@ -268,12 +364,31 @@ func _fleet_clicked(uid: int, point: Vector2) -> void:
 	_way._process(0.0)
 	if _way.overlay.ring.has_area():
 		anchor = _way.overlay.ring.get_center()
-	ring.open(uid, anchor, entries, art, UiScale.factor / 1.5, safe, _ring_blocks())
+	open_ring(ring, uid, anchor, entries, art, safe, _ring_blocks())
+
+
+## 让圆钮、图标、纸签和避障计算共用同一实际直径，连同原因签一起收进安全区。
+static func open_ring(
+	target: HdQuickRing,
+	uid: int,
+	anchor: Vector2,
+	entries: Array,
+	art: ArtResolver,
+	safe: Rect2,
+	blocks: Array[Rect2] = []
+) -> void:
+	var k: float = UiScale.factor / 1.5
+	if UiScale.is_compact():
+		var area: Rect2 = DisplayLayout.control_safe_rect(target.get_viewport_rect().size)
+		var pad: Vector2 = (area.size * Vector2(0.055, 0.075)).ceil()
+		safe = safe.intersection(Rect2(area.position + pad, area.size - pad * 2))
+		k = maxf(k, UiScale.target() / HdQuickRing.BUTTON)
+	target.open(uid, anchor, entries, art, k, safe, blocks)
 
 
 ## 快捷环别压住的：目标船圈、旗舰、各港名牌连同牌下的锚标。
 func _ring_blocks() -> Array[Rect2]:
-	var blocks: Array[Rect2] = []
+	var blocks: Array[Rect2] = GameHud.reserved_rects()
 	var sea: Hd2dSeaView = coordinator.view as Hd2dSeaView
 	if _way.overlay.ring.has_area():
 		blocks.append(_way.overlay.ring)
@@ -287,12 +402,10 @@ func _ring_blocks() -> Array[Rect2]:
 		)
 	if sea.port_labels != null:
 		for id: int in sea.port_labels.shown_ids():
-			var plate: Control = sea.port_labels.plates[id]
-			blocks.append(
-				Rect2(plate.position, plate.size).grow_side(
-					SIDE_BOTTOM, PORT_MARK * UiScale.factor / 1.5
-				)
-			)
+			var plate: Hd2dSeaPortLabels.Plate = sea.port_labels.plates[id]
+			blocks.append(plate.draw_box.merge(plate.hit).merge(plate.badge))
+	if dock.visible:
+		blocks.append(dock.get_global_rect())
 	return blocks
 
 
@@ -306,8 +419,19 @@ func _chosen(kind: int, uid: int) -> void:
 	_way.hide_target_ring()
 	var sea: Hd2dSeaView = coordinator.view as Hd2dSeaView
 	if sea != null and _idle():
+		if kind == SeaQuickFlow.Kind.INTERCEPT:
+			sea._pace.hold(sea, false)
+			sea.stop_path(true)
+			sea.seam.clear()
 		var value: int = SeaQuickFlow.encode(uid, kind as SeaQuickFlow.Kind)
 		sea.controls.queue_command(&"fleet_command", value)
+
+
+## 开环时逻辑由 SeaMenu 挡住，已经在播的本步位移也要停在当前帧。取消和选中都经 hide 恢复。
+func _ring_visibility_changed() -> void:
+	if not is_instance_valid(_way) or not is_instance_valid(_way.view):
+		return
+	_way.view.on_quick_ring_toggled(ring.visible)
 
 
 func _ring_closed() -> void:
@@ -325,16 +449,17 @@ func _target_hidden() -> void:
 		_way.hide_target_ring()
 
 
-## 旗舰邻格的已知港（同靠港规则 ArrivalRules.PORT_NEIGHBORS）；位置变了才重算。
+## 旗舰邻格的已知港（同靠港规则 ArrivalRules.PORT_NEIGHBORS）；移动、发现或换档后重算。
 func _adjacent_port() -> int:
 	var session: GameSession = coordinator.session
 	var hero: Fleet = session.ctx.state.player_fleet() if session != null else null
 	if hero == null:
 		return -1
 	var cell: Vector2i = NpcRules.position(hero)
-	if cell == _dock_cell:
+	if cell == _dock_cell and _dock_state_id == session.ctx.state.get_instance_id():
 		return _dock_port
 	_dock_cell = cell
+	_dock_state_id = session.ctx.state.get_instance_id()
 	_dock_port = -1
 	var data: GameData = session.ctx.data
 	if _ports.is_empty():
@@ -354,25 +479,51 @@ func _adjacent_port() -> int:
 
 func _place_dock() -> void:
 	var port_id: int = _adjacent_port() if _idle() and not ring.visible else -1
+	var labels := _way.view.port_labels
+	if labels != null and labels.dock_id != port_id:
+		labels.dock_id = port_id
+		labels.place(_way.view.stage.camera())
 	var at: Dictionary = _way.dock_anchor(port_id) if port_id >= 0 else {}
 	var shown: bool = at.get("visible", false)
 	if not shown or HdMenuLayout.art == null:
 		dock.hide()
 		return
+	_place_quick(dock, at, "sea.dock", "sail.port_call")
+
+
+## 外层负责点击，内层保留原图大小和按压反馈。
+func _place_quick(button: Button, at: Dictionary, label_key: String, icon_key: String) -> void:
 	var k: float = UiScale.factor / 1.5
-	if not dock.visible:
-		dock.text = UiSkinHd.tighten(coordinator.ui.label(TextRef.ui("sea.dock")))
-		ParchmentSkin.button(dock, HdMenuLayout.art, "primary", TextFit.font_size(DOCK_FONT, k))
-		dock.icon = UiSkinHd.icon_or_blank(HdMenuLayout.art, "sail.port_call")
-		dock.add_theme_constant_override(&"icon_max_width", roundi(32 * k))
-		dock.show()
-	dock.size = Hd2dSeaWayfinding.DOCK_BUTTON * k
-	var point: Vector2 = at["point"]
-	var side: String = at.get("side", "right")
-	var x: float = (
-		point.x + DOCK_GAP * k if side == "right" else point.x - DOCK_GAP * k - dock.size.x
-	)
-	dock.position = Vector2(x, point.y - dock.size.y * 0.5)
+	var face: Button = button
+	if UiScale.mobile_layout:
+		face = button.get_node_or_null(^"Face") as Button
+		if face == null:
+			var empty: StyleBoxEmpty = StyleBoxEmpty.new()
+			for state: StringName in [
+				&"normal", &"hover", &"pressed", &"hover_pressed", &"focus", &"disabled"
+			]:
+				button.add_theme_stylebox_override(state, empty)
+			face = Button.new()
+			face.name = "Face"
+			face.focus_mode = Control.FOCUS_NONE
+			face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			face.toggle_mode = true
+			button.add_child(face)
+			button.button_down.connect(face.set_pressed_no_signal.bind(true))
+			button.button_up.connect(face.set_pressed_no_signal.bind(false))
+	if not button.visible or face.get_meta(&"visual_k", 0.0) != k:
+		face.text = UiSkinHd.tighten(coordinator.ui.label(TextRef.ui(label_key)))
+		ParchmentSkin.button(face, HdMenuLayout.art, "primary", TextFit.font_size(DOCK_FONT, k))
+		face.icon = UiSkinHd.icon_or_blank(HdMenuLayout.art, icon_key)
+		face.add_theme_constant_override(&"icon_max_width", roundi(32 * k))
+		face.set_meta(&"visual_k", k)
+		button.accessibility_name = face.text
+		button.show()
+	button.size = Hd2dSeaWayfinding.quick_size()
+	if face != button:
+		face.size = Hd2dSeaWayfinding.DOCK_BUTTON * k
+		face.position = (button.size - face.size) * 0.5
+	button.position = at["corner"]
 
 
 func _dock_pressed() -> void:
@@ -398,32 +549,24 @@ func _place_land() -> void:
 	var sea: Hd2dSeaView = coordinator.view as Hd2dSeaView
 	var site_id: int = _adjacent_village() if _idle() and not ring.visible else -1
 	_land_site = site_id
-	var k: float = UiScale.factor / 1.5
-	var at: Dictionary = (
-		Hd2dSeaClick.village_anchor(sea, site_id, Hd2dSeaWayfinding.DOCK_BUTTON.x * k)
-		if sea != null and site_id >= 0
-		else {}
+	var rect: Rect2 = (
+		Hd2dSeaClick.village_rect(sea, site_id) if sea != null and site_id >= 0 else Rect2()
 	)
-	var shown: bool = at.get("visible", false)
-	if not shown or HdMenuLayout.art == null:
+	var viewport: Rect2 = get_viewport().get_visible_rect()
+	if not rect.has_area() or not viewport.intersects(rect) or HdMenuLayout.art == null:
 		land.hide()
 		return
-	if not land.visible:
-		land.text = UiSkinHd.tighten(coordinator.ui.label(TextRef.ui("menu.world.land")))
-		ParchmentSkin.button(land, HdMenuLayout.art, "primary", TextFit.font_size(DOCK_FONT, k))
-		land.icon = UiSkinHd.icon_or_blank(HdMenuLayout.art, "sail.landing")
-		land.add_theme_constant_override(&"icon_max_width", roundi(32 * k))
-		land.show()
-	land.size = Hd2dSeaWayfinding.DOCK_BUTTON * k
-	var point: Vector2 = at["point"]
-	var side: String = at.get("side", "right")
-	var x: float = (
-		point.x + DOCK_GAP * k if side == "right" else point.x - DOCK_GAP * k - land.size.x
-	)
-	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
-	land.position = Vector2(x, point.y - land.size.y * 0.5).clamp(
-		safe.position, safe.end - land.size
-	)
+	var side: Vector2i = Vector2i.UP
+	for site: Dictionary in sea.villages.sites:
+		if site["id"] == site_id:
+			var cell: Vector2i = site["cell"]
+			side = Hd2dSeaPortLabels.land_side(coordinator.session.ctx.data.world_map(), cell)
+			break
+	var at: Dictionary = Hd2dSeaWayfinding.quick_anchor(rect, viewport.size, side)
+	_place_quick(land, at, "menu.world.land", "sail.landing")
+	if not UiScale.mobile_layout:
+		var safe: Rect2 = DisplayLayout.safe_rect(viewport.size)
+		land.position = land.position.clamp(safe.position, safe.end - land.size)
 
 
 func _land_pressed() -> void:
@@ -438,7 +581,12 @@ func tip_port() -> int:
 	if _way == null or _keys or ring.visible or not _idle():
 		return -1
 	var port_id: int = _way.hovered_port()
-	return -1 if dock.visible and port_id == _dock_port else port_id
+	if port_id < 0 or (dock.visible and port_id == _dock_port):
+		return -1
+	var location := Hd2dSeaPortLabels.location_of(
+		coordinator.session.ctx.state.port_locations, port_id
+	)
+	return port_id if location != null and location.known else -1
 
 
 ## 鼠标悬停中的可见村落（用于显示“点击驶往 村落”纸签；已相邻并显示“登陆”钮时不重复提示）。
@@ -493,7 +641,7 @@ static func tip_spot(plate: Rect2, tip: Vector2, safe: Rect2, gap: float) -> Vec
 
 func _port_name(state: GameState, port_id: int) -> String:
 	for location: PortLocation in state.port_locations:
-		if location.id == port_id:
+		if location.id == port_id and location.known:
 			if not location.custom_name.is_empty():
 				return location.custom_name
 			return coordinator.ui.label(TextRef.of(StringName(location.name_text_id)))

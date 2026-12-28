@@ -117,8 +117,6 @@ static func _loop(ctx: FlowContext, facility: StringName, port_id: int) -> FlowR
 			):
 				# A3 船-01（分镜 4.8）：本港订的船造好了，“造新船”行尾纸签“可领取”。
 				option.note = TextRef.ui("facility.shipyard.ready")
-			if facility == &"lodge" and command == &"check_in":
-				option.note = TextRef.ui("lodge.next_morning")
 			menu.options.append(option)
 		var selected: Choice = await cursor.choose(ctx, menu)
 		if ctx.state != owner:
@@ -219,8 +217,6 @@ static func command_enabled(
 		)
 	if facility == &"harbor" and command == &"moor":
 		return capital
-	if facility == &"lodge" and command == &"port_info":
-		return not capital
 	if facility == &"palace":
 		var location: PortLocation = NationDomain.location(ctx.state, port_id)
 		var hero: Person = ctx.services.economy.hero()

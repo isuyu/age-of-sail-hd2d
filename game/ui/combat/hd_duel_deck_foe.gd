@@ -9,7 +9,7 @@ extends RefCounted
 ## 牌背大小（设计像素，牌面 7:10，比原来 56×80 大一号；高度受对手头顶限制，见 FOOT）。
 const BACK: Vector2 = Vector2(70, 100)
 ## 扇形所占区域：已出框左侧，与右上已出框同一顶线；左右各留约 12 像素给两端牌的倾角（100 高 × sin 6°）。
-const FAN: Rect2 = Rect2(1252, 262, 428, 100)
+const FAN: Rect2 = Rect2(1304, 164, 196, 100)
 ## 张数少时相邻牌背间距；多了收紧到放得进 FAN。
 const STEP: float = 46.0
 ## 每张相对中间那张的倾角（度）。
@@ -17,7 +17,7 @@ const TILT: float = 2.0
 ## 两端那张最多倾多少度（张数多时每张的倾角跟着收，牌顶不探进已出框）。
 const SPREAD: float = 6.0
 ## 已出木框（定稿 1:1）。
-const USED: Rect2 = Rect2(1697, 262, 163, 148)
+const USED: Rect2 = Rect2(1518, 164, 163, 148)
 const USED_ART: String = "ui/duel_deck2/used_frame"
 ## 框内标题横带高、小牌左右两格的位置（相对框左上）。
 const USED_BAND: float = 40.0
@@ -26,14 +26,15 @@ const USED_SLOTS: Array[Vector2] = [Vector2(30, 52), Vector2(89, 52)]
 const SEAL: float = 52.0
 const LINE: float = 44.0
 ## 右上这一整块（扇形＋已出框）：提示牌、结算块据此让开。
-const AREA: Rect2 = Rect2(1240, 262, 620, 148)
+const AREA: Rect2 = Rect2(1184, 164, 700, 148)
 
 
 ## 第 index 张牌背的左上角（设计坐标）：在 FAN 里居右排开，张数多时收紧。
-static func back_spot(index: int, count: int) -> Vector2:
+static func back_spot(index: int, count: int, ready: bool = false) -> Vector2:
 	var step: float = STEP
 	if count > 1:
-		step = minf(STEP, (FAN.size.x - BACK.x) / float(count - 1))
+		var span := FAN.size.x - (100 if ready else 0)
+		step = minf(STEP, (span - BACK.x) / float(count - 1))
 	var used: float = BACK.x + step * maxf(count - 1, 0)
 	return Vector2(FAN.end.x - used + step * index, FAN.position.y)
 
@@ -51,10 +52,9 @@ static func used_spot(index: int) -> Vector2:
 
 ## “已出”框：标题标签兼作木框（字在上横带里居中），摆到 USED。k 为界面缩放；没有切图时纸底。
 static func dress_used(title: Label, origin: Vector2, k: float) -> void:
-	var style: StyleBox = HdDuelDeckFrame.flat_paper(2)
-	var art: HdDuelDeckNine = HdDuelDeckArt.nine(USED_ART, k, 1.0)
-	if art != null:
-		style = art
+	var style := HdSurface.new(Color("3b2618"), ParchmentSkin.GOLD, ceili(k * 2))
+	style.inner_line(Color("986537"))
+	title.add_theme_color_override(&"font_color", ParchmentSkin.CREAM)
 	style.content_margin_top = 0.0
 	style.content_margin_bottom = (USED.size.y - USED_BAND) * k
 	title.add_theme_stylebox_override(&"normal", style)
@@ -111,7 +111,13 @@ static func enemy_momentum_text(
 	return catalog.say("ui", key, [dots])
 
 
-## UX-014：对手气势条与空手牌纸签排版（满气势时向左扩展避免文字换行或越出右缘）。
+static func ribbon(k: float) -> StyleBox:
+	return HdDuelDeckFrame.cut(
+		"result_banner", k, [46, 4, 46, 6], HdDuelDeckFrame.flat_paper(4), 0.0, 0.34
+	)
+
+
+## 气势与就绪警示共用敌侧左锚，满气时向右展开，牌背相应收紧。
 static func layout_enemy(
 	momentum: Control,
 	parent: Control,
@@ -121,9 +127,8 @@ static func layout_enemy(
 	k: float
 ) -> void:
 	var width: float = 340.0 if enemy_ult_ready(spec) else 220.0
-	var right_x: float = HdDuelDeckBoard.MOMENTUM_AT.x + 220.0
-	momentum.position = origin + Vector2(right_x - width, HdDuelDeckBoard.MOMENTUM_AT.y) * k
 	momentum.size = Vector2(width, 0.0) * k
+	momentum.position = origin + HdDuelDeckBoard.MOMENTUM_AT * k
 	sync_empty_tag(parent, spec, catalog, origin, k)
 
 
@@ -164,6 +169,4 @@ static func sync_empty_tag(
 	tag.reset_size()
 	var box_size: Vector2 = tag.get_combined_minimum_size()
 	tag.size = box_size
-	tag.position = (
-		origin + Vector2(FAN.end.x - box_size.x / maxf(k, 0.01), FAN.position.y + 24.0) * k
-	)
+	tag.position = (origin + (HdDuelDeckBoard.MOMENTUM_AT + Vector2(0, 70)) * k)

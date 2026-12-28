@@ -446,7 +446,7 @@ func test_real_sea_options_return_resets_title_and_clears_loaded_storm() -> void
 		[
 			{"expect": "app.title", "choose": 0},
 			{"expect": "app.load", "choose": 0},
-			{"expect": "confirm:ui:save.load_confirm", "choose": 1},
+			{"expect": "confirm:ui:save.load_title_confirm", "choose": 1},
 			{"expect": "app.sea_options", "choose": 3},
 			{"expect": "confirm:ui:title.return_confirm", "choose": 1},
 			{"expect": "app.title", "choose": 3},

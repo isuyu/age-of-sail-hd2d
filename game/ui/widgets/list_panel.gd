@@ -72,7 +72,10 @@ func build(spec: TableMenuSpec, labeler: Callable) -> void:
 	_detail.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	UiScale.control_minimum(_detail, Vector2(0, 60))
 	add_child(_detail)
-	RivetScroll.attach(_detail, null)  # 翻页铆扣（UI-15，用户 11-21 再定）。
+	if UiScale.is_tablet():
+		FrameScrollController.enable_touch_bar(_detail)
+	else:
+		RivetScroll.attach(_detail, null)
 	selected_text = Label.new()
 	selected_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	selected_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -112,8 +115,11 @@ func height_for_rows(rows: int) -> float:
 
 
 func _fixed_height() -> float:
-	# 框扣的真实44pt热区伸出RowsFrame；上下正文各留独立容器，不能靠缩小图像避让。
-	var hot: float = maxf(44 * UiScale.device_factor, 44 * UiScale.factor)
+	# 细条由滚动区留宽，平板不再为上下翻页热区及其容器间隔扣高。
+	var reserve: bool = not UiScale.is_tablet()
+	_top_mechanism_gap.visible = reserve
+	_bottom_mechanism_gap.visible = reserve
+	var hot: float = maxf(44 * UiScale.device_factor, 44 * UiScale.factor) if reserve else 0.0
 	var border: StyleBox = _frame.get_theme_stylebox(&"panel")
 	var top_margin: float = border.get_content_margin(SIDE_TOP) if border != null else 0.0
 	var bottom_margin: float = border.get_content_margin(SIDE_BOTTOM) if border != null else 0.0
@@ -122,13 +128,13 @@ func _fixed_height() -> float:
 	var mechanism_space: float = (
 		_top_mechanism_gap.custom_minimum_size.y + _bottom_mechanism_gap.custom_minimum_size.y
 	)
-	# 旧160px还包含已移除的分页导航；按真实五个布局子项和四处间距预算，避免重复扣款。
+	# 上下各去掉一个占位容器时，连同各自的间距一并去掉。
 	return (
 		_header.get_combined_minimum_size().y
 		+ (_detail.get_combined_minimum_size().y if _detail.visible else 0.0)
 		+ (border.get_minimum_size().y if border != null else 0.0)
 		+ mechanism_space
-		+ 4 * get_theme_constant("separation")
+		+ (4 if reserve else 2) * get_theme_constant("separation")
 		+ _extra_height()
 	)
 

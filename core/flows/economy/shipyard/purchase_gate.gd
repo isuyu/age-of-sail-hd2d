@@ -1,4 +1,4 @@
-# MOD07 B03/B04：先选当前空槽和首个岗位>=3伙伴，未付款不改任何船/人物。
+# MOD07 B03/B04：先选当前空槽和可用伙伴（优先待命），未付款不改任何船/人物。
 # 满船或无人走换购；主角船额外确认，取消回选船/退出均无持久副作用。
 class_name ShipyardPurchaseGate
 extends RefCounted
@@ -9,11 +9,8 @@ var captain_id: int = -1
 
 
 static func idle_captain(state: GameState) -> int:
-	for identifier: int in state.party.person_ids:
-		var person: Person = state.person(identifier)
-		if person != null and person.post >= Person.Post.FIRST_MATE:
-			return identifier
-	return -1
+	var captain: Person = RosterRules.new_ship_captain(state)
+	return captain.id if captain != null else -1
 
 
 static func current(ctx: FlowContext, force_exchange: bool = false) -> ShipyardPurchaseGate:
@@ -26,10 +23,13 @@ static func current(ctx: FlowContext, force_exchange: bool = false) -> ShipyardP
 	if result.captain_id >= 0 and free >= 0 and not force_exchange:
 		result.slot = free
 		return result
+	var owner: GameState = ctx.state
 	if result.captain_id < 0:
 		await ShipyardUi.message(ctx, 166)
+		if ctx.state != owner:
+			return result
 	await ShipyardUi.message(ctx, 167)
-	while true:
+	while ctx.state == owner:
 		var choice: Choice = await ShipyardUi.pick_ship(ctx, &"shipyard.exchange")
 		if choice.cancelled:
 			return result

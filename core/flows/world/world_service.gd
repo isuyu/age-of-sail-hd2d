@@ -35,6 +35,8 @@ var last_dispatch_nation: int = -1
 # 中文DS:C2EA舰队调度游标（不在存档块内）。移动扫描2021E..20390逐槽写入、日调度20529/20582
 # 写候选槽；战后1617E→D71F→BD30→BCAE窗口扫描等未建模写者之后置-1（未知）。
 var dispatch_slot: int = -1
+# 本拍近窗扫描中尚未接触的追兵，仅供玩家移动后、时钟递增前再比一次坐标。
+var pending_pursuers: Array[Fleet] = []
 var _last_position: Vector2i = Vector2i(-1, -1)
 var _warned: Dictionary[StringName, bool] = {}
 
@@ -55,6 +57,10 @@ func run_items(ctx: FlowContext) -> FlowResult:
 
 func run_sea_step(ctx: FlowContext) -> FlowResult:
 	return await NpcFlow.near(ctx, self)
+
+
+func run_after_player_move(ctx: FlowContext) -> FlowResult:
+	return await NpcFlow.after_player_move(ctx, self)
 
 
 func npc_day_slot(ctx: FlowContext) -> FlowResult:

@@ -1,7 +1,27 @@
-# 验收：无（RC-231 跟进，用户 11-05：设施里短讯卡不挡立绘，改到左下，一次一张，避开菜单和对白框）
+# 验收：无（RC-231 设施短讯卡布局、RCW-0287 非模态通知卡输入）
 extends GutTest
 
 const DIALOGUE: Rect2 = Rect2(752, 872, 1152, 184)
+
+
+## 在海面处理右键并标记消费之前，记录通知卡放行的按下事件。
+class SeaInput:
+	extends TravelInput
+	var handled: Array[bool] = []
+
+	func _unhandled_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.is_pressed():
+			handled.append(get_viewport().is_input_handled())
+		super._unhandled_input(event)
+
+
+func _sea_input() -> SeaInput:
+	var travel: SeaInput = SeaInput.new()
+	travel.sea = true
+	travel.waiting = true
+	add_child_autofree(travel)
+	watch_signals(travel)
+	return travel
 
 
 func before_each() -> void:
@@ -143,6 +163,7 @@ func test_more_tag_hides_without_cards_on_screen() -> void:
 
 ## 门槛专项（只用鼠标通关）：短讯卡真实左键点卡面即收起。
 func test_real_click_dismisses_notice_card() -> void:
+	var travel: SeaInput = _sea_input()
 	var empty: Array[Rect2] = []
 	var cards: NoticeCards = _cards(empty)
 	cards.push(_note("甲"))
@@ -152,3 +173,59 @@ func test_real_click_dismisses_notice_card() -> void:
 	assert_true(await RealInput.click_control(get_tree(), card), "点得到卡面")
 	await wait_process_frames(2)
 	assert_eq(cards.showing().size(), 0, "点一下收起")
+	assert_true(travel.handled.is_empty(), "卡面消费点击，不传给海面")
+	assert_signal_not_emitted(travel, "target_selected")
+
+
+## RCW-0287：按实机顺序先挂海面再挂通知卡，未处理的输入会先经过通知卡。
+func test_left_click_outside_notice_selects_sea_target_on_first_click() -> void:
+	var travel: SeaInput = _sea_input()
+	var cards: NoticeCards = _cards([])
+	cards.push(_note("港口易主"))
+	var at: Vector2 = get_viewport().get_visible_rect().get_center()
+	assert_false(cards.slots[0].card.get_global_rect().has_point(at))
+	await RealInput.click(get_tree(), get_viewport(), at)
+	assert_eq(travel.handled, [false], "通知卡不消费左键")
+	assert_signal_emit_count(travel, "target_selected", 1)
+	assert_signal_emitted_with_parameters(travel, "target_selected", [at])
+	assert_eq(cards.showing().size(), 1, "点海面不收卡")
+
+
+func test_right_click_outside_notice_opens_sea_menu() -> void:
+	var travel: SeaInput = _sea_input()
+	var cards: NoticeCards = _cards([])
+	cards.push(_note("港口易主"))
+	var at: Vector2 = get_viewport().get_visible_rect().get_center()
+	await RealInput.click(get_tree(), get_viewport(), at, MOUSE_BUTTON_RIGHT)
+	assert_eq(travel.handled, [false], "通知卡不消费右键")
+	assert_signal_emitted_with_parameters(travel, "answered", [&"menu", 0])
+	assert_eq(cards.showing().size(), 1, "右键不收卡")
+
+
+func test_confirm_and_cancel_dismiss_only_oldest_notice() -> void:
+	GameInputActions.ensure()
+	var cards: NoticeCards = _cards([])
+	var events: Array[InputEvent] = []
+	for code: Key in [KEY_ENTER, KEY_ESCAPE]:
+		var key: InputEventKey = InputEventKey.new()
+		key.keycode = code
+		events.append(key)
+	for button: JoyButton in [JOY_BUTTON_A, JOY_BUTTON_B]:
+		var pad: InputEventJoypadButton = InputEventJoypadButton.new()
+		pad.button_index = button
+		events.append(pad)
+	var cancel: InputEventAction = InputEventAction.new()
+	cancel.action = &"app_cancel"
+	events.append(cancel)
+	for event: InputEvent in events:
+		cards.push(_note("甲"))
+		cards.push(_note("乙"))
+		for down: bool in [true, false]:
+			event.set("pressed", down)
+			Input.parse_input_event(event)
+			await get_tree().process_frame
+		var shown: Array[Dictionary] = cards.showing()
+		assert_eq(
+			shown.map(func(c: Dictionary) -> String: return c["title"]), ["乙"], event.as_text()
+		)
+		cards.dismiss()

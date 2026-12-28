@@ -118,7 +118,43 @@ static func _try_local(
 	var labels := NpcLocalRoute.flood(map, area, pos, target)
 	if labels.is_empty():
 		return false
-	NpcRouteRules.set_waypoint(fleet, NpcLocalRoute.trace_waypoint(labels, area, pos, turn))
+	var point: Vector2i = NpcLocalRoute.trace_waypoint(labels, area, pos, turn)
+	if turn and not _clear_line(map, pos, point, area, labels):
+		point = NpcLocalRoute.trace_waypoint(labels, area, pos, false)
+	NpcRouteRules.set_waypoint(fleet, point)
+	return true
+
+
+## 玩家航点合并折弯前，按原航向误差递推扫过直连航段的每个船位。NPC 仍按原路径压缩。
+static func _clear_line(
+	map: WorldMapDef, cell: Vector2i, target: Vector2i, area: Rect2i, labels: PackedInt32Array
+) -> bool:
+	var delta: Vector2i = (target - cell).abs()
+	# 单一直段本就是洪泛回溯路径，只有合并了折弯才需要另验直连。
+	if delta.x == 0 or delta.y == 0 or delta.x == delta.y:
+		return true
+	var step: Vector2i = (target - cell).sign()
+	# 南北长轴仍以横距的一半起算；同 NpcRules.heading，有符号 16 位累加。
+	var major: int = maxi(delta.x, delta.y)
+	var minor: int = mini(delta.x, delta.y)
+	var step_error: int = -IntOps.div_trunc(delta.x, 2)
+	var axis: int = 0 if delta.x >= delta.y else 1
+	for _i: int in major:
+		step_error = IntOps.s16(step_error + minor)
+		cell[axis] += step[axis]
+		if step_error >= 0:
+			step_error = IntOps.s16(step_error - major)
+			cell[1 - axis] += step[1 - axis]
+		if not area.has_point(cell):
+			return false
+		# 洪泛已对带正距离的格逐一验过 2×2 船身，复用其结果（起点不在循环里）。
+		# 目标是零距离种子，未扩展到的格也没有保证，必须实查。
+		var local_cell: Vector2i = cell - area.position
+		var cost: int = labels[local_cell.y * NpcLocalRoute.SIZE + local_cell.x]
+		if cost == NpcLocalRoute.LAND:
+			return false
+		if (cost == 0 or cost == NpcLocalRoute.UNVISITED) and not MoveRules.passable(map, cell):
+			return false
 	return true
 
 
@@ -148,8 +184,15 @@ static func prepare(
 	if fleet.rebuild_route and fleet.route_reaches_destination:
 		fleet.exact_target = true
 	elif fleet.rebuild_route and not fleet.exact_target:
-		# CH29352/29355不检查fill返回：继续resolve旧缓存，再尝试local/part_edge/clip。
-		NpcRouteRules.fill(fleet, graph)
+		# 仅玩家委任：重填后无有效槽时禁止 resolve 读取上段节点。同节点直达无需槽。
+		var filled: bool = NpcRouteRules.fill(fleet, graph)
+		if (not filled or not fleet.exact_target) and not fleet.route_filled.has(true):
+			ControlRules.view_reset(fleet)
+			fleet.route_nodes.fill(-1)
+			fleet.waypoint_x = 0
+			fleet.waypoint_y = 0
+			stop(fleet, control)
+			return false
 	var area: Rect2i = NpcRules.window(pos)
 	var target: Vector2i = NpcRouteRules.resolve(fleet, graph, map, area)
 	if not local(fleet, map, area, target):
@@ -163,7 +206,11 @@ static func heading(fleet: Fleet, graph: NpcGraph) -> int:
 
 
 static func next_heading(
-	fleet: Fleet, control: VoyageControl, graph: NpcGraph, map: WorldMapDef
+	fleet: Fleet,
+	control: VoyageControl,
+	graph: NpcGraph,
+	map: WorldMapDef,
+	follow_coast: bool = false
 ) -> int:
 	if not prepare(fleet, control, graph, map):
 		return 8
@@ -171,6 +218,8 @@ static func next_heading(
 	if direction < 0 or direction > 7:
 		stop(fleet, control)
 		return 8
+	if follow_coast:
+		direction = MoveRules.coastal_heading(fleet, map, direction)
 	fleet.heading = direction
 	return direction
 

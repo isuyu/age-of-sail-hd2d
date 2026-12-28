@@ -29,7 +29,9 @@ class Line:
 ## 积载一览的独立名称与数量，按商品 ID 查，不拆解原文。
 var goods_names: Dictionary[int, TextRef] = {}
 var quantities: Dictionary[int, int] = {}
-## 行情只在确认类别之后带上本页的表和行情说明。
+## 选择阶段按选项值取只读首屏（行情 LedgerSpec 或积载 InfoPanelSpec），不推进流程。
+var preview: Callable
+## 确认类别之后带上本页的表和行情说明。
 var quotes: Array[Line] = []
 var statement: TextRef
 ## 分货：船名、船型与各船当下的货单。选货阶段沿用左列，只操作右列。

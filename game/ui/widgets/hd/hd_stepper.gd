@@ -36,11 +36,11 @@ static func make(
 	steps.alignment = BoxContainer.ALIGNMENT_CENTER
 	steps.add_theme_constant_override(&"separation", roundi(8 * k))
 	stepper.add_child(steps)
-	stepper.minus = HdWidgets.button(steps, art, "−", &"round", k, STEP)
+	stepper.minus = HdWidgets.button(steps, art, "−", &"secondary", k, STEP)
 	var field: PanelContainer = PanelContainer.new()
 	field.name = "HdStepperField"
 	field.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	field.add_theme_stylebox_override(&"panel", ParchmentSkin.box(art, "field"))
+	field.add_theme_stylebox_override(&"panel", ParchmentSkin.well(art))
 	field.custom_minimum_size = FIELD * k
 	steps.add_child(field)
 	stepper.box = HdEditableNumber.field(
@@ -48,27 +48,18 @@ static func make(
 	)
 	field.add_child(stepper.box)
 	stepper._amount = stepper.box.get_line_edit()
-	stepper.plus = HdWidgets.button(steps, art, "+", &"round", k, STEP)
+	stepper.plus = HdWidgets.button(steps, art, "+", &"secondary", k, STEP)
 	stepper.slider = HSlider.new()
 	stepper.slider.focus_mode = Control.FOCUS_NONE
 	stepper.slider.step = 1
 	stepper.slider.min_value = low
 	stepper.slider.max_value = maxi(high, low + 1)
 	stepper.slider.custom_minimum_size = SLIDER * k
-	var track: StyleBoxTexture = ParchmentSkin.box(art, "slider.track")
-	var fill: StyleBoxTexture = ParchmentSkin.box(art, "slider.fill")
-	for style: StyleBoxTexture in [track, fill]:
-		style.content_margin_top = 8 * k
-		style.content_margin_bottom = 8 * k
-	stepper.slider.add_theme_stylebox_override(&"slider", track)
-	stepper.slider.add_theme_stylebox_override(&"grabber_area", fill)
-	stepper.slider.add_theme_stylebox_override(&"grabber_area_highlight", fill)
-	stepper.slider.add_theme_icon_override(
-		&"grabber", ParchmentSkin.icon(art, "slider.knob", 36 * k)
-	)
-	stepper.slider.add_theme_icon_override(
-		&"grabber_highlight", ParchmentSkin.icon(art, "slider.knob.hover", 36 * k)
-	)
+	for button: Button in [stepper.minus, stepper.plus]:
+		HdNumberInput.square(button, art, HdNumberInput.touch_side())
+	field.custom_minimum_size.y = HdNumberInput.touch_side()
+	HdWidgets.dress_slider(stepper.slider, art)
+	stepper.slider.editable = high > low
 	if inline:
 		stepper.slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		steps.add_child(stepper.slider)

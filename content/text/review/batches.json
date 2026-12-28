@@ -259,10 +259,10 @@
       "title": "剧情脚本（SNR6.MES） 第3/3批"
     },
     {
-      "count": 2437,
+      "count": 2574,
       "first": "story:gallery.hero.al",
       "id": "24-new-copy-1",
-      "ids_sha256": "2b38d7f6a1bf8c0a814fa39ac39b53138ba88f64a30758c17aa1665517c214ef",
+      "ids_sha256": "09e5d56e9c451ed4ad93d8f327f57c39956f9bffda583a55894089cd6e86266b",
       "last": "ui:world.weather_warning",
       "sources": [
         "ui",

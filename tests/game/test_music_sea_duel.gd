@@ -92,6 +92,7 @@ func _player_with_assets(root: String) -> MusicPlayer:
 	var payload: PackedByteArray = PackFiles.read_bytes("res://tests/fixtures/audio/sine_440.ogg")
 	var rows: Dictionary[int, int] = SEA_ROWS.duplicate()
 	rows[16] = 13
+	rows[17] = 12
 	var requests: Array = []
 	var tracks: Array = []
 	var files: Array = []
@@ -131,3 +132,79 @@ func _write(path: String, value: Dictionary) -> void:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(JSON.stringify(value))
 	file.close()
+
+
+func _sea_session(player: MusicPlayer) -> GameSession:
+	var events := EventBus.new()
+	var session := GameSession.new(null, null, events)
+	var state := GameState.new()
+	state.player = PlayerState.new()
+	state.player.hero_id = 2
+	session.ctx = FlowContext.new(state, null, null, events, null)
+	session.phase = GameFlow.Phase.SEA
+	player.protocol.enabled = true
+	player.bind_events(events, session)
+	return session
+
+
+func test_battle_exits_return_to_hero_without_phase_change() -> void:
+	var player := _player_with_assets("user://music_battle_exits")
+	var session := _sea_session(player)
+	for result: int in [0, 1, 2, 3, 4, 6, 8, 9]:
+		session.events.emit(&"combat.started")
+		await get_tree().process_frame
+		assert_eq(player.protocol.current, 16)
+		session.events.emit(&"combat.ended", {"result_code": result})
+		await get_tree().process_frame
+		assert_eq(player.protocol.current, 6, "战后结果 %d" % result)
+	await _until_row(player, 3)
+
+
+func test_loot_and_same_frame_requests_hand_over_in_order() -> void:
+	var player := _player_with_assets("user://music_battle_loot")
+	var session := _sea_session(player)
+	for later: bool in [false, true]:
+		session.events.emit(&"combat.started")
+		await get_tree().process_frame
+		session.events.emit(&"audio.music", {"track": 0x11})
+		assert_eq(player.protocol.current, 0x11)
+		if later:
+			await get_tree().process_frame
+		session.events.emit(&"combat.ended", {"result_code": 0})
+		await get_tree().process_frame
+		assert_eq(player.protocol.current, 6)
+		await _until_row(player, 3)
+	session.events.emit(&"combat.started")
+	await get_tree().process_frame
+	session.events.emit(&"combat.ended", {"result_code": 1})
+	session.events.emit(&"audio.music", {"track": 9})
+	await get_tree().process_frame
+	assert_eq(player.protocol.current, 9)
+
+
+func test_defeat_prebattle_and_duel_do_not_request_sea() -> void:
+	var player := _player_with_assets("user://music_battle_guards")
+	var session := _sea_session(player)
+	for result: int in [5, 7]:
+		session.events.emit(&"combat.started")
+		await get_tree().process_frame
+		session.events.emit(&"combat.duel_started")
+		await get_tree().process_frame
+		session.events.emit(&"combat.duel_ended", {"result_code": 0})
+		await get_tree().process_frame
+		assert_eq(player.protocol.current, 16)
+		assert_true(player.stream_player.playing)
+		session.events.emit(&"combat.ended", {"result_code": result})
+		await get_tree().process_frame
+		assert_eq(player.protocol.current, 16)
+	for result: int in [2, 3, 9]:
+		session.events.emit(&"combat.preparing")
+		session.events.emit(&"combat.ended", {"result_code": result})
+		await get_tree().process_frame
+		assert_eq(player.protocol.current, 16)
+	session.phase = GameFlow.Phase.PORT
+	session.events.emit(&"combat.started")
+	await get_tree().process_frame
+	session.events.emit(&"combat.ended", {"result_code": 0})
+	await get_tree().process_frame
+	assert_eq(player.protocol.current, 16)

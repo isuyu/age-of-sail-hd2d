@@ -44,6 +44,9 @@ static func run(ctx: FlowContext, index: int) -> FlowResult:
 		8:
 			# DEC-FLEET-MENU-SPLIT（用户 12-15 拍板 Q4-A）：独立“舰队”指令树。
 			return await FleetMenuFlow.run(ctx, &"city.sidebar.fleet")
+		9:
+			await PortInfoCard.open(ctx, ctx.state.world.current_port_id)
+			return FlowResult.make()
 	return FlowResult.make(FlowResult.Kind.CANCELLED)
 
 

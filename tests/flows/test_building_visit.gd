@@ -160,10 +160,11 @@ func test_lodge_submenus_share_one_entry_cost_and_check_in_sleeps_to_eight() -> 
 
 
 ## RC-266：旅馆“休息到指定时刻”把本次进门耗时换成到目标时刻的 tick 数（30 → 20:00 即 60），不设休息位；
-## 选午夜跨日后从 00:00 开始（不是就寝的 08:00）；已过的时刻置灰，取消回旅馆菜单。
+## 选午夜跨日后从 00:00 开始（不是就寝的 08:00）；已过的时刻顺延，取消回旅馆菜单。
 func test_lodge_rest_until_advances_to_the_chosen_hour() -> void:
 	var session: GameSession = _session(
-		[{"expect": "facility.lodge", "choose": 3}, {"expect": "lodge.rest_until", "choose": 1}], 30
+		[{"expect": "facility.lodge", "choose": 3}, {"expect": "lodge.rest_until", "choose": 20}],
+		30
 	)
 	var ctx: FlowContext = session.ctx
 	var economy: CommandProbe = CommandProbe.new(ctx.state, session.data, ctx.events)
@@ -177,7 +178,7 @@ func test_lodge_rest_until_advances_to_the_chosen_hour() -> void:
 	assert_eq(ctx.state.calendar.tick, 60, "休息到 20:00")
 	assert_false(ctx.state.daily.action_condition_128, "不设就寝休息位")
 	session = _session(
-		[{"expect": "facility.lodge", "choose": 3}, {"expect": "lodge.rest_until", "choose": 3}], 62
+		[{"expect": "facility.lodge", "choose": 3}, {"expect": "lodge.rest_until", "choose": 0}], 62
 	)
 	ctx = session.ctx
 	ctx.services.economy = CommandProbe.new(ctx.state, session.data, ctx.events)
@@ -187,10 +188,15 @@ func test_lodge_rest_until_advances_to_the_chosen_hour() -> void:
 	assert_eq(ctx.state.calendar.tick, 0, "从 00:00 开始")
 	var menu: MenuSpec = (session.interaction as ScriptedInteraction).menus[1]
 	assert_eq(menu.id, &"lodge.rest_until")
-	var enabled: Array[bool] = []
-	for option: MenuOption in menu.options:
-		enabled.append(option.enabled)
-	assert_eq(enabled, [false, false, true, true], "20:40 时 18、20 点已过，22 点与午夜可选")
+	assert_eq(menu.options.size(), 24)
+	var now: int = menu.context["now_tick"]
+	assert_eq(now, 62)
+	assert_eq(menu.initial_focus, 21)
+	for hour: int in 24:
+		assert_true(menu.options[hour].enabled)
+		assert_eq(menu.options[hour].value, hour)
+	assert_eq(menu.options[0].label.id, &"ui:lodge.rest_until.tomorrow")
+	assert_eq(menu.options[21].label.id, &"ui:lodge.rest_until.today")
 
 
 ## ACC-M04-COST-C11、ACC-M04-COST-C14、ACC-M05-SEAMS-C04、ACC-X-TIME-SEAM-C02
@@ -288,7 +294,7 @@ func test_silent_story_block_emits_notice_and_keeps_cost() -> void:
 ## UX-034 凌晨小憩只推进到当天早上。
 func test_lodge_dawn_rest_until_today_eight() -> void:
 	var session: GameSession = _session(
-		[{"expect": "facility.lodge", "choose": 3}, {"expect": "lodge.rest_until", "choose": 4}], 12
+		[{"expect": "facility.lodge", "choose": 3}, {"expect": "lodge.rest_until", "choose": 8}], 12
 	)
 	var ctx: FlowContext = session.ctx
 	ctx.services.economy = CommandProbe.new(ctx.state, session.data, ctx.events)
@@ -297,16 +303,122 @@ func test_lodge_dawn_rest_until_today_eight() -> void:
 	assert_eq(ctx.state.calendar.day, 0)
 	assert_eq(ctx.state.calendar.tick, 24)
 	var menu: MenuSpec = (session.interaction as ScriptedInteraction).menus[0]
-	assert_eq(menu.options[2].note.id, &"ui:lodge.next_morning")
+	assert_null(menu.options[2].note, "就寝不附加时间说明")
 
 
-func test_lodge_morning_option_expires_at_eight() -> void:
-	for tick: int in [0, 23, 24]:
-		var session: GameSession = _session(
-			[{"expect": "lodge.rest_until", "cancelled": true}], tick
+func test_lodge_cancel_and_invalid_hour_keep_clock() -> void:
+	for value: int in [0, -1, 24]:
+		var session := _session(
+			[{"expect": "lodge.rest_until", "choose": value, "cancelled": value == 0}], 30
 		)
-		await LodgeRestUntilFlow.run(session.ctx, 0)
-		var menu: MenuSpec = (session.interaction as ScriptedInteraction).menus[0]
-		assert_eq(menu.options.size(), 5 if tick < 24 else 4)
-		if tick < 24:
-			assert_eq(menu.options[4].label.id, &"ui:lodge.rest_until.t08")
+		var result := await LodgeRestUntilFlow.run(session.ctx, 0)
+		assert_eq(result.kind, FlowResult.Kind.CANCELLED)
+		assert_false(result.data.has("rest_ticks"))
+		assert_false(result.data.has("leave_facility"))
+		assert_eq(session.ctx.state.calendar.tick, 30)
+		assert_false(session.ctx.state.daily.action_condition_128)
+
+
+func test_lodge_hour_advances_through_midnight_without_number_input() -> void:
+	for hour: int in [0, 2, 9, 10, 11, 23]:
+		var session: GameSession = _session(
+			[
+				{"expect": "facility.lodge", "choose": 3},
+				{"expect": "lodge.rest_until", "choose": hour}
+			],
+			30
+		)
+		var ctx: FlowContext = session.ctx
+		ctx.services.economy = CommandProbe.new(ctx.state, session.data, ctx.events)
+		(ctx.services.story as HookProbe).answer = FlowResult.Kind.OK
+		await PortFlow.visit(ctx, 0, 4)
+		assert_eq(ctx.state.calendar.day, int(hour <= 10))
+		assert_eq(ctx.state.calendar.tick, hour * 3)
+		assert_false(ctx.state.daily.action_condition_128)
+		var ui := session.interaction as ScriptedInteraction
+		assert_true(ui.number_limits.is_empty())
+		assert_eq(ui.remaining(), 0)
+
+
+## 每次从指定 tick 恢复当日日程，经过真实单步选择和日历服务，包含同整点整日小憩。
+func test_lodge_all_1728_arrivals_and_labels() -> void:
+	var answers: Array[Dictionary] = []
+	for tick: int in 72:
+		for hour: int in 24:
+			answers.append({"expect": "lodge.rest_until", "choose": hour})
+	var session := _session(answers, 0)
+	var ctx := session.ctx
+	var ui := session.interaction as ScriptedInteraction
+	var clock := ctx.state.calendar
+	var text := TextService.load_from("res://content/text")
+	for tick: int in 72:
+		for hour: int in 24:
+			clock.tick = tick
+			clock.day = 0
+			ctx.services.calendar = CalendarService.new(ctx.state)
+			var result := await LodgeRestUntilFlow.run(ctx, 0)
+			var ticks: int = result.data["rest_ticks"]
+			var next := hour * 3 <= tick
+			var option := ui.menus[-1].options[hour]
+			var label := text.plain(option.label)
+			var valid := ticks >= 1 and ticks <= 72 and (tick + ticks) % 72 == hour * 3
+			valid = (
+				valid and result.data["leave_facility"] and not ctx.state.daily.action_condition_128
+			)
+			valid = (
+				valid
+				and label.begins_with("次日" if next else "当日")
+				and label.contains("秘店") == (hour == 2)
+			)
+			var cost := ActionCost.make(ActionCost.Kind.CUSTOM, ticks, &"city.rest_until")
+			await ctx.services.calendar.run_advance(ctx, cost)
+			assert_true(
+				(
+					valid
+					and clock.day == int(next)
+					and clock.tick == hour * 3
+					and not ctx.state.daily.action_condition_128
+				),
+				str(tick, " → ", hour, " ", label, " ", ticks)
+			)
+			ui.menus.clear()
+	assert_eq(ui.remaining(), 0)
+	assert_true(ui.number_limits.is_empty())
+	assert_eq(text.plain(LodgeRestUntilFlow._menu(71).options[0].note), "共 20 分钟")
+	assert_eq(text.plain(LodgeRestUntilFlow._menu(31).options[12].note), "共 1 小时 40 分钟")
+	assert_eq(text.plain(LodgeRestUntilFlow._menu(30).options[10].note), "共 24 小时")
+
+
+## ACC-M04-COST-C11、ACC-M05-SEAMS-C04
+func test_late_departure_crosses_midnight_in_port_before_first_rations() -> void:
+	for tick: int in [68, 69, 70, 71]:
+		var session: GameSession = _session(
+			[
+				{"expect": "facility.harbor", "choose": 0},
+				{"expect": "confirm:ui:harbor.confirm", "choose": 1}
+			],
+			tick
+		)
+		var ctx: FlowContext = session.ctx
+		(ctx.services.story as HookProbe).answer = FlowResult.Kind.OK
+		ctx.rng.main.seed_state = 1  # 本次进门 R(3)=2，22:40、23:00、23:20、23:40 均跨日。
+		ctx.state.player_fleet().ships[0].crew = 1
+		var inv: ShipInventory = ShipRules.inventory(ctx.state, 2000)
+		inv.crew_health = 100
+		inv.sailing_crew_percent = 50
+		inv.secondary_crew_percent = 50
+		inv.food = 100
+		inv.water = 100
+		ctx.state.party.food_percent = 100
+		ctx.state.party.water_percent = 100
+		var day: int = ctx.state.calendar.day
+		var result: FlowResult = await PortFlow.visit(ctx, 0, 3)
+		var departed: bool = result.data.get("resume_voyage", false)
+		assert_true(departed)
+		assert_eq(VisitHelpers.building_draws(ctx).size(), 1)
+		assert_eq(ctx.state.calendar.day, day + 1)
+		assert_eq(ctx.state.calendar.tick, tick + 4 - 72)
+		assert_eq(ctx.state.world.current_port_id, -1)
+		assert_eq(ctx.state.party.days_at_sea, 0)
+		assert_eq(inv.food, 98)
+		assert_eq(inv.water, 98)

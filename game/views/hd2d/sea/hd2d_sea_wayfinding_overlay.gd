@@ -1,6 +1,6 @@
 # A2 海上视图侧叠层（Hd2dSeaWayfinding 每帧填数据，这里只画）：CanvasLayer 第 8 层，低于 HUD，不接输入。
 # 切图（美术 #1230）：ui:hd2d.sea.target_ring.{gold,red}（N4）、sea.dest.marker（N5）、
-# sea.port_plate.highlight（N7）、sea.landing.{anchor,blocked}（N11、N12）。
+# sea.landing.{anchor,blocked}（N11、N12）。
 # N6 航线虚线、N10 侦察框按 README 规格程序画，不切图；缺图时用同色占位。
 class_name Hd2dSeaWayfindingOverlay
 extends Control
@@ -280,10 +280,6 @@ func _draw() -> void:
 		var key: StringName = &"sea.target_ring.red" if ring_hostile else &"sea.target_ring.gold"
 		var fallback: Color = RING_RED if ring_hostile else RING_GOLD
 		_image(key, box, Color(fallback, ring_alpha), true, Color(1, 1, 1, ring_alpha))
-	if highlight.size.x > 0.0:
-		# 粗金框（定稿帧 06）：切图的框线较细，由内向外叠三层加粗。
-		for step: float in [4.0, 7.0, 10.0]:
-			_image(&"sea.port_plate.highlight", highlight.grow(step * k), SCOUT_COLOR, true)
 	for mark: Dictionary in landing:
 		var point: Vector2 = mark["point"]
 		var ok: bool = mark["ok"]

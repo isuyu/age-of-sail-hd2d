@@ -4,6 +4,7 @@ extends Node
 signal preferences_changed(values: Dictionary)
 ## #207：返回键在最外层询问退出并确认；组合根据此先写挂起保护再退出。
 signal quit_confirmed
+const PreferenceUpdates = preload("res://game/ui/preference_updates.gd")
 ## 地图面板是否打开（宿主注入 MapPanel.is_open）：打开时底边提示条让位，地图有自己的说明行。
 var map_open: Callable
 var ui: GameUi
@@ -23,7 +24,6 @@ var loading: LoadingCard
 var preferences_panel: PreferencesPanel
 var help_panel: ModernHelp
 var preference_button: Button
-## 标题画面把偏好入口收成齿轮。
 var preference_gear: PreferenceGear
 var combat_host: CombatViewHost
 var quit_prompt: QuitPrompt
@@ -52,6 +52,9 @@ var _thumbnail: SaveThumbnail = SaveThumbnail.new()
 var _window_refresh_queued: bool = false
 var _hud_stale: bool = false
 var _modal_root: Control
+var _gear_covered: bool = false
+var _paused_3d: bool = false
+var _backdrop: FacilityStoryBackdrop
 
 
 func configure(
@@ -69,22 +72,28 @@ func configure(
 	for root: Node in [host._root, box._panel]:
 		UiScale.rescale_controls(root, UiScale.factor / previous)
 	ui = host
+	_backdrop = FacilityStoryBackdrop.of(self)
+	if UiScale.mobile_layout or Hd2dStage.is_mobile_renderer():
+		ui.facility_view.background.visibility_changed.connect(_sync_3d)
+		ui.facility_view.background.resized.connect(_sync_3d)
+		_backdrop.picture.visibility_changed.connect(_sync_3d)
+		RenderingServer.frame_pre_draw.connect(_sync_3d)
 	A3Screens.of(ui).bind_people(self)
 	text_box = box
 	settings = store
 	preferences = values.duplicate(true)
 	preferences["keymaps"] = GameInputBindings.apply(values.get("keymaps"))
-	TravelInput.default_run = preferences["city_default_run"]
+	TravelInput.configure_controls(preferences)
 	content_directory = directory
 	resolver = art
 	var text_directory: String = content_directory.path_join("text")
 	# 启动失败也必须有可读文案；随程序交付的UI包独立于生成的data。
 	if not TextService.has_ui_package(text_directory):
 		text_directory = "res://content/text"
-	ui.text_service = TextService.load_from(text_directory)
-	# RC-135：上屏文字的数字不和后面的量词断行。
+	var setting: String = preferences["locale"]
+	ui.text_service = TextService.load_from(text_directory, UiScale.mobile_layout, setting)
 	ui.text_service.join_units = true
-	ui.text_service.set_locale(ui.text_service.package_for(str(preferences["locale"])))
+	ui.text_service.set_locale(ui.text_service.package_for(setting))
 	DeckDuelCatalog.use_text(ui.text_service)  # 单挑牌名、说明在文案包 ui:duel.deck.*
 	text_box.speed = preferences["text_speed"]
 	text_box.palette = ClassicPalette.load_from(content_directory)
@@ -116,8 +125,11 @@ func configure(
 	overlay.info_requested.connect(_request_information)
 	overlay.sidebar_requested.connect(_request_sidebar)
 	hud = GameHud.new()
+	hud._label = ui.label
 	ui.navigation.coordinator = self
 	add_child(hud)
+	hud.dialogue_covers = text_box._covers_menu
+	text_box._panel.visibility_changed.connect(hud._sync_menu_buttons)
 	hud.set_skin(theme, resolver)
 	hud.sidebar_requested.connect(_hud_requested)
 	hud.menu_toggled.connect(
@@ -148,8 +160,7 @@ func configure(
 	_setup_hero_select()
 	ui.menu_requested.connect(
 		func(menu: MenuSpec) -> void:
-			# 从“没有菜单”打开第一个菜单：上一帧还是干净画面，留作存档缩略图（A2 城市 16）。
-			if not ui.active and not text_box.active:
+			if not _hud_menu_busy() and not _paused_3d:
 				_thumbnail.capture(get_viewport(), ui)  # RC-411：连着开菜单不抓
 			_open_menu = menu
 			FacilityChrome.present_early(self)  # RC-421：开菜单前先投影设施
@@ -164,6 +175,9 @@ func configure(
 	quit_prompt = QuitPrompt.new()
 	_modal_root.add_child(quit_prompt)
 	quit_prompt.answered.connect(_quit_answered)
+	var pages := [preferences_panel, help_panel, quit_prompt, ui._panel, ui.info_dossier]
+	for page: Control in pages + [ui.hero_select, A3Screens.of(ui).choice]:
+		page.visibility_changed.connect(_sync_gear)
 	leave_game = LeaveGame.new(self)
 	add_child(leave_game)
 	preferences_panel.return_title_requested.connect(leave_game.ask_title)
@@ -186,7 +200,6 @@ func _setup_hero_select() -> void:
 	view.host = ui
 	ui._root.add_child(view)
 	ui.hero_select = view
-	view.gear = func() -> Control: return preference_button
 	_hero_select_art()
 	view.profiles_from = func() -> Array[HeroProfile]:
 		return HeroProfile.read_all(session, ui.label)
@@ -214,6 +227,7 @@ func attach_gallery(panel: StoryGallery) -> void:
 		_modal_root.add_child(gallery)
 	ui.gallery_requested.connect(_open_gallery)
 	gallery.closed.connect(_close_gallery)
+	gallery.visibility_changed.connect(_sync_gear)
 	_layout_preferences()
 
 
@@ -280,8 +294,11 @@ func attach_view(current: Node, phase: int) -> void:
 	# RC-376、RC-409：换舞台（离港、读档）放掉上一港看过的设施背景与城市贴图（挂着解码 Image），不一直攒。
 	if resolver != null:
 		resolver.evict_stage_leftovers()
+	_sync_3d(true)
 	view = current
 	_view_phase = phase
+	_sync_3d()
+	_thumbnail.enter_stage(phase, session)
 	if quit_prompt != null and (quit_prompt.visible or preferences_panel.visible):
 		_pause_travel(true)  # RC-384：面板开着时换上的新舞台也不接输入
 	overlay.set_info_available(hud == null and phase in [GameFlow.Phase.SEA, GameFlow.Phase.PORT])
@@ -293,7 +310,6 @@ func attach_view(current: Node, phase: int) -> void:
 			hud._bind_sea(current as Hd2dSeaView)
 		hud.set_phase(phase)
 		_apply_preference_gear(phase == GameFlow.Phase.SEA or ui.menu_id == &"app.title")
-		_layout_preferences()
 		var anchors: Dictionary = {
 			GameFlow.Phase.SEA: Rect2(222, 176, 336, 652),
 			GameFlow.Phase.PORT: Rect2(1200, 128, 360, 800),
@@ -355,15 +371,14 @@ func _hud_menu_busy(ignore_menu: bool = false) -> bool:
 	# 宿主可能先于本节点释放（退出、测试里先释放菜单宿主），偏好面板等挂在它下面，一并失效。
 	if not is_instance_valid(ui):
 		return true
-	return (
-		(ui.active and not ignore_menu)
-		or text_box.active
-		or preferences_panel.visible
-		or help_panel.visible
-		or quit_prompt.visible
-		or gallery_busy()
-		or (map_open.is_valid() and map_open.call())
-	)
+	return (ui.active and not ignore_menu) or text_box.active or _overlay_open()
+
+
+func _overlay_open() -> bool:
+	if preferences_panel.visible or help_panel.visible or quit_prompt.visible or gallery_busy():
+		return true
+	var map := map_open.get_object() as MapPanel
+	return map.visible if map != null else map_open.is_valid() and map_open.call()
 
 
 func _hud_requested(action: StringName) -> void:
@@ -417,31 +432,37 @@ func on_event(event: GameEvent) -> void:
 
 
 func _apply_preference_gear(gear: bool) -> void:
-	if preference_gear == null:
-		return
 	preference_gear.set_title(gear, ui.label(TextRef.ui("preferences.open")))
-	ui.title_extra = preference_button if not preference_gear.battle else null
+	_sync_gear()
 	_layout_preferences()
+
+
+func _sync_gear() -> void:
+	if not is_instance_valid(preference_button) or not is_instance_valid(quit_prompt):
+		return
+	var facility := ui.facility_view
+	var covered: bool = (
+		_overlay_open()
+		or ui.hero_select.visible
+		or ui.info_dossier.visible
+		or (ui._panel.visible and ui._kind == &"confirm")
+		or (ui._panel.visible and ui._kind == &"menu" and ui.navigation.menu is SaveMenuSpec)
+		or (ui.menu_id == InfoDossierView.PEOPLE and A3Screens.of(ui).choice.visible)
+		or (facility.visible and not facility.hd_bar.visible)
+	)
+	if (covered and preference_button.visible) or (not covered and _gear_covered):  # 只恢复本层收起的入口
+		_gear_covered = covered
+		preference_button.visible = not covered
+		preference_gear.update()
+	var navigable := preference_button.visible and not preference_gear.battle
+	ui.title_extra = preference_button if navigable else null
 
 
 func _layout_preferences() -> void:
 	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
-	if is_instance_valid(preference_button):
-		preference_button.reset_size()
-		preference_button.position = Vector2(
-			safe.end.x - preference_button.size.x - UiScale.px(16), safe.position.y + UiScale.px(8)
-		)
-		# 10-26 统一：HD 齿轮在各画面同一位置（安全区右上角），满宽顶栏已让出这一格。
-	if preference_gear != null:
+	if preference_gear != null and is_instance_valid(preference_button):
+		preference_gear.layout(safe, combat_host, hud, ui.facility_view)
 		preference_gear.place()
-	if (
-		preference_gear == null
-		and is_instance_valid(preference_button)
-		and not _combat_rects.is_empty()
-	):
-		preference_button.position = PreferenceGear.preference_position(
-			safe, preference_button.size, _combat_rects
-		)
 	if is_instance_valid(preferences_panel):
 		preferences_panel.fit_area(
 			Rect2(safe.position + UiScale.size(16, 60), safe.size - UiScale.size(32, 76))
@@ -454,12 +475,10 @@ func _layout_preferences() -> void:
 		gallery.fit_area(safe)
 	if is_instance_valid(loading):
 		loading.place(safe)
-	if is_instance_valid(overlay) and is_instance_valid(preference_button):
-		overlay.set_preferences_rect(preference_button.get_global_rect())
-	if ui != null and is_instance_valid(ui.facility_view) and is_instance_valid(preference_button):
-		ui.facility_view.set_reserved_rect(
-			Rect2() if ui.facility_view.visible else preference_button.get_global_rect()
-		)
+	if is_instance_valid(preference_button):
+		var rect := preference_button.get_global_rect()
+		overlay.set_preferences_rect(rect)
+		ui.facility_view.set_reserved_rect(Rect2() if ui.facility_view.visible else rect)
 
 
 func layout_stage(stage: Node) -> void:
@@ -480,14 +499,8 @@ func layout_stage(stage: Node) -> void:
 
 func _setup_preferences() -> void:
 	preference_button = Button.new()
-	preference_button.text = ui.label(TextRef.ui("preferences.open"))
-	# 指针专用：键盘F12、手柄L3与菜单“设置”入口另有途径；不抢焦点，避免吃掉十字键。
-	preference_button.focus_mode = Control.FOCUS_NONE
 	preference_button.theme_type_variation = &"HdFramedButton"
-	UiScale.touch_minimum(preference_button, Vector2(132, 44))
-	preference_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	ui._root.add_child(preference_button)
-	preference_button.minimum_size_changed.connect(_layout_preferences)
 	preferences_panel = PreferencesPanel.new()
 	preferences_panel.platform = platform
 	UiScale.control_minimum(preferences_panel, Vector2(280, 180))
@@ -495,7 +508,7 @@ func _setup_preferences() -> void:
 	preferences_panel.hide()
 	preference_button.pressed.connect(_open_preferences)
 	preference_gear = PreferenceGear.new(preference_button, resolver, ui._root)
-	_apply_preference_gear(ui.menu_id == &"app.title")
+	preference_button.minimum_size_changed.connect(_layout_preferences)
 	preferences_panel.changed.connect(_save_preferences)
 	preferences_panel.closed.connect(_close_preferences)
 	preferences_panel.fullscreen_requested.connect(_toggle_fullscreen)
@@ -505,7 +518,7 @@ func _setup_preferences() -> void:
 	help_panel.hide()
 	preferences_panel.help_requested.connect(_open_help)
 	help_panel.closed.connect(_close_help)
-	_layout_preferences()
+	_apply_preference_gear(ui.menu_id == &"app.title")
 
 
 func _open_preferences() -> void:
@@ -547,44 +560,31 @@ func _close_preferences() -> void:
 	_focus_before = null
 
 
-func _save_preferences(values: Dictionary) -> void:
-	values = values.duplicate(true)
-	values["keymaps"] = GameInputBindings.apply(values.get("keymaps"))
-	var window_settings: Dictionary = values.get("window", {})
-	# G2：只有窗口字段真正变化才动窗口；音量、语言、文字速度不触发。
-	if platform != null and window_settings != preferences.get("window"):
-		platform.apply_window(window_settings)
-		# G9：apply_window按引用回退了不可用尺寸；面板持有的values同步回退值。
-		if preferences_panel != null:
-			preferences_panel.sync_window(window_settings)
-	if settings.save_settings(values) != OK:
+## 快捷倍率来自本机已校验的偏好，仅改一个枚举值。原子落盘成功后才通知组合根。
+func save_animation_speed(speed: int) -> void:
+	if speed not in [0, 1, 2, 4] or speed == preferences["anim_speed"]:
+		return
+	var next: Dictionary = preferences.merged({"anim_speed": speed}, true)
+	if settings.save_settings(next) != OK:
 		Diagnostics.warn(&"app.preferences_save_failed")
 		return
-	preferences = settings.load_settings()
-	TravelInput.default_run = preferences["city_default_run"]
-	_refresh_scale()
-	text_box.speed = preferences["text_speed"]
-	text_box.palette = ClassicPalette.load_from(content_directory)
-	var locale: StringName = ui.text_service.package_for(str(preferences["locale"]))
-	ui.text_service.set_locale(locale)
-	UiSkinHd.set_locale(locale)
-	DeckDuelCatalog.use_text(ui.text_service)
-	if is_instance_valid(title_screen):
-		# 标题 logo 按界面语言选简繁。
-		title_screen.set_art(resolver)
-		_hero_select_art()
-	var font: Font = UiSkin.body_font(FontResolver.new().resolve(locale))
-	ui._root.theme.default_font = font
-	text_box._panel.theme.default_font = font
-	# 字体原地变化也要重投影派生主题，不能以基础Theme对象身份当作字体身份。
-	_facility_snapshot.clear()
-	ui._layout()
-	_layout_preferences()
-	preference_button.text = ui.label(TextRef.ui("preferences.open"))
-	if preference_gear != null:
-		_apply_preference_gear(preference_gear.title)
-	_relabel()
-	_update_port_title()
+	preferences = next
+	preferences_changed.emit(preferences.duplicate(true))
+
+
+func _save_preferences(values: Dictionary) -> void:
+	var previous: Dictionary = preferences
+	preferences = PreferenceUpdates.save(self, values)
+	if preferences == previous:
+		return
+	if PreferenceUpdates.changed(previous, preferences, ["city_default_run", "touch_mode"]):
+		TravelInput.configure_controls(preferences)
+	if PreferenceUpdates.changed(previous, preferences, ["ui_scale_percent", "window"]):
+		_refresh_scale()
+	if preferences["text_speed"] != previous["text_speed"]:
+		text_box.speed = preferences["text_speed"]
+	if preferences["locale"] != previous["locale"]:
+		PreferenceUpdates.refresh_language(self)
 	preferences_changed.emit(preferences.duplicate(true))
 
 
@@ -636,6 +636,8 @@ func repeat_allowed() -> bool:
 
 ## #207 返回键：菜单、面板、对话中等于“取消”；只有最外层（城市/海上等待输入、标题菜单）才询问退出。
 func handle_back() -> void:
+	if HdEditableNumber.TouchNumberPad.close_active(get_tree()):
+		return
 	if quit_prompt.visible:
 		quit_prompt.no_button().pressed.emit()
 		return
@@ -726,12 +728,16 @@ func _process(_delta: float) -> void:
 		sup = sup or (text_box != null and String(text_box.layout).begins_with("story_"))
 		hud.set_suppressed(sup or (is_instance_valid(combat_host) and combat_host.has_hud()))
 		story_flash.free = StoryFlash.can_show(hud.visible, hud.is_sea(), _hud_menu_busy())
-		_hud_stale = _hud_stale or story_flash.stale(Time.get_ticks_msec())
+		if not hud.is_sea():  # 海上不投影目标条，靠港时再处理出港前到期的闪现。
+			_hud_stale = _hud_stale or story_flash.stale(Time.get_ticks_msec())
 	if ui != null and ui.avoid_rect != protected:
 		ui.set_avoid_rect(protected)
 	if text_box != null and text_box.avoid_rect != protected:
 		text_box.set_avoid_rect(protected)
 	present_facility(FacilityChrome.active(session))
+	_sync_gear()
+	if preference_gear and ui and preference_gear.header_changed(hud, ui.facility_view):
+		_layout_preferences()
 
 
 func _update_port_title() -> void:
@@ -804,7 +810,44 @@ func _finish_window_change() -> void:
 	_layout_preferences()
 
 
+## 只认可铺满的设施、室内剧情和不透明盖幕。浮窗、地图、对白与渐隐中的章题卡仍绘制舞台。
+func _fullscreen_2d_covers_3d() -> bool:
+	# 海上已有战斗叠层接管主视口；加载时误关会让海面卸载正在等待的区块。
+	if _view_phase != GameFlow.Phase.PORT or not is_instance_valid(ui):
+		return false
+	if _thumbnail.opaque_cover():
+		return not loading.visible  # 加载幕内仍需绘制预热帧。
+	if is_instance_valid(_backdrop) and _backdrop.covers_stage():
+		return true
+	var facility := ui.facility_view
+	return is_instance_valid(facility) and FacilityChrome.opaque(facility.background)
+
+
+func _sync_3d(restore: bool = false) -> void:
+	if not is_inside_tree() or (LoadingPulse.is_drawing() and not restore):
+		return
+	var pause := (
+		not restore
+		and (UiScale.mobile_layout or Hd2dStage.is_mobile_renderer())
+		and _fullscreen_2d_covers_3d()
+	)
+	var want: bool = pause or Hd2dOverlayViewport.top_shown() != null
+	if restore or pause != _paused_3d or get_viewport().disable_3d != want:
+		_paused_3d = pause
+		get_viewport().disable_3d = want
+		if is_instance_valid(view) and view is Hd2dCityView:
+			(view as Hd2dCityView).stage.tilt_layer.visible = not pause
+
+
+func _exit_tree() -> void:
+	_sync_3d(true)
+	if RenderingServer.frame_pre_draw.is_connected(_sync_3d):
+		RenderingServer.frame_pre_draw.disconnect(_sync_3d)
+
+
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_sync_3d(true)
 	if what == NOTIFICATION_WM_DPI_CHANGE:
 		_window_changed()
 
@@ -842,8 +885,7 @@ func present_facility(current: FacilitySession) -> void:
 		facility.close_facility()
 		FacilityChrome.release_text_box(ui, text_box, was_visible)
 		if was_visible:
-			if is_instance_valid(preference_button):
-				preference_button.show()
+			_sync_gear()
 			ui._layout()
 			text_box._layout()
 		return
@@ -912,47 +954,7 @@ func present_facility(current: FacilitySession) -> void:
 	if snapshot == _facility_snapshot or (quit_prompt != null and quit_prompt.visible):  # RC-257
 		return
 	_facility_snapshot = snapshot
-	var port_title: String = port_name
-	if port_title.is_empty() and not port_text.is_empty():
-		port_title = ui.label(TextRef.of(StringName(port_text)))
-	var name_key: StringName = FacilityView.icon_key(current.facility, definition.tileset_id)
-	if current.facility == &"supply_port":
-		name_key = &"supply_port"
-	var caption: String = ui.label(TextRef.ui("facility.name." + String(name_key)))
-	var shown: GameDate = GameDate.for_display(cal)
-	facility.set_reserved_rect(Rect2())
-	facility.set_place(resolver, ctx, current, definition.tileset_id)
-	facility.barmaid_caption = ui.label(
-		PortraitIds.barmaid_caption(PubWaitressRules.first(ctx.state, current.port_id))
-	)
-	var speaker: TextRef = TextRef.ui(
-		"facility.speaker", [FacilityChrome.speaker_key(name_key, definition.tileset_id)]
-	)
-	if current.facility == &"scholar":
-		speaker = PortraitIds.resident_caption(ctx.state, current.port_id, speaker)
-	facility.resident_portrait = (
-		PortraitIds.resident_portrait(ctx.state, current.port_id)
-		if current.facility == &"scholar"
-		else &""
-	)
-	facility.open_facility(
-		resolver,
-		current.facility,
-		definition.tileset_id,
-		port_title,
-		caption,
-		ui.label(
-			TextRef.ui(
-				"facility.status.date",
-				[shown.year, shown.month, shown.day, shown.hour, shown.minute]
-			)
-		),
-		ctx.state.player.money,
-		ctx.data.key_of(&"ports", current.port_id),
-		ui.label(speaker),
-		ui.label(TextRef.ui("facility.status.money_separator")),
-		ui.label(TextRef.ui("facility.status.heading", [port_title, caption]))
-	)
+	FacilityChrome.open_place(self, current, definition, port_name, port_text)
 	facility.settings_button.tooltip_text = ui.label(TextRef.ui("preferences.menu_entry"))
 	facility.ship_summary = _ship_summary
 	var line: String = text_box.rendered if keep_line and not text_box.active else ""
@@ -960,11 +962,11 @@ func present_facility(current: FacilitySession) -> void:
 		_dialogue_theme(facility.layout_scale()) if ui._root.theme != null else null
 	)
 	line = facility.fitting_line(line, line_theme, text_box.normal_ink)
-	# HD 对话框底一直由设施视图画（文字框底是空的）：逐字显示时也要画（D1），没有台词时不画空框（D2）。
-	facility.dialogue.visible = text_box.active or not line.is_empty()
+	var speaking := text_box.active or not line.is_empty()
+	facility.dialogue.visible = not facility.dialogue.choosing() and speaking
 	facility.show_line(line, line_theme, text_box.normal_ink)
 	if is_instance_valid(preference_button):
-		preference_button.visible = not facility.visible or facility.hd_bar.visible
+		_sync_gear()
 		_layout_preferences()
 	FacilityChrome.show_hints(facility, FacilityChrome.hints(ui))
 	ui._layout()

@@ -1,6 +1,6 @@
 # 验收：无（A2 海上 10、11、12 定稿帧 B 版；用户 2026-11-11 批准还原计划）
 # 海上遭遇画面：规则层发 sea.encounter_shown / hidden（SeaEncounterCue）时显示、收起遭遇卡；
-# 被袭三选（菜单 combat.encounter）改成右下三枚横排大按钮（交战为取消时的默认项，标“默认”）；
+# 被袭三选（菜单 combat.encounter）改成右下三枚横排大按钮（交战为取消时的默认项，桌面标“默认”）；
 # 侦察情报窗（voyage.scout.panel）由遭遇卡代替，速度与航向写在卡上，任意键或点击收起。
 # 只换表现：选项、取消与回答仍经 GameUi.submit / cancel。缺图时不接管，沿用通用菜单。
 class_name SeaEncounterView
@@ -72,6 +72,9 @@ var _row: HBoxContainer
 var _layout: StringName = &"row"
 var _menu: MenuSpec
 var _summary: Dictionary = {}
+var _card_texts: Dictionary = {}
+var _mobile_width: float
+var _built_k: float
 
 
 func _init() -> void:
@@ -93,7 +96,7 @@ func _init() -> void:
 func _ready() -> void:
 	# 遭遇卡挂在视图旁边：视图随作答收起，卡要留到流程说“收起”为止（交涉对白、来袭开场白期间都在）。
 	get_parent().add_child.call_deferred(card)
-	UiScale.listen(_place)
+	UiScale.listen(_rescale)
 	# 内容排好后卡的大小才定：大小一变按右下角重新对位。
 	card.resized.connect(_place)
 
@@ -130,7 +133,39 @@ func open_card(summary: Dictionary, layout: StringName, label: Callable) -> void
 		"ship_head": label.call(TextRef.ui("sea.encounter.ships")),
 		"more": label.call(TextRef.ui("sea.encounter.more", [hidden])) if hidden > 0 else "",
 	}
-	card.show_card(summary, HdMenuLayout.art, _k(), column, texts)
+	_card_texts = texts
+	_render_card()
+	_place()
+
+
+func _render_card() -> void:
+	_built_k = _k()
+	_mobile_width = 0.0
+	if UiScale.mobile_layout:
+		var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+		_mobile_width = floorf(
+			minf(
+				safe.size.x * (0.88 if UiScale.is_compact() else 0.78),
+				maxf(1130 * _built_k, 470 * UiScale.device_factor)
+			)
+		)
+		_mobile_width = minf(_mobile_width, floorf(_mobile_room(safe, _built_k).size.x))
+	card.show_card(
+		_summary, HdMenuLayout.art, _built_k, _layout == &"column", _card_texts, _mobile_width
+	)
+
+
+func _rescale() -> void:
+	if UiScale.mobile_layout and card.visible:
+		var focus: int = buttons.find(get_viewport().gui_get_focus_owner() as Button)
+		_render_card()
+		if visible and _menu != null:
+			if _menu.id == ENCOUNTER:
+				_build_choices(_menu)
+				if focus >= 0:
+					buttons[focus].grab_focus.call_deferred()
+			elif _menu is InfoPanelSpec:
+				_scout_lines(_menu as InfoPanelSpec)
 	_place()
 
 
@@ -236,16 +271,23 @@ func _build_choices(menu: MenuSpec) -> void:
 		button.mouse_entered.connect(button.grab_focus)
 		_row.add_child(button)
 		buttons.append(button)
-		# 取消＝交战（原版默认）：第一项标“默认”。
-		if index == 0 and menu.cancellable:
+		# 移动端只保留焦点指示，取消仍按原流程处理。
+		if not UiScale.mobile_layout and index == 0 and menu.cancellable:
 			_default_tag(button, art, k)
 	prompt.text = host.label(menu.title) if menu.title != null else ""
 	prompt.visible = not prompt.text.is_empty()
-	ParchmentSkin.text(prompt, ParchmentSkin.INK, TextFit.font_size(PROMPT_SIZE, k))
+	var prompt_size: int = TextFit.font_size(PROMPT_SIZE, k)
+	if UiScale.mobile_layout:
+		prompt_size = maxi(prompt_size, ceili(12 * UiScale.device_factor))
+	ParchmentSkin.text(prompt, ParchmentSkin.INK, prompt_size)
 	if HdWidgets.has_cut(art, "panel.s"):
-		prompt.add_theme_stylebox_override(&"normal", HdPaper.panel(art, k, Vector2(20, 8)))
-	if not buttons.is_empty():
-		buttons[0].grab_focus.call_deferred()
+		prompt.add_theme_stylebox_override(
+			&"normal", HdPaper.panel(art, k, Vector2(20, 5 if UiScale.is_compact() else 8))
+		)
+	for button: Button in buttons:
+		if not button.disabled:
+			button.grab_focus.call_deferred()
+			break
 
 
 ## 定稿帧 12：只有焦点那枚是金框（sea.choice.focus 深一档）带左侧大金三角、内容右移；
@@ -292,6 +334,8 @@ func _inner(button: Button, icon: Texture2D, note_text: String, k: float) -> voi
 		note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var shade: Color = ParchmentSkin.OFF if off else NOTE_INK
 		var size: int = ceili(NOTE_FONT * k)
+		if UiScale.mobile_layout:
+			size = maxi(size, ceili(12 * UiScale.device_factor))
 		ParchmentSkin.text(note, shade, size)
 		button.add_child(note)
 	_caret(button)
@@ -314,12 +358,18 @@ func _place_inner(button: Button, k: float) -> void:
 		caret.offset_top = -CARET_SIZE.y * 0.5 * k
 		caret.offset_bottom = CARET_SIZE.y * 0.5 * k
 	var picture: Control = button.get_node_or_null(^"Icon") as Control
+	var stacked: bool = UiScale.is_compact() and _mobile_width < 460 * UiScale.device_factor
 	if picture != null:
 		picture.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 		picture.offset_left = ICON_LEFT * k + shift
 		picture.offset_right = (ICON_LEFT + ICON_SIZE.x) * k + shift
 		picture.offset_top = -ICON_SIZE.y * 0.5 * k
 		picture.offset_bottom = ICON_SIZE.y * 0.5 * k
+		if stacked:
+			picture.offset_left = 32 * k
+			picture.offset_right = 72 * k
+			picture.offset_top = -40 * k
+			picture.offset_bottom = 0
 	for part: StringName in [&"Title", &"Note"]:
 		var label: Label = button.get_node_or_null(NodePath(String(part))) as Label
 		if label == null:
@@ -328,6 +378,16 @@ func _place_inner(button: Button, k: float) -> void:
 		label.offset_left = TEXT_LEFT * k + shift
 		label.offset_right = -TEXT_RIGHT * k
 		label.offset_top = (TITLE_TOP if part == &"Title" else NOTE_TOP) * k
+		if UiScale.mobile_layout:
+			var title: Label = button.get_node(^"Title")
+			var note: Label = button.get_node_or_null(^"Note")
+			var heading: float = title.get_combined_minimum_size().y
+			var note_height: float = note.get_combined_minimum_size().y if note != null else 0.0
+			label.offset_top = floorf((button.size.y - heading - note_height) * 0.5)
+			if stacked:
+				label.offset_left = (80 if part == &"Title" else 32) * k
+			if part == &"Note":
+				label.offset_top += heading
 		label.offset_bottom = label.offset_top + label.get_combined_minimum_size().y
 
 
@@ -400,7 +460,10 @@ func _default_tag(button: Button, art: ArtResolver, k: float) -> void:
 		tag.add_theme_stylebox_override(&"panel", small)
 	for child: Node in tag.get_children():
 		if child is Label:
-			(child as Label).add_theme_font_size_override(&"font_size", ceili(TAG_FONT * k))
+			var size: int = ceili(TAG_FONT * k)
+			if UiScale.mobile_layout:
+				size = maxi(size, ceili(12 * UiScale.device_factor))
+			(child as Label).add_theme_font_size_override(&"font_size", size)
 
 
 ## 侦察情报的速度、航向并成一行，距离和开战限制另起行。
@@ -422,6 +485,9 @@ func _place() -> void:
 	if not is_inside_tree():
 		return
 	var k: float = _k()
+	if UiScale.mobile_layout:
+		_place_mobile(k)
+		return
 	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
 	if card.visible:
 		var rect: Rect2 = CARD_RECTS[_layout]
@@ -461,6 +527,97 @@ func _place() -> void:
 			prompt.position.x = _row.position.x
 
 
+## 开场对白可能晚于卡片排好。紧凑横屏的卡宽和定位共用同一块区域，向上避让时也不侵入齿轮。
+func _mobile_room(safe: Rect2, k: float) -> Rect2:
+	var margin: Vector2 = (
+		(safe.size * (Vector2(0.055, 0.07) if UiScale.is_compact() else Vector2(0.08, 0.08))).ceil()
+	)
+	var room: Rect2 = Rect2(safe.position + margin, safe.size - margin * 2)
+	var hud: GameHud = GameHud._current
+	if UiScale.is_compact() and is_instance_valid(hud) and hud.visible and hud.is_sea():
+		# 海上菜单与齿轮现在分处右下和右上，沿同一侧给两者让位。
+		var anchor: Rect2 = hud.sea_menu.button.get_global_rect()
+		room.end.x = minf(room.end.x, safe.end.x - PreferenceGear.slot_width())
+		if anchor.has_area() and anchor.get_center().x > safe.get_center().x:
+			room.end.x = minf(room.end.x, anchor.position.x - ceilf(10 * k))
+	return room
+
+
+## 遭遇信息、参谋提示与行动行一起放入可用区，侦察和交涉时只保留卡片。
+func _place_mobile(k: float) -> void:
+	if not card.visible or _mobile_width <= 0:
+		return
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	var gap: float = ceilf((10 if UiScale.is_compact() else 14) * k)
+	var room: Rect2 = _mobile_room(safe, k)
+	var dialog: Rect2 = box.call() if box.is_valid() else Rect2()
+	if dialog.has_area():
+		room.size.y = minf(room.end.y, dialog.position.y - gap) - room.position.y
+	var obstacles: Array[Rect2] = GameHud.reserved_rects(true)
+	obstacles.append(
+		Rect2(
+			safe.end.x - PreferenceGear.slot_width(),
+			safe.position.y,
+			PreferenceGear.slot_width(),
+			PreferenceGear.bottom()
+		)
+	)
+	for used: Rect2 in obstacles:
+		if used.size.x > 0.45 * safe.size.x and used.position.y < safe.get_center().y:
+			room = room.grow_side(SIDE_TOP, minf(0, room.position.y - used.end.y - gap))
+	var choices: bool = visible and _row.visible
+	card.custom_minimum_size = Vector2(_mobile_width, 0)
+	card.reset_size()
+	var title: float = ceilf(
+		maxf(card.title.get_combined_minimum_size().y, HdEncounterCard.TITLE_HEIGHT * k) * 0.5
+	)
+	var height: float = title + card.size.y
+	if choices:
+		for button: Button in buttons:
+			button.custom_minimum_size.y = maxf(
+				maxf(UiScale.target(), ceilf(48 * UiScale.device_factor)), ceilf(CHOICES.size.y * k)
+			)
+		_row.size = Vector2(
+			_mobile_width, buttons[0].custom_minimum_size.y if not buttons.is_empty() else 0.0
+		)
+		height += gap + _row.size.y
+		if prompt.visible:
+			prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			prompt.size = Vector2(
+				_mobile_width, maxf(PROMPT_HEIGHT * k, prompt.get_combined_minimum_size().y)
+			)
+			height += gap + prompt.size.y
+	var group: Rect2 = Rect2(
+		(room.get_center() - Vector2(_mobile_width, height) * 0.5).round(),
+		Vector2(_mobile_width, height)
+	)
+	if dialog.has_area():
+		var scale_factor: float = (
+			DialogPortraits.medal_scale(get_viewport_rect().size) * GameInteraction.ECHO_MEDAL
+		)
+		var medal: Rect2 = DialogMedallion.CANVAS
+		obstacles.append(
+			Rect2(dialog.position + medal.position * scale_factor, medal.size * scale_factor)
+		)
+	for used: Rect2 in obstacles:
+		if not group.intersects(used.grow(gap)):
+			continue
+		if used.end.x + gap + group.size.x <= room.end.x:
+			group.position.x = ceilf(used.end.x + gap)
+		elif used.position.y > room.get_center().y:
+			group.position.y = maxf(room.position.y, floorf(used.position.y - gap - height))
+		else:
+			group.position.y = minf(room.end.y - height, ceilf(used.end.y + gap))
+	card.position = group.position + Vector2(0, title)
+	card._place_title(k)
+	if choices:
+		_row.position = Vector2(group.position.x, group.end.y - _row.size.y)
+		if prompt.visible:
+			prompt.position = _row.position - Vector2(0, gap + prompt.size.y)
+		for button: Button in buttons:
+			_place_inner(button, k)
+
+
 ## 定稿帧 12：底部有对白框时按钮整排保持定稿宽度、右缘对齐、贴在框上沿之上（BOX_GAP）。三选期间框左上
 ## 只挂缩一档的像章、不挂名牌（GameInteraction.ECHO_MEDAL）；万一像章仍压到按钮（窄屏），左端让过它。
 func _hug(dialog: Rect2, k: float) -> void:
@@ -492,4 +649,8 @@ func _hd() -> bool:
 
 
 func _k() -> float:
-	return UiScale.factor / 1.5
+	var k: float = UiScale.factor / 1.5
+	if not UiScale.mobile_layout:
+		return k
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	return maxf(0.40 * UiScale.device_factor, minf(k, minf(safe.size.x / 1450, safe.size.y / 890)))

@@ -76,6 +76,7 @@ static func fit(view: FacilityView) -> void:
 	var k: float = view.layout_scale() / 1.5
 	ledger._build(view._art, k)
 	ledger.refresh(view.heading_formatter)
+	PanelFit.reset(ledger)
 	ledger.position = view.design_area().position + RECT.position * k
 	ledger.size = Vector2(
 		RECT.size.x * k, maxf(RECT.size.y * k, ledger.get_combined_minimum_size().y)
@@ -118,14 +119,15 @@ func refresh(label: Callable) -> void:
 		_text(label, TextRef.ui("facility.bank.cash")),
 		_text(label, DisplayFormat.purse(cash)),
 		_text(label, TextRef.ui("facility.bank.debt" if debt else "facility.bank.savings")),
-		_text(label, TextRef.ui("money.coins", [absi(balance)])),
+		_text(label, DisplayFormat.purse(absi(balance))),
 		_text(label, TextRef.ui("facility.bank.credit")),
-		_text(label, TextRef.ui("money.coins", [maxi(credit, 0)])),
+		_text(label, DisplayFormat.purse(maxi(credit, 0))),
 	]
 	for index: int in ROWS.size():
 		var key: StringName = ROWS[index]
 		_names[key].text = texts[index * 2]
 		_values[key].text = texts[index * 2 + 1]
+		TextFit.refresh(_values[key])
 	_values[&"balance"].add_theme_color_override(
 		&"font_color", ConfirmCardView.SHORT_INK if debt else ParchmentSkin.INK
 	)
@@ -208,11 +210,7 @@ func _build(art: ArtResolver, k: float) -> void:
 	_flash = Panel.new()
 	_flash.name = "Flash"
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var edge: StyleBoxFlat = StyleBoxFlat.new()
-	edge.draw_center = false
-	edge.border_color = FLASH_GOLD
-	edge.set_border_width_all(maxi(2, roundi(4 * k)))
-	edge.set_corner_radius_all(roundi(8 * k))
+	var edge := HdSurface.new(Color.TRANSPARENT, FLASH_GOLD, maxi(2, roundi(4 * k)))
 	_flash.add_theme_stylebox_override(&"panel", edge)
 	_flash.modulate.a = 0.0
 	add_child(_flash)
@@ -235,7 +233,10 @@ func flashing() -> bool:
 
 
 static func _font(design: int, k: float) -> int:
-	return TextFit.font_size(design, k)
+	var size := TextFit.font_size(design, k)
+	if UiScale.mobile_layout:
+		return maxi(size, ceili((15 if design == TITLE_SIZE else 12) * UiScale.device_factor))
+	return size
 
 
 ## 登记逻辑字号，免得宿主换倍率时被 UiScale.rescale_controls 再放大一次（同 CrewAssignView）。
@@ -249,3 +250,80 @@ static func _text(label: Callable, ref: TextRef) -> String:
 		var shown: String = label.call(ref)
 		return shown
 	return String(ref.id)
+
+
+## 按同一净区为两纸分配宽度。极窄工作区将账本置于上方，明细可滚。
+static func stage(view: FacilityView) -> Rect2:
+	var safe := DisplayLayout.control_safe_rect(view.get_viewport_rect().size)
+	var room := HdModalStack.stage(safe, view)
+	var cap := UiScale.popup_limit(HdOverlayCard.Role.OVERVIEW, safe.size, room.size)
+	room = HdModalStack.beside_clerk(room, view, cap)
+	var size := room.size.min(cap)
+	return Rect2((room.get_center() - size * 0.5).round(), size)
+
+
+static func stacked(room: Rect2) -> bool:
+	return room.size.x < UiScale.ui_px(168 + 8 + 272)
+
+
+static func _pair(ledger: BankLedger, card: Control, room: Rect2) -> void:
+	var gap := UiScale.ui_px(8)
+	var paper := ledger.get_theme_stylebox("panel")
+	paper.set_content_margin_all(UiScale.ui_px(11 if UiScale.user_factor > 1 else 8))
+	if UiScale.user_factor > 1 and not stacked(room):
+		# 利率横跨整张窄纸，向上让出两端的金色卷草，避免继续压缩横向字距。
+		paper.content_margin_bottom = UiScale.ui_px(24)
+	for caption: Label in ledger._names.values():
+		caption.custom_minimum_size.x = UiScale.ui_px(40)
+	var size := Vector2(
+		clampf(room.size.x - card.size.x - gap, UiScale.ui_px(151), UiScale.ui_px(168)), 0
+	)
+	if stacked(room):
+		if not ledger.get_child(0) is ScrollContainer:
+			var column := ledger.get_child(0) as VBoxContainer
+			var reader := ScrollContainer.new()
+			reader.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			ledger.add_child(reader)
+			ledger.move_child(reader, 0)
+			column.reparent(reader, false)
+			column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			FrameScrollController.dress_bar(reader.get_v_scroll_bar(), HdMenuLayout.art)
+			ledger._k = -1
+		# 标题在大字下实际增高时，优先保住金额输入槽，账本仍可完整滚到利率。
+		size = Vector2(card.size.x, minf(UiScale.ui_px(64), room.size.y - card.size.y - gap))
+	ledger.size = size
+	var offset := Vector2(ledger.size.x + gap, 0)
+	if stacked(room):
+		offset = Vector2(0, ledger.size.y + gap)
+	var extent := ledger.size.max(offset + card.size)
+	ledger.global_position = (room.get_center() - extent * 0.5).round()
+	card.global_position = ledger.global_position + offset
+
+
+## 桌面保留定稿的上下双卡。空间不足时账本移到金额左侧，二者共用相同的可用顶边。
+static func arrange(ui: GameUi, safe: Rect2) -> void:
+	var view := ui.facility_view
+	var ledger := find(view)
+	var card := ui._panel
+	var room := ui.clearance.room(safe)
+	if not UiScale.mobile_layout and below(view).position.y + card.size.y <= room.end.y:
+		return
+	var gap := UiScale.ui_px(8)
+	var left := safe.position.x + gap
+	if UiScale.is_compact():
+		_pair(ledger, card, stage(view))
+		return
+	ledger.size.x = maxf(
+		ledger.get_combined_minimum_size().x,
+		UiScale.ui_px(151 if safe.size.x < UiScale.ui_px(640) else 202)
+	)
+	var height := ledger.size.y + gap + card.size.y
+	if room.size.y >= height:
+		left += maxf(0, (safe.size.x * 0.65 - card.size.x) * 0.5)
+		ledger.size.x = card.size.x
+		ledger.global_position = Vector2(left, room.get_center().y - height * 0.5).round()
+		card.global_position = ledger.global_position + Vector2(0, ledger.size.y + gap)
+	else:
+		var y := maxf(room.position.y, room.get_center().y - maxf(card.size.y, ledger.size.y) * 0.5)
+		ledger.global_position = Vector2(left, y).round()
+		card.global_position = Vector2(ledger.get_global_rect().end.x + gap, y).round()

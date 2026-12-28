@@ -197,6 +197,49 @@ func test_queue_stacks_three_and_counts_the_rest() -> void:
 	cards.time_scale = 1.0
 
 
+func test_port_mate_summary_keeps_hero_card_and_expires_without_input() -> void:
+	if not ready_to_walk():
+		return
+	var ctx: FlowContext = session.ctx
+	var cards: NoticeCards = main.notice_cards
+	cards.time_scale = 0.0
+	var hero: int = ctx.state.player.hero_id
+	ctx.events.emit(&"fleet.level_up", {"id": hero, "kind": &"navigation", "level": 12})
+	for id: int in [7, 3]:
+		ctx.events.emit(
+			&"fleet.level_up",
+			{"id": id, "kind": &"navigation", "level": 3, "source": &"port_mate_navigation"}
+		)
+	ctx.events.emit(&"fleet.port_nav_level_up_summary", {"mate_count": 2, "total_levels": 4})
+	await get_tree().process_frame
+	var visible_cards: Array[Dictionary] = cards.showing()
+	assert_eq(visible_cards.size(), 2)
+	assert_eq(cards.pending(), 0)
+	if visible_cards.size() == 2:
+		assert_eq(_title(visible_cards[0]), "航海等级提升")
+		assert_eq(_detail(visible_cards[0]), "本航次 2 名伙伴共升 4 级")
+		assert_eq(_field(visible_cards[0], "seal"), "notice.seal.level_navigation")
+		assert_eq(_red(visible_cards[1]), ["12"] as Array[String])
+	cards.time_scale = 1.0
+	cards._process(5.0)
+	assert_true(cards.showing().is_empty(), "无需点按即可自动收起")
+
+
+func test_normal_mate_navigation_and_battle_still_show_individual_cards() -> void:
+	if not ready_to_walk():
+		return
+	var ctx: FlowContext = session.ctx
+	var feed: NoticeFeed = NoticeFeed.new()
+	var mate: Person = ctx.state.person(7)
+	var name: String = main.ui.label(InformationText.person_name(mate))
+	for kind: StringName in [&"navigation", &"battle"]:
+		var event: GameEvent = _event(&"fleet.level_up", {"id": mate.id, "kind": kind, "level": 8})
+		var card: Dictionary = feed.content(ctx, main.ui.label, event)
+		assert_eq(_title(card), "航海等级提升" if kind == &"navigation" else "战斗等级提升")
+		assert_true(_detail(card).contains(_plain(name)))
+		assert_eq(_red(card), ["8"] as Array[String])
+
+
 func test_same_kind_within_a_second_merges() -> void:
 	if not ready_to_walk():
 		return
@@ -303,3 +346,15 @@ func test_wage_changed_card_names_person_and_new_wage() -> void:
 	assert_string_contains(_detail(card), "320", "写新月薪")
 	var bad: Dictionary = {"person_id": hero, "slot": -1}
 	assert_true(feed.content(ctx, label, _event(&"fleet.wage_changed", bad)).is_empty())
+
+
+func test_expired_permits_card_names_affected_nations() -> void:
+	if not ready_to_walk():
+		return
+	var card := NoticeFeed.new().content(
+		session.ctx, main.ui.label, _event(&"economy.permits_expired", {"nations": [0, 1]})
+	)
+	assert_eq(_title(card), main.ui.label(TextRef.ui("notice.permits_expired")))
+	var portugal: TextRef = CombatText.nation(0)
+	var spain: TextRef = CombatText.nation(1)
+	assert_eq(_detail(card), main.ui.label(portugal) + "、" + main.ui.label(spain))

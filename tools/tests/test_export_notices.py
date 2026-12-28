@@ -114,5 +114,13 @@ def test_cc0_models_stay_out_of_release_packages_unless_registered():
 
 def test_build_source_audio_is_not_imported_twice():
     """运行时只读 data/ 下的构建产物；素材源目录被引擎导入会在发布包里重复一份。"""
-    for directory in ("content/music/remaster", "content/audio/sfx"):
+    for directory in (
+        "content/music/remaster",
+        "content/audio/sfx",
+    ):
         assert (ROOT / directory / ".gdignore").is_file(), directory
+
+
+def test_neon_is_credited_but_not_distributed():
+    assert "霓虹回路" in (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    assert "neon_circuit_license" not in build_notices.render()

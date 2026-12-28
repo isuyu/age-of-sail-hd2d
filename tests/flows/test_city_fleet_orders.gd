@@ -574,6 +574,13 @@ func test_personnel_change_tagged_when_no_mates() -> void:
 		context(port_state(0), []), &"city.sidebar.menu27"
 	)
 	assert_false(lonely.options[1].enabled)
+	assert_false(lonely.options[2].enabled)
+	assert_eq(lonely.options[2].note.id, &"ui:fleet.no_mates_tag")
+	var sea := port_state(0)
+	sea.world.current_port_id = -1
+	var offshore := OrganizationMenuFlow.menu(context(sea, []), &"sea.menu27")
+	assert_false(offshore.options[2].enabled)
+	assert_eq(offshore.options[2].note.id, &"ui:fleet.no_mates_tag")
 	assert_eq(lonely.options[1].note.id, &"ui:fleet.no_mates_tag")
 	var crewed: MenuSpec = OrganizationMenuFlow.menu(
 		context(port_state(2), []), &"city.sidebar.menu27"

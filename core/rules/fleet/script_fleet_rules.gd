@@ -38,21 +38,13 @@ static func activate(state: GameState, ship_name: String, name_text_id: String =
 	if fleet == null or not ShipRules.valid_name(ship_name):
 		return -1  # DEC-DEFECTS：拒绝异常名称，不撤销F9。
 	var reserved: FleetShip
-	var hero_used: bool = false
 	for desc: FleetShip in fleet.ships:
-		if desc.activity == 2 and reserved == null:
+		if desc.activity == 2:
 			reserved = desc
-		var inventory: ShipInventory = ShipRules.inventory(state, desc.ship_uid)
-		if inventory != null and inventory.captain_id == state.player.hero_id:
-			hero_used = true
+			break
 	if reserved == null:
 		return -1
-	var captain: Person = null if hero_used else state.person(state.player.hero_id)
-	if captain == null:
-		for person: Person in RosterRules.members(state):
-			if person.post > Person.Post.CAPTAIN:
-				captain = person
-				break
+	var captain: Person = RosterRules.new_ship_captain(state, true)
 	var ship: Ship = state.ship(reserved.ship_uid)
 	var cargo: ShipInventory = ShipRules.inventory(state, reserved.ship_uid)
 	if captain == null or ship == null or cargo == null:

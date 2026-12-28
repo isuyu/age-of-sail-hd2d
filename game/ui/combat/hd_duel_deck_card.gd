@@ -40,7 +40,7 @@ const STATS_MIN_UNIT: float = 0.6
 ## 设计稿里手牌的大小（1920×1080 下），比例同切图 400×560。
 const BASE: Vector2 = Vector2(200, 280)
 
-## 这张牌对应 spec.actions 的下标；够不着的牌为 -1。
+## 这张牌对应 spec.actions 的下标，不可选的牌为 -1。
 var action: int = -1
 var key: StringName = &""
 var category: StringName = &""
@@ -49,13 +49,13 @@ var hovered: bool = false
 var selected: bool = false
 ## 不能出（手里有但这一手不许出，如被封了架）：灰显、选不中。
 var locked: bool = false
-## 够不着（攻牌射程小于当前距离）：照样能出（会落空），半灰并写“够不着”。
+## 攻牌射程不足时照样能出（会落空），轻压暗并打角标。
 var far: bool = false
 ## 不能出时盖的暗色浓度：线描牌面下 0.5 与“够不着”的冷灰分不开，用户 11-12 定加深到 0.65
 ## （亮牌输的那张同用）；新手引导另有整屏压暗，这里会减轻，线描招式仍认得出。
 var lock_dim: float = 0.65
 ## 够不着那层冷灰的不透明度。
-var far_dim: float = 0.55
+var far_dim: float = 0.20
 var special: bool = false
 ## 亮牌胜负：1 赢（金光）、-1 输（变暗）、0 不标。输的那张压暗后牌名改浅色，暗底上仍读得清（B/09）。
 var outcome: int = 0:
@@ -121,7 +121,9 @@ func show_face(title: String, stats: String, count: int, note: String = "") -> v
 		_stats_compact = stats
 	_stats.text = stats
 	_badge.text = "×%d" % count if count > 1 else ""
-	_note.text = note
+	var warning := "太遠" if UiSkinHd.locale == &"zh_Hant" else "太远"
+	_note.text = "禁用" if locked else (warning if not note.is_empty() else "")
+	_note.accessibility_name = note
 	_arrange()
 	queue_redraw()
 
@@ -257,30 +259,68 @@ func _arrange() -> void:
 	_title.position = Vector2(size.x * 0.08, size.y * 0.045)
 	_title.size = Vector2(size.x * 0.84, size.y * 0.16)
 	# 720 档也写数字行（主导 11-20 改 11-10 的做法）；只有已出那排小牌不写。
-	_stats.visible = unit >= STATS_MIN_UNIT
+	_stats.visible = (
+		unit >= STATS_MIN_UNIT or (UiScale.mobile_layout and size.x >= 48 * UiScale.device_factor)
+	)
 	# “已出”等小牌：类别小标的格子远比最小字号矮，字会掉出牌框压到下面（用户 11-14 RC11），小牌不写。
 	_kind.visible = size.y * 0.075 >= HdDuelDeckBoard.MIN_FONT * 0.6
-	if unit >= 0.9:
+	if UiScale.mobile_layout and _stats.visible:
+		TextFit.fit_line(_title, TextFit.readable(30, unit))
+		_note.add_theme_font_size_override(&"font_size", TextFit.readable(20, unit))
+	if unit >= 0.9 and not UiScale.mobile_layout:
 		_stats.text = _stats_full
 		_stats_band = Rect2(0, size.y * STATS_TOP, 0, size.y * 0.09)
 		_kind.position = Vector2(size.x * 0.08, size.y * 0.85)
 		_kind.size = Vector2(size.x * 0.84, size.y * 0.075)
 	else:
 		_stack_small()
-	_stats.position = Vector2(size.x * 0.08, _stats_band.position.y)
-	_stats.size = Vector2(size.x * 0.84, _stats_band.size.y)
-	_badge.position = Vector2(size.x * 0.70, size.y * 0.19)
+	_stats.position = Vector2(size.x * 0.05, _stats_band.position.y)
+	_stats.size = Vector2(size.x * 0.9, _stats_band.size.y)
+	var inset := minf(5, size.x * 0.04)
+	_badge.position = Vector2(size.x * 0.70 - inset, size.y * 0.19)
 	_badge.size = Vector2(size.x * 0.26, size.y * 0.1)
-	# “够不着”：红色小签（切图 tag_reach），牌面中部偏下，宽随字。
-	_note.add_theme_stylebox_override(
-		&"normal",
-		HdDuelDeckFrame.cut("tag_reach", unit, [10, 2, 10, 3], _reach_fallback(), 0.0, 0.8)
-	)
+	if UiScale.mobile_layout and not _badge.text.is_empty():
+		_badge.add_theme_font_size_override(&"font_size", TextFit.readable(20, unit))
+		_badge.size = _badge.get_combined_minimum_size()
+		_badge.position = Vector2(size.x * 0.92 - _badge.size.x - inset, _title.get_rect().end.y)
+		# 短牌名与张数同排，给图谱和红签留出中段。
+		var font := _title.get_theme_font(&"font")
+		var px := _title.get_theme_font_size(&"font_size")
+		var ink := font.get_string_size(_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
+		var spare := size.x * 0.84 - _badge.size.x - inset - 4 * unit
+		if ink.x <= spare:
+			_title.size.x = spare
+			_badge.position.y = _title.position.y
+	# 右上角留出独立签位。张数跟随牌名，避免火漆压住图谱中部。
 	_note.visible = not _note.text.is_empty()
-	_note.size = Vector2.ZERO
-	var tag: Vector2 = _note.get_combined_minimum_size()
-	_note.size = tag
-	_note.position = Vector2((size.x - tag.x) * 0.5, size.y * 0.58)
+	if _note.visible:
+		HdWidgets.dress_seal(_note, HdMenuLayout.art, &"night" if locked else &"crimson")
+		var h := UiScale.ui_px(20)
+		_note.size = Vector2(2 * h, h)
+		_note.position = Vector2(maxf(0, size.x - _note.size.x - 1), 0)
+		_note.pivot_offset = _note.size / 2
+		var drop := maxf(0, _note.size.y - _title.position.y)
+		var font := _title.get_theme_font(&"font")
+		var px := _title.get_theme_font_size(&"font_size")
+		var spare := _note.position.x - _title.position.x - 2 * unit
+		if font.get_string_size(_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= spare:
+			_title.size.x = spare
+			if not _badge.text.is_empty():
+				_badge.position.y = _note.size.y
+		else:
+			_title.position.y += drop
+			_badge.position.y += drop
+			# 长牌名另占一行时，类别移到火漆左侧，归还图谱一行高度。
+			if (
+				UiScale.mobile_layout
+				and _kind.visible
+				and not _kind.text.is_empty()
+				and _kind.get_minimum_size().x <= spare
+			):
+				_stats_band.position.y += _kind.size.y
+				_stats.position.y = _stats_band.position.y
+				_kind.position = Vector2(_title.position.x, 0)
+				_kind.size = Vector2(spare, _note.size.y)
 	_place_who(unit)
 
 
@@ -311,13 +351,29 @@ func _place_who(unit: float) -> void:
 ## 小牌：窄版数字行；类别小标贴羊皮纸内沿，数字行紧挨在它上面，高度都按字的实际高度。
 func _stack_small() -> void:
 	_stats.text = _stats_compact
+	if UiScale.mobile_layout and _stats.visible:
+		_stats.text = _stats_compact.replace(" ", "")
+		var font := _stats.get_theme_font(&"font")
+		var pixels := mini(TextFit.readable(19, size.x / BASE.x), floori(size.x * 0.16))
+		while (
+			pixels > 1
+			and (
+				font.get_string_size(_stats.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
+				> size.x * 0.88
+			)
+		):
+			pixels -= 1
+		_stats.add_theme_font_size_override(&"font_size", pixels)
+		_stats.visible = not _stats.text.is_empty()
+		_kind.visible = true
+		_kind.add_theme_font_size_override(&"font_size", mini(pixels, roundi(size.y * 0.095)))
 	var floor_y: float = size.y * INNER_BOTTOM
 	if _kind.visible and not _kind.text.is_empty():
 		var tall: float = _kind.get_minimum_size().y
 		_kind.position = Vector2(size.x * 0.08, floor_y - tall)
 		_kind.size = Vector2(size.x * 0.84, tall)
 		floor_y -= tall
-	var line: float = _stats.get_minimum_size().y
+	var line: float = _stats.get_minimum_size().y if _stats.visible else 0.0
 	_stats_band = Rect2(0, floor_y - line, 0, line)
 
 
@@ -339,7 +395,7 @@ func _draw() -> void:
 	else:
 		_draw_face(area, unit)
 	if locked or outcome < 0:
-		_fill(area, Color(0.1, 0.08, 0.06, lock_dim))
+		_fill(area, Color(0.1, 0.08, 0.06, minf(0.3, lock_dim) if locked else lock_dim))
 	elif far:
 		# 够不着：整张压灰（偏冷灰，盖住羊皮纸的暖色），红签由 _note 盖在上面。
 		_fill(area, Color(0.32, 0.31, 0.3, far_dim))
@@ -359,20 +415,32 @@ func _draw_small_figure() -> void:
 	draw_texture_rect_region(_blank_art, cover, from)
 	var wide: float = FIGURE_COLS.y - FIGURE_COLS.x
 	var cut: Rect2 = Rect2(source.x * FIGURE_COLS.x, from.position.y, source.x * wide, from.size.y)
-	var shown: Vector2 = Vector2(size.x * wide, size.y * tall) * FIGURE_SMALL
-	var at: Vector2 = Vector2((size.x - shown.x) * 0.5, cover.position.y)
-	draw_texture_rect_region(_face_art, Rect2(at, shown), cut)
+	var top := maxf(cover.position.y, _title.get_rect().end.y)
+	draw_texture_rect_region(_face_art, _figure_rect(top), cut)
+
+
+func _figure_rect(top: float) -> Rect2:
+	var width := size.x * (FIGURE_COLS.y - FIGURE_COLS.x)
+	var height := size.y * (FIGURE_ROWS.y - FIGURE_ROWS.x)
+	var right := size.x * 0.92
+	if not _badge.text.is_empty() and _badge.get_rect().end.y > top:
+		right = _badge.position.x
+	var room := maxf(1, _stats_band.position.y - top)
+	var factor := minf(FIGURE_SMALL, minf(room / height, (right - size.x * 0.08) / width))
+	var shown := Vector2(width, height) * factor
+	var at := Vector2(minf((size.x - shown.x) * 0.5, right - shown.x), top)
+	return Rect2(at, shown)
 
 
 ## 小牌人物缩放后的脚底（本地 y），用例核对用。
 func small_figure_bottom() -> float:
-	return size.y * (FIGURE_ROWS.x + (FIGURE_ROWS.y - FIGURE_ROWS.x) * FIGURE_SMALL)
+	return _figure_rect(maxf(size.y * FIGURE_ROWS.x, _title.get_rect().end.y)).end.y
 
 
 func _draw_face(area: Rect2, unit: float) -> void:
 	if _face_art != null:
 		draw_texture_rect(_face_art, area, false)
-		if unit < 0.9 and _blank_art != null:
+		if (UiScale.mobile_layout or unit < 0.9 or _note.visible) and _blank_art != null:
 			_draw_small_figure()
 		if _stats.visible and not _stats.text.is_empty():
 			var band: Rect2 = _stats_band
@@ -468,28 +536,10 @@ func _text(points: float, color: Color) -> Label:
 	return label
 
 
-static func _reach_fallback() -> StyleBox:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color("b8483a")
-	style.set_corner_radius_all(4)
-	return style
-
-
-## 沿牌框圆角描一圈（选中、悬停、亮牌胜方）。
+## 高亮与投影沿用共同切角，不随牌宽变成圆钮。
 func _outline(rect: Rect2, color: Color, width: float) -> void:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.draw_center = false
-	style.border_color = color
-	style.set_border_width_all(maxi(1, roundi(width)))
-	style.set_corner_radius_all(roundi(size.x * CORNER + (rect.size.x - size.x) * 0.5))
-	style.anti_aliasing = true
-	draw_style_box(style, rect)
+	draw_style_box(HdSurface.new(Color.TRANSPARENT, color, maxi(1, roundi(width))), rect)
 
 
-## 按牌框圆角铺一层（投影、压暗、压灰），不在透明的圆角外露出方角。
 func _fill(rect: Rect2, color: Color) -> void:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(roundi(size.x * CORNER))
-	style.anti_aliasing = true
-	draw_style_box(style, rect)
+	draw_style_box(HdSurface.new(color), rect)

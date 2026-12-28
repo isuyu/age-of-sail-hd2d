@@ -42,3 +42,17 @@ static func package() -> String:
 	file.store_string(JSON.stringify(manifest))
 	file.close()
 	return directory
+
+
+## 关窗测试在合成城门前布置可招募、可修船的船队。
+static func prepare_facility(ctx: FlowContext, building: int) -> void:
+	# 把合成城市唯一的码头门换成待测设施。
+	var map: CityMapDef = ctx.services.city.get_walk_state().map
+	map.doors[3]["building_id"] = building
+	NationDomain.fame(ctx.state).relations.fill(100)
+	ctx.state.calendar.tick = 30
+	ctx.state.port(0).commerce = 500
+	ctx.state.daily.action_condition_1 = false
+	ctx.state.player.money = 5000
+	ctx.state.ship(2000).crew_capacity = 40
+	ctx.services.fleet.descriptor(2000).crew = 0

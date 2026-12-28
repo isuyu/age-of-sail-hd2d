@@ -105,6 +105,11 @@ def prepare(platform: str, cache: Path) -> Path:
     destination = template_directory(platform)
     destination.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(templates) as archive:
+        if (
+            platform == "android"
+            and "templates/android_source.zip" in archive.namelist()
+        ):
+            names.append("android_source.zip")
         for name in names:
             with (
                 archive.open("templates/" + name) as source,

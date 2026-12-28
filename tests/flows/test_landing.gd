@@ -69,41 +69,106 @@ func test_food_gate_precedes_already_discovered_and_strict_threshold() -> void:
 
 
 ## ACC-M08-EXPLORE-C23
-func test_gift_signed_food_gate_word_friendship_and_cancel() -> void:
-	var ctx: FlowContext = context(
-		[{"expect": "confirm:ui:world.gift_confirm", "choose": 1}, show_answer()]
-	)
+func test_gift_signed_food_gate_saturated_friendship_and_cancel() -> void:
+	var ctx: FlowContext = context([{"expect": "world.gift", "choose": 1}, show_answer()])
 	var flow: LandingFlow = landing(ctx)
 	flow.friendship = 65534
 	await flow.gift()
 	assert_eq(ctx.state.inventories[0].food, 0)
-	assert_eq(flow.friendship, 3)
+	assert_eq(flow.friendship, 255)
 	assert_eq(ctx.rng.main.trace().size(), 0)
-	ctx = context([{"expect": "confirm:ui:world.gift_confirm", "choose": 1}, show_answer()])
+	ctx = context([{"expect": "world.gift", "choose": 1}, show_answer()])
 	ctx.state.inventories[0].food = 32768
 	flow = landing(ctx)
 	await flow.gift()
 	assert_eq(ctx.state.inventories[0].food, 32768)
 	assert_eq(flow.friendship, 0)
-	ctx = context([{"expect": "confirm:ui:world.gift_confirm", "cancelled": true}])
+	ctx = context([{"expect": "world.gift", "cancelled": true}])
 	await landing(ctx).gift()
 	assert_eq(ctx.state.inventories[0].food, 20)
 
 
-## RC-280：赠礼确认框原句下写耗粮，数值取规则常量、按顶栏换算（20 → 2）。
-func test_gift_confirm_states_food_cost_in_hud_units() -> void:
-	var ctx: FlowContext = context([{"expect": "confirm:ui:world.gift_confirm", "cancelled": true}])
-	await landing(ctx).gift()
+## ACC-M08-EXPLORE-C23
+func test_repeated_large_gifts_saturate_preview_result_and_score() -> void:
+	var answers: Array[Dictionary] = []
+	for i: int in 12:
+		answers.append({"expect": "world.gift", "choose": 20})
+		answers.append(show_answer())
+	var ctx: FlowContext = context(answers)
+	ctx.state.inventories[0].food = 5000
+	var flow: LandingFlow = landing(ctx)
 	var ui: ScriptedInteraction = ctx.ui._interaction
-	var asked: TextRef = ui.confirm_questions[0] if not ui.confirm_questions.is_empty() else null
-	assert_not_null(asked)
-	if asked != null:
-		var cost: int = asked.args[1]
-		assert_eq(cost, SupplyRules.shown(ExploreRules.GIFT_FOOD))
-		assert_eq(cost, 2)
-		var original: TextRef = asked.args[0]
-		assert_eq(original.id, &"ui:world.confirm", "原句照旧")
-	assert_eq(ctx.state.inventories[0].food, 20, "取消不扣粮")
+	for i: int in 12:
+		var before: int = flow.friendship
+		await flow.gift()
+		var expected: int = mini(255, (i + 1) * 100)
+		assert_eq(flow.friendship, expected)
+		assert_eq(ui.menus[i].options[3].note.args, [expected - before])
+		assert_eq(ui.texts[i].args, [434, expected])
+		assert_eq(ExploreRules.search_score(87, 50, flow.friendship), mini(255, 37 + expected))
+		assert_eq(ctx.state.inventories[0].food, 5000 - (i + 1) * 400)
+
+
+## RC-280、FB2：耗粮与顶栏同单位，足额时首艘扣整档，不跨船拆分，也不封顶 100。
+func test_gift_batches_and_single_ship_gate() -> void:
+	for batch: int in [1, 5, 10, 20]:
+		var ctx: FlowContext = context([{"expect": "world.gift", "choose": batch}, show_answer()])
+		var cost: int = batch * 20
+		var first: ShipInventory = ctx.state.inventories[0]
+		first.food = cost - 1
+		var other := ShipInventory.new()
+		other.ship_uid = 9011
+		other.food = cost
+		ctx.state.inventories.append(other)
+		var second := FleetShip.new()
+		second.ship_uid = other.ship_uid
+		second.activity = 1
+		second.slot = 1
+		ctx.state.player_fleet().ships.append(second)
+		var flow: LandingFlow = landing(ctx)
+		flow.friendship = 100
+		await flow.gift()
+		assert_eq(first.food, cost - 1)
+		assert_eq(other.food, 0)
+		assert_eq(flow.friendship, 100 + batch * 5)
+		assert_eq(ctx.rng.main.trace().size(), 0)
+		var ui: ScriptedInteraction = ctx.ui._interaction
+		assert_eq(ui.texts[0].args, [434, flow.friendship])
+		var menu: MenuSpec = ui.menus[0]
+		assert_eq(menu.options.size(), 4)
+		for option: MenuOption in menu.options:
+			assert_eq(option.label.args, [option.value * 2])
+			assert_eq(option.note.args, [option.value * 5])
+			assert_eq(option.enabled, option.value <= batch)
+			if not option.enabled:
+				assert_eq(option.hint[0].id, &"ui:sea.gift.short")
+
+
+func test_gift_rejects_unknown_batch_and_never_combines_stocks() -> void:
+	for batch: int in [3, 10]:
+		var answers: Array[Dictionary] = [{"expect": "world.gift", "choose": batch}]
+		if batch == 10:
+			answers.append(show_answer())
+		var ctx: FlowContext = context(answers)
+		var first: ShipInventory = ctx.state.inventories[0]
+		first.food = 150
+		var second := FleetShip.new()
+		second.activity = 1
+		second.slot = 1
+		second.ship_uid = 9011
+		ctx.state.player_fleet().ships.append(second)
+		var other := ShipInventory.new()
+		other.ship_uid = second.ship_uid
+		other.food = 150
+		ctx.state.inventories.append(other)
+		var flow: LandingFlow = landing(ctx)
+		await flow.gift()
+		assert_eq(flow.friendship, 0)
+		assert_eq(first.food, 150)
+		assert_eq(other.food, 150)
+		var ui: ScriptedInteraction = ctx.ui._interaction
+		assert_false(ui.menus[0].options[2].enabled)
+		assert_eq(ui.remaining(), 0)
 
 
 ## ACC-M08-EXPLORE-C19
@@ -138,7 +203,7 @@ func test_menu_cue_reports_village_and_friendship() -> void:
 		[
 			{"expect": "confirm:ui:world.confirm", "choose": 1},
 			{"expect": "world.village", "choose": 1},
-			{"expect": "confirm:ui:world.gift_confirm", "choose": 1},
+			{"expect": "world.gift", "choose": 1},
 			show_answer(),
 			{"expect": "world.village", "choose": 4}
 		]

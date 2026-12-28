@@ -240,7 +240,9 @@ func test_profit_weight_and_signed_pirate_mean_store_as_unsigned_words() -> void
 ## ACC-M08-NATION-C23、ACC-M08-NATION-C48、ACC-M06-BANK-C09
 func test_bank_write_boundaries_and_chinese_investigation_counter() -> void:
 	var ctx: FlowContext = context()
-	assert_false(ctx.services.economy.apply_world_bank(32768, 0))
+	assert_true(ctx.services.economy.apply_world_bank(32768, 0))
+	assert_true(ctx.services.economy.apply_world_bank(100000, 0))
+	assert_false(ctx.services.economy.apply_world_bank(100001, 0))
 	assert_false(ctx.services.economy.apply_world_bank(0, -1))
 	assert_true(ctx.services.economy.apply_world_bank(-32768, 255))
 	assert_eq([ctx.state.player.bank_hundreds, ctx.state.player.bank_remainder], [-32768, 255])

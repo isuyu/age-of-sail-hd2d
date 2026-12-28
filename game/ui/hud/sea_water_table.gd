@@ -46,7 +46,9 @@ var title: Label
 ## 当前行；等于 rows.size() 时焦点在底下三钮上。
 var at: int = 0
 var _foot: int = 1
+var _scroll: ScrollContainer
 var _column: VBoxContainer
+var _pages: Array[FacilityScrollHint] = []
 var _art: ArtResolver
 var _k: float = 1.0
 
@@ -57,16 +59,25 @@ func build(art: ArtResolver, k: float, entries: Array[Dictionary], texts: Dictio
 		remove_child(child)
 		child.queue_free()
 	rows.clear()
+	_pages.clear()
 	_art = art
 	_k = k
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var paper: StyleBoxTexture = HdPaper.panel(art, k, PAD)
+	var mobile: bool = UiScale.mobile_layout
+	var paper: StyleBoxTexture = HdPaper.panel(art, k, Vector2(36, 36) if mobile else PAD)
 	# 顶上骑着卷轴标题：内容让到卷轴下面。
-	paper.content_margin_top = (TITLE_HEIGHT * 0.5 + 8) * k
+	paper.content_margin_top = (TITLE_HEIGHT * 0.5 + (20 if mobile else 8)) * k
 	add_theme_stylebox_override(&"panel", paper)
 	custom_minimum_size.x = WIDTH * k
+	if mobile:
+		# 数量框、两列四位数和最长七字船名各留一段固定宽度，其余分给船名。
+		var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+		var content: float = (
+			_stepper_width(k) + 160 * k + 2 * _number_width(k) + 8 * _font(CELL_SIZE, k)
+		)
+		custom_minimum_size.x = maxf(content, minf(900 * k, safe.size.x * 0.72))
 	_column = VBoxContainer.new()
-	_column.add_theme_constant_override(&"separation", roundi(4 * k))
+	_column.add_theme_constant_override(&"separation", roundi((20 if mobile else 4) * k))
 	add_child(_column)
 	title = Label.new()
 	title.name = "Title"
@@ -75,7 +86,7 @@ func build(art: ArtResolver, k: float, entries: Array[Dictionary], texts: Dictio
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.text = str(texts.get("title", ""))
-	ParchmentSkin.text(title, ParchmentSkin.INK, TextFit.font_size(TITLE_SIZE, k), true)
+	ParchmentSkin.text(title, ParchmentSkin.INK, _font(TITLE_SIZE, k), true)
 	if HdWidgets.has_cut(art, "panel.title_scroll"):
 		title.add_theme_stylebox_override(&"normal", HdPaper.scroll(art, k))
 	add_child(title)
@@ -84,7 +95,9 @@ func build(art: ArtResolver, k: float, entries: Array[Dictionary], texts: Dictio
 	var band: PanelContainer = PanelContainer.new()
 	band.name = "Head"
 	band.add_theme_stylebox_override(&"panel", _band_style(k))
-	band.custom_minimum_size.y = BAND_HEIGHT * k
+	band.custom_minimum_size.y = (
+		maxf(BAND_HEIGHT * k, 1.7 * _font(HEAD_SIZE, k)) if mobile else BAND_HEIGHT * k
+	)
 	var head: HBoxContainer = _line(k)
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
 	_cell(head, str(texts.get("ship", "")), HEAD_SIZE, ParchmentSkin.INK, k, true)
@@ -95,8 +108,20 @@ func build(art: ArtResolver, k: float, entries: Array[Dictionary], texts: Dictio
 	head.add_child(spacer)
 	band.add_child(head)
 	_column.add_child(band)
+	var body: VBoxContainer = _column
+	_scroll = null
+	if UiScale.mobile_layout:
+		_scroll = ScrollContainer.new()
+		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		_scroll.scroll_deadzone = ceili(5 * UiScale.device_factor)
+		_column.add_child(_scroll)
+		body = VBoxContainer.new()
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body.add_theme_constant_override(&"separation", roundi(6 * k))
+		_scroll.add_child(body)
 	for index: int in entries.size():
-		_add_row(art, k, entries[index], index)
+		_add_row(body, art, k, entries[index], index)
 	var foot: HBoxContainer = HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_END
 	foot.add_theme_constant_override(&"separation", roundi(12 * k))
@@ -108,6 +133,9 @@ func build(art: ArtResolver, k: float, entries: Array[Dictionary], texts: Dictio
 	back_button = HdWidgets.button(foot, art, str(texts.get("back", "")), &"secondary", k, BUTTON)
 	for button: Button in [fill_button, confirm_button, back_button]:
 		button.focus_mode = Control.FOCUS_NONE
+		if UiScale.mobile_layout:
+			button.custom_minimum_size.y = _target(BUTTON.y * k)
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill_button.pressed.connect(fill)
 	for row: Dictionary in rows:
 		var stepper: HdStepper = row["stepper"]
@@ -117,7 +145,64 @@ func build(art: ArtResolver, k: float, entries: Array[Dictionary], texts: Dictio
 	at = 0
 	_foot = 1
 	_mark()
+	if _scroll != null:
+		# 铆扣与操作并排，不占列表首尾两行的输入热区。
+		for down: bool in [false, true]:
+			var hint: FacilityScrollHint = FacilityScrollHint.new(down)
+			hint.name = "NextPage" if down else "PrevPage"
+			hint.custom_minimum_size = Vector2.ONE * _target(BUTTON.y * k)
+			foot.add_child(hint)
+			if not down:
+				foot.move_child(hint, 0)
+			hint.pressed.connect(_turn_page.bind(1 if down else -1))
+			_pages.append(hint)
+		var bar: ScrollBar = _scroll.get_v_scroll_bar()
+		bar.changed.connect(_refresh_pages, CONNECT_DEFERRED)
+		bar.value_changed.connect(_refresh_pages, CONNECT_DEFERRED)
+		body.minimum_size_changed.connect(_fit_rows.bind(body))
+		_fit_rows(body)
 	_place_title.call_deferred()
+
+
+func _fit_rows(body: VBoxContainer) -> void:
+	if not is_instance_valid(_scroll) or body.get_parent() != _scroll:
+		return
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	var band: Control = _column.get_child(0)
+	var foot: Control = _column.get_child(-1)
+	var room: float = floorf(safe.size.y * (0.78 if UiScale.is_compact() else 0.76))
+	room -= get_theme_stylebox(&"panel").get_minimum_size().y + TITLE_HEIGHT * _k * 0.5
+	room -= band.get_combined_minimum_size().y + foot.get_combined_minimum_size().y
+	room -= 2 * _column.get_theme_constant(&"separation")
+	var content: float = body.get_combined_minimum_size().y
+	_scroll.custom_minimum_size.y = minf(content, RivetScroll.whole_rows(body, maxf(room, 0)))
+	for hint: FacilityScrollHint in _pages:
+		hint.visible = content > _scroll.custom_minimum_size.y + 1
+	reset_size()
+	_refresh_pages.call_deferred()
+
+
+func _refresh_pages(_value: float = 0.0) -> void:
+	if not is_instance_valid(_scroll) or _pages.is_empty() or not _pages[0].visible:
+		return
+	var bar: ScrollBar = _scroll.get_v_scroll_bar()
+	for index: int in _pages.size():
+		var hint: FacilityScrollHint = _pages[index]
+		var enabled: bool = (
+			bar.value > 0.5 if index == 0 else bar.value + bar.page < bar.max_value - 0.5
+		)
+		hint.project(_art, hint.get_rect(), maxf(1.5 * _k, UiScale.device_factor), enabled)
+
+
+func _turn_page(direction: int) -> void:
+	var body: VBoxContainer = _scroll.get_child(0)
+	var gap: int = body.get_theme_constant(&"separation")
+	_scroll.scroll_vertical += direction * roundi(_scroll.size.y + gap)
+	for i: int in rows.size():
+		var row: Control = rows[i]["box"]
+		if row.position.y >= _scroll.scroll_vertical - 1:
+			_pick(i)
+			break
 
 
 ## 标题卷轴骑在面板上沿、水平居中。
@@ -184,6 +269,9 @@ func _navigation_input(event: InputEvent) -> bool:
 		return true
 	else:
 		return false
+	if _scroll != null and at < rows.size():
+		var current: Control = rows[at]["box"]
+		_scroll.ensure_control_visible(current)
 	_mark()
 	return true
 
@@ -196,7 +284,9 @@ func _side(delta: int) -> void:
 	stepper.set_value(stepper.value + delta)
 
 
-func _add_row(art: ArtResolver, k: float, entry: Dictionary, index: int) -> void:
+func _add_row(
+	body: VBoxContainer, art: ArtResolver, k: float, entry: Dictionary, index: int
+) -> void:
 	var box: PanelContainer = PanelContainer.new()
 	box.name = "Row%d" % index
 	box.custom_minimum_size.y = ROW_HEIGHT * k
@@ -221,7 +311,7 @@ func _add_row(art: ArtResolver, k: float, entry: Dictionary, index: int) -> void
 		button.pressed.connect(_pick.bind(index))
 	line.add_child(stepper)
 	box.mouse_entered.connect(_pick.bind(index))
-	_column.add_child(box)
+	body.add_child(box)
 	rows.append({"uid": entry.get("uid", -1), "space": space, "stepper": stepper, "box": box})
 
 
@@ -241,9 +331,7 @@ func _mark() -> void:
 	for index: int in buttons.size():
 		var kind: StringName = &"primary" if index == gold else &"secondary"
 		HdWidgets.style_button(buttons[index], _art, kind, _k)
-		buttons[index].add_theme_font_size_override(
-			&"font_size", TextFit.font_size(BUTTON_SIZE, _k)
-		)
+		buttons[index].add_theme_font_size_override(&"font_size", _font(BUTTON_SIZE, _k))
 	# 一桶都没定时没有可确认的：“确认”灰掉，只能加数量、装满或返回。
 	confirm_button.disabled = amounts().is_empty()
 	if confirm_button.disabled:
@@ -296,24 +384,43 @@ static func _band_style(k: float) -> StyleBoxFlat:
 ## 数量控件收成定稿尺度：方钮 STEP 见方、数量框 FIELD、字 AMOUNT_SIZE。
 static func _compact(stepper: HdStepper, k: float) -> void:
 	for button: Button in [stepper.minus, stepper.plus]:
-		button.custom_minimum_size = Vector2.ONE * STEP * k
+		button.custom_minimum_size = Vector2.ONE * _target(STEP * k)
 	var field: Control = stepper.find_child("HdStepperField", true, false) as Control
 	if field == null:
 		return
-	field.custom_minimum_size = FIELD * k
+	field.custom_minimum_size = Vector2(_field_width(k), _target(FIELD.y * k))
 	field.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	# 纸面框切图自带的内容边距比 FIELD 高，不压小会把框撑到整行高（实拍 11-21）。
 	var box: StyleBox = field.get_theme_stylebox(&"panel").duplicate()
-	box.content_margin_top = 2 * k
-	box.content_margin_bottom = 2 * k
+	box.content_margin_top = 0 if UiScale.mobile_layout else 2 * k
+	box.content_margin_bottom = 0 if UiScale.mobile_layout else 2 * k
 	box.content_margin_left = 6 * k
 	box.content_margin_right = 6 * k
 	field.add_theme_stylebox_override(&"panel", box)
-	stepper._amount.add_theme_font_size_override(&"font_size", TextFit.font_size(AMOUNT_SIZE, k))
+	stepper._amount.add_theme_font_size_override(&"font_size", _font(AMOUNT_SIZE, k))
 
 
 static func _stepper_width(k: float) -> float:
-	return (STEP * 2 + FIELD.x + 16) * k
+	return _target(STEP * k) * 2 + _field_width(k) + 16 * k
+
+
+static func _field_width(k: float) -> float:
+	return _target(FIELD.x * k) + (16 * k if UiScale.mobile_layout else 0.0)
+
+
+static func _target(px: float) -> float:
+	if not UiScale.mobile_layout:
+		return px
+	return ceilf(maxf(px, 44 * UiScale.device_factor))
+
+
+static func _font(design: int, k: float) -> int:
+	var px: int = TextFit.font_size(design, k)
+	return maxi(px, ceili(12 * UiScale.device_factor)) if UiScale.mobile_layout else px
+
+
+static func _number_width(k: float) -> float:
+	return maxf(COLUMN * k, 3.0 * _font(CELL_SIZE, k)) if UiScale.mobile_layout else COLUMN * k
 
 
 static func _line(k: float) -> HBoxContainer:
@@ -326,12 +433,14 @@ static func _cell(
 	parent: Control, text: String, size: int, color: Color, k: float, wide: bool
 ) -> Label:
 	var label: Label = HdWidgets.line(parent, text, size, color, k, wide)
+	if UiScale.mobile_layout:
+		label.add_theme_font_size_override(&"font_size", _font(size, k))
 	if wide:
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.clip_text = true
 	else:
-		label.custom_minimum_size.x = COLUMN * k
+		label.custom_minimum_size.x = _number_width(k)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	return label
 

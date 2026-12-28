@@ -88,10 +88,11 @@ func _start_drifting() -> bool:
 	main.switch_stage(GameFlow.Phase.SEA)
 	_run_sea()
 	var ready: bool = await _until(
-		func() -> bool: return _view() != null and main.interaction.is_waiting_step_input(),
-		READY_SECONDS
+		func() -> bool: return _view() != null and _view().controls.waiting, READY_SECONDS
 	)
 	assert_true(ready, "进入海上逐步输入")
+	if ready:
+		_view().controls.submit(&"move", player.heading)  # 主动起航后才会进入漂航补间。
 	return ready
 
 

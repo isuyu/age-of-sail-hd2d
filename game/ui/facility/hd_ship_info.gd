@@ -45,6 +45,7 @@ func _init() -> void:
 func follow(menu_right: float, k: float) -> void:
 	_menu_right = menu_right
 	position.x = menu_right + MENU_GAP * k
+	_settle()
 
 
 func set_art(art: ArtResolver) -> void:
@@ -67,7 +68,8 @@ func show_summary(summary: Dictionary, origin: Vector2, k: float) -> void:
 	# 用户 2026-11-04 定：修理旁的信息面板随列表换羊皮纸，船名写在纸上，不要木条。
 	add_theme_stylebox_override(&"panel", ParchmentSkin.panel(_art, k))
 	title.add_theme_stylebox_override(&"normal", StyleBoxEmpty.new())
-	ParchmentSkin.text(title, ParchmentSkin.INK, ceili(TITLE_SIZE * k), true)
+	ParchmentSkin.text(title, ParchmentSkin.INK, TextFit.readable(TITLE_SIZE, k), true)
+	TextFit.fit_line(title, TextFit.readable(TITLE_SIZE, k))
 	durability_label.text = summary.get("durability_label", "")
 	durability_icon.texture = UiSkinHd.icon_or_blank(_art, "status.durability")
 	var current: int = summary.get("durability", 0)
@@ -92,7 +94,7 @@ func show_summary(summary: Dictionary, origin: Vector2, k: float) -> void:
 		value_cell.text = str(pair[1])
 	for label: Label in _labels():
 		label.add_theme_font_override(&"font", UiSkinHd.font())
-		label.add_theme_font_size_override(&"font_size", ceili(UiSkinHd.MENU_SIZE * 1.5 * k))
+		TextFit.fit_line(label, TextFit.readable(UiSkinHd.MENU_SIZE * 1.5, k))
 		label.custom_minimum_size.y = 50.0 * k
 	(get_child(0) as VBoxContainer).add_theme_constant_override(&"separation", roundi(8 * k))
 	for line: Node in [durability_icon.get_parent()] + _rows.get_children():
@@ -101,7 +103,24 @@ func show_summary(summary: Dictionary, origin: Vector2, k: float) -> void:
 		)
 	# 高度取内容最小高度（标题 + 耐久行 + 条 + 数值行）。
 	size = Vector2(RECT.size.x * k, 0)
-	reset_size.call_deferred()
+	_settle.call_deferred()
+
+
+func _settle() -> void:
+	if not visible or not is_inside_tree():
+		return
+	reset_size()
+	if not UiScale.mobile_layout:
+		return
+	var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size).grow(
+		-6 * UiScale.device_factor
+	)
+	var width := minf(maxf(size.x, 148 * UiScale.device_factor), safe.size.x)
+	if _menu_right >= 0:
+		width = minf(width, maxf(0, safe.end.x - global_position.x))
+	custom_minimum_size.x = width
+	size.x = width
+	global_position = global_position.clamp(safe.position, safe.end - size)
 
 
 ## 行首图标位：24 设计单位见方，缺图留透明占位。

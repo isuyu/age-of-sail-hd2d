@@ -368,3 +368,90 @@ func test_city_save_list_close_writes_city_protection_and_unwinds() -> void:
 			assert_eq(Vector2i(camera_x + relative_x, camera_y + relative_y), position)
 		await assert_preserved(main)
 		assert_true(main.shutdown.graceful, "存读档列表是安全点，展开等待链退出")
+
+
+func _enter_facility(building: int) -> GameMain:
+	var main: GameMain = new_main()
+	await enter_city(main)
+	var ctx: FlowContext = main.session.ctx
+	CityFixture.prepare_facility(ctx, building)
+	var city: Hd2dCityView = main.interaction.city_view as Hd2dCityView
+	city.controls.answered.emit(&"move", 0)
+	for frame: int in 120:
+		await get_tree().process_frame
+		if main.ui.active:
+			break
+	return main
+
+
+func _close_modal(main: GameMain) -> void:
+	var ctx: FlowContext = main.session.ctx
+	var state: GameState = ctx.state
+	var before: String = JSON.stringify(state.to_dict())
+	main.platform_hook.quit_callback = main.prepare_shutdown
+	main.platform_hook.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	assert_true(main.presentation.quit_prompt.visible)
+	await RealInput.press(self, main.presentation.quit_prompt.yes_button())
+	for frame: int in 6:
+		await get_tree().process_frame
+	assert_true(main.shutdown.closing)
+	assert_false(main.shutdown.flow_running)
+	assert_false(main.ui.active)
+	assert_eq(main.session.phase, GameFlow.Phase.QUIT)
+	assert_true(JSON.stringify(state.to_dict()) == before, "退出时不得继续结算或抽随机")
+	for screen: UiScreen in main.ui._screens():
+		assert_false(screen.visible, screen.name)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## 酒馆选船、人数分配和剩员确认都挂着同一条雇用流程。关窗不能算玩家退回、退款或消耗当天招募。
+func test_close_during_pub_crew_modal() -> void:
+	for step: StringName in [&"ship", &"assign", &"refund"]:
+		var main: GameMain = await _enter_facility(1)
+		var ctx: FlowContext = main.session.ctx
+		assert_eq(main.ui.menu_id, &"facility.pub")
+		ctx.services.economy.pub_session(0).atmosphere = 70
+		main.ui.submit(Choice.answer(0))
+		assert_eq(main.ui._kind, &"number")
+		main.ui.submit(Choice.answer(10))
+		assert_eq(main.ui.menu_id, &"pub.crew.ship")
+		if step == &"assign":
+			main.ui.submit(Choice.answer(2000))
+			assert_eq(main.ui.menu_id, &"pub.crew.assign")
+		elif step == &"refund":
+			main.ui.submit(Choice.cancel())
+			assert_true(main.ui.confirm_card.visible)
+		await _close_modal(main)
+
+
+func test_close_during_shipyard_repair_quote() -> void:
+	var main: GameMain = await _enter_facility(2)
+	assert_eq(main.ui.menu_id, &"facility.shipyard")
+	var desc: FleetShip = main.session.ctx.services.fleet.descriptor(2000)
+	desc.max_durability = 10
+	desc.durability = 7
+	main.ui.submit(Choice.answer(2))
+	assert_eq(main.ui.menu_id, &"shipyard.repair.ship")
+	main.ui.submit(Choice.answer(2000))
+	assert_true(main.ui.confirm_card.visible)
+	await _close_modal(main)
+
+
+## 下注在正常游戏里不能取消，但关窗时必须退出，不得重问、扣款或继续发牌掷骰。
+func test_close_during_pub_bet() -> void:
+	for game: int in [0, 1]:
+		var main: GameMain = await _enter_facility(1)
+		main.ui.submit(Choice.answer(5))
+		assert_eq(main.ui.menu_id, &"pub.gamble")
+		main.ui.submit(Choice.answer(game))
+		assert_true(main.ui.confirm_card.visible)
+		main.ui.submit(Choice.answer(1))
+		for frame: int in 120:
+			if main.ui.active:
+				break
+			main.text_box.advance()
+			await get_tree().process_frame
+		assert_true(main.ui.active)
+		assert_eq(main.ui._kind, &"number")
+		await _close_modal(main)

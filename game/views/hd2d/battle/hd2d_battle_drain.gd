@@ -52,6 +52,5 @@ static func _flush(view: Hd2dBattleView, last: BattleFrame, last_units: BattleFr
 	view.quiet_flushes += 1
 	view.refresh()
 	if last_units != null:
-		view._show_units(last_units.units, last_units.battle, last_units.offscreen_enemies)
-		view._show_bearings()
+		view.show_frame(last_units)
 	view._push_hud(last)

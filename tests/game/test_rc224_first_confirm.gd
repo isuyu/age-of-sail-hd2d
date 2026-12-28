@@ -36,3 +36,6 @@ func test_first_confirm_after_boot_keeps_the_question_on_screen() -> void:
 	assert_true(safe.encloses(ui._title.get_global_rect()), "问句在窗口内")
 	assert_lt(ui._panel.size.y, safe.size.y * 0.6, "按折行后的高度收紧")
 	assert_eq(ui._title.get_parent(), ui._menu_column)
+	assert_true(ui._buttons[0].has_focus(), "安全恢复默认选是")
+	assert_eq(ui._title.get_line_count(), 2)
+	assert_string_contains(ui._title.text, "？\n")

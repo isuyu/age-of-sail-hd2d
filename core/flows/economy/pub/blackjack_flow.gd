@@ -5,6 +5,7 @@ extends RefCounted
 
 
 static func run(ctx: FlowContext) -> void:
+	var owner: GameState = ctx.state
 	var economy: EconomyService = ctx.services.economy
 	if IntOps.s32(economy.get_money()) < 10:
 		return
@@ -16,19 +17,27 @@ static func run(ctx: FlowContext) -> void:
 		return
 	while true:
 		await hand(ctx)
+		if ctx.state != owner:
+			return
 		if IntOps.s32(economy.get_money()) < 10:
 			break
 		var replay: Choice = await PubGambleFlow.ask(ctx, TextRef.ui("pub.blackjack.again"))
 		if replay.value != 1:
 			break
-	PubGambleFlow.exit_message(ctx, before)
+	if ctx.state == owner:
+		PubGambleFlow.exit_message(ctx, before)
 
 
 static func hand(ctx: FlowContext) -> void:
+	var owner: GameState = ctx.state
 	var economy: EconomyService = ctx.services.economy
 	var deck: Array[int] = BlackjackRules.shuffle(ctx.rng.main)
 	await ctx.ui.show_text(TextRef.ui("pub.blackjack.first", [deck[0]]))
+	if ctx.state != owner:
+		return
 	var stake: int = await PubGambleFlow.bet(ctx, mini(500, IntOps.s32(economy.get_money())))
+	if ctx.state != owner:
+		return
 	economy.add_money(-stake, &"pub.blackjack.stake")
 	var player: Array[int] = [deck[0], deck[2]]
 	var dealer: Array[int] = [deck[1]]
@@ -43,7 +52,11 @@ static func hand(ctx: FlowContext) -> void:
 				"pub.blackjack.player", [player.duplicate(), BlackjackRules.total(player), stake]
 			)
 		)
+		if ctx.state != owner:
+			return
 		var choice: Choice = await ctx.ui.choose(MenuSpec.make(&"pub.blackjack.action", options))
+		if ctx.state != owner:
+			return
 		if not choice.cancelled and choice.value == 1:
 			break
 		player.append(deck[cursor])

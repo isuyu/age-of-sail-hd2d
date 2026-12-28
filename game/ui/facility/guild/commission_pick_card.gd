@@ -14,7 +14,10 @@ static func fill(card: HdPickCard, option: MenuOption, ui: GameUi) -> void:
 	var seal: Texture2D = null
 	if card.art != null and not icon.is_empty():
 		seal = UiSkinHd.texture(card.art, icon)
+	card.paper("commission.card")
 	card.heading(ui.label(option.label), seal, &"icon")
+	if UiScale.is_compact():
+		card.body.add_theme_constant_override(&"separation", ceili(4 * UiScale.device_factor))
 	var desc: Variant = row.get("desc")
 	if desc is TextRef:
 		var text: TextRef = desc

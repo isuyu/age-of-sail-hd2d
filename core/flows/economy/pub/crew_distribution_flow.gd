@@ -10,10 +10,14 @@ const GALLEON: int = 10
 
 ## price：招募每人单价（解雇传 0），剩人确认卡上算退款用。
 static func run(ctx: FlowContext, count: int, dismiss: bool, price: int = 0) -> int:
+	# 退出时宿主先废弃上下文，再用取消唤醒挂起的菜单。旧流程不能再问退款、重开选船或提交分配。
+	var owner: GameState = ctx.state
 	var pool: CrewRules = CrewRules.new(count, 60)
 	var focus_uid: int = -1
-	while true:
+	while ctx.state == owner:
 		var choice: Choice = await ShipyardUi.pick_ship(ctx, &"pub.crew.ship", -1, {}, focus_uid)
+		if ctx.state != owner:
+			break
 		if choice.cancelled:
 			# 中文2AA02..2AA0E：解雇模式（人数 0）或余池为 0 直接返回。
 			if not dismiss and pool.people > 0:
@@ -49,6 +53,8 @@ static func run(ctx: FlowContext, count: int, dismiss: bool, price: int = 0) -> 
 		DialogPortrait.show_advisor(ctx)
 		var ask: TextRef = TextRef.ui("facility.say.pub.dismiss_ask", [name])
 		await ctx.ui.append_text(ask)
+		if ctx.state != owner:
+			break
 		var number: Choice = await ctx.ui.input_number(
 			ask,
 			0,
@@ -61,10 +67,14 @@ static func run(ctx: FlowContext, count: int, dismiss: bool, price: int = 0) -> 
 			func(kept: int) -> TextRef:
 				return TextRef.ui("pub.dismiss_result", [kept, desc.crew - kept])
 		)
+		if ctx.state != owner:
+			break
 		var commit: bool = not number.cancelled
 		if commit and number.value != desc.crew:
 			# 中文2AAA8..2AAD2：解雇模式人数有变先问 35Ah“准备解雇 N 个水手”，否则不提交回选船。
 			commit = await PubUi.confirm(ctx, 858, [desc.crew - number.value])
+		if ctx.state != owner:
+			break
 		DialogPortrait.close(ctx)
 		if commit:
 			ctx.services.fleet.reassign_crew(choice.value, number.value, pool)
@@ -77,9 +87,10 @@ static func run(ctx: FlowContext, count: int, dismiss: bool, price: int = 0) -> 
 static func _assign(
 	ctx: FlowContext, desc: FleetShip, ship: Ship, name: Variant, maximum: int, pool: CrewRules
 ) -> void:
+	var owner: GameState = ctx.state
 	while true:
 		var answer: Choice = await ctx.ui.choose(assign_spec(ctx, desc, ship, name, maximum, pool))
-		if answer.cancelled:
+		if ctx.state != owner or answer.cancelled:
 			return
 		var ratio: Array[int] = CrewAssignSpec.ratio_of(answer.value)
 		if not ratio.is_empty():

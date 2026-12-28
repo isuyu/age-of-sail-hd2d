@@ -1,7 +1,7 @@
 # 验收：无（RC-020 余差：125%、150% 下标题菜单各项字距被撑开、行首不齐，100% 正常）
 # 真实标题文案（原版 MENU.DAT 带字间半角空格与行首全角空格）：首次打开、在标题上改界面倍率后重排、存设置后
 # 当场换字（MenuRelabel，根因：换字时没去空格），
-# 三档窗口 × 五档倍率下各项都去掉字间空格、行首不留空白，与 100% 一样左对齐。
+# 三档窗口 × 五档倍率下各项都去掉字间空格、行首不留空白，与 100% 一样居中。
 extends HdReleaseTest
 
 const SIZES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440)]
@@ -60,7 +60,7 @@ func _check(tag: String) -> void:
 		var caption: String = button.text
 		assert_eq(caption, UiSkinHd.tighten(caption), "%s：“%s”去掉字间空格、行首空白" % [tag, caption])
 		assert_false(caption.begins_with("　"), "%s：“%s”行首不留全角空格" % [tag, caption])
-		assert_eq(button.alignment, HORIZONTAL_ALIGNMENT_LEFT, "%s：左对齐" % tag)
+		assert_eq(button.alignment, HORIZONTAL_ALIGNMENT_CENTER, "%s：按钮文字居中" % tag)
 	assert_gte(shown, 4, "%s：四项以上可见" % tag)
 
 

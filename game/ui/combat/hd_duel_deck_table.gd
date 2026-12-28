@@ -44,6 +44,9 @@ var fly_left: bool = false
 ## 面板（羊皮纸底由牌桌按皮肤设）。
 var panel: PanelContainer
 var _sheet: Control
+var _shade: ColorRect
+var _close: Button
+var _touch: bool = false
 var _fly: PanelContainer
 var _fly_title: Label
 var _fly_list: VBoxContainer
@@ -65,6 +68,11 @@ var _covered: Array[Control] = []
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visibility_changed.connect(_on_shown)
+	_shade = ColorRect.new()
+	_shade.color = Color(0.04, 0.025, 0.02, 0.58)
+	_shade.hide()
+	_shade.gui_input.connect(_outside)
+	add_child(_shade)
 	panel = PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(panel)
@@ -87,6 +95,20 @@ func _init() -> void:
 	_tip = Polygon2D.new()
 	_tip.color = Color("48301e")
 	add_child(_tip)
+	_close = HdDuelDeckFrame.button(32, "step")
+	_close.text = "×"
+	_close.focus_mode = Control.FOCUS_NONE
+	_close.hide()
+	_close.pressed.connect(hide)
+	add_child(_close)
+
+
+func _outside(event: InputEvent) -> void:
+	var press := event as InputEventMouseButton
+	if press != null and press.button_index == MOUSE_BUTTON_LEFT and not press.pressed:
+		var at: Vector2 = press.position + _shade.position
+		if not panel.get_rect().has_point(at) and not _fly.get_rect().has_point(at):
+			hide()
 
 
 ## 按当前询问重填（spec 可为空：开局前只列整副牌）。k 为界面缩放。
@@ -95,6 +117,13 @@ func fill(catalog: DeckDuelCatalog, spec: DeckDuelSpec, k: float) -> void:
 	_spec = spec
 	_k = k
 	fly_left = spec != null and not spec.tutorial.is_empty()
+	# 教学分镜依赖原来的单列行号和左侧气泡，正式对局使用独立的触屏牌表。
+	_touch = UiScale.mobile_layout and not fly_left
+	if _touch:
+		_k = maxf(0.01, k * 1.2)
+	z_index = 20 if _touch else 0
+	_shade.visible = _touch
+	_close.visible = _touch
 	_keys.clear()
 	if catalog == null:
 		return
@@ -102,7 +131,7 @@ func fill(catalog: DeckDuelCatalog, spec: DeckDuelSpec, k: float) -> void:
 		_keys.append(str(key))
 	_counts = counts(catalog, spec)
 	_selected = clampi(_selected, 0, maxi(_keys.size() - 1, 0))
-	_sheet.custom_minimum_size = Vector2(WIDTH - PAD * 2 + 24, _sheet_height()) * k
+	_sheet.custom_minimum_size = Vector2(WIDTH - PAD * 2 + 24, _sheet_height()) * _k
 	panel.reset_size()
 	size = panel.size
 	_sheet.queue_redraw()
@@ -114,7 +143,10 @@ func fill(catalog: DeckDuelCatalog, spec: DeckDuelSpec, k: float) -> void:
 func place(origin: Vector2, k: float) -> void:
 	_origin = origin
 	_frame_k = k
-	_fit()
+	if visible and _catalog != null and UiScale.mobile_layout:
+		fill(_catalog, _spec, k)
+	else:
+		_fit()
 
 
 ## 牌表打开时要收起的部件（b_formal 里没有：对手头顶提示牌、左下状态条）。
@@ -134,7 +166,23 @@ func group_rect() -> Rect2:
 	)
 
 
+func _close_side() -> float:
+	return maxf(ceilf(48 * UiScale.device_factor), 80 * _k)
+
+
 func _fit() -> void:
+	if _touch:
+		scale = Vector2.ONE
+		position += _origin + Vector2(960, 540) * _frame_k - group_rect().get_center()
+		_shade.position = -position
+		_shade.size = (
+			get_parent_control().size if get_parent_control() else get_viewport_rect().size
+		)
+		var side: float = _close_side()
+		_close.add_theme_font_size_override(&"font_size", roundi(side * 0.46))
+		_close.size = Vector2.ONE * side
+		_close.position = Vector2(panel.size.x + (FLY_WIDTH * _k - side) / 2, panel.size.y - side)
+		return
 	var k: float = _frame_k
 	var s: float = 1.0
 	if panel.size.y > 0.0:
@@ -227,11 +275,21 @@ static func _named(names: Array[String], by_name: Dictionary, key: String) -> in
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or _keys.is_empty():
 		return
+	if _touch and GameInputActions.pressed(event, &"app_cancel"):
+		hide()
+		get_viewport().set_input_as_handled()
+		return
 	var step: int = 0
 	if event.is_action_pressed(&"ui_up"):
-		step = -1
+		step = -2 if _touch else -1
 	elif event.is_action_pressed(&"ui_down"):
+		step = 2 if _touch else 1
+	elif _touch and GameInputActions.pressed(event, &"app_left", true):
+		step = -1
+	elif _touch and GameInputActions.pressed(event, &"app_right", true):
 		step = 1
+	elif _touch and not event is InputEventMouse and event.is_action(&"app_confirm"):
+		get_viewport().set_input_as_handled()
 	if step != 0:
 		select(_keys[(_selected + step + _keys.size()) % _keys.size()])
 		get_viewport().set_input_as_handled()
@@ -241,13 +299,35 @@ func _on_sheet_input(event: InputEvent) -> void:
 	var mouse: InputEventMouse = event as InputEventMouse
 	if mouse == null:
 		return
+	if _touch:
+		for index: int in _keys.size():
+			if _cell(index).has_point(mouse.position / _k):
+				select(_keys[index])
+				break
+		return
 	var at: int = floori((mouse.position.y / _k - ROWS_TOP) / ROW)
 	if at >= 0 and at < _keys.size():
 		select(_keys[at])
 
 
+## 两列共用绘制、命中和克怕卡定位，按物理倍率保留 48pt，避免二次缩放。
+func _pitch() -> float:
+	return maxf(ROW, ceilf(48 * UiScale.device_factor) / _k + 2) if _touch else ROW
+
+
+func _cell(index: int) -> Rect2:
+	var columns: int = 2 if _touch else 1
+	var stride: float = (WIDTH - PAD * 2 + 24) / columns
+	var y: float = ROWS_TOP + floorf(float(index) / columns) * _pitch()
+	return Rect2(4 + index % columns * stride, y, stride - 8, _pitch() - 2)
+
+
+func _rows_height() -> float:
+	return _pitch() * (ceili(_keys.size() * 0.5) if _touch else _keys.size())
+
+
 func _sheet_height() -> float:
-	var height: float = ROWS_TOP + ROW * _keys.size() + 14
+	var height: float = ROWS_TOP + _rows_height() + 14
 	if _has_specials():
 		height += 58
 	return height + 24 + 2 * (MINI.y + 8) + 22
@@ -268,14 +348,17 @@ func _draw_sheet() -> void:
 	_text(font, Vector2(mid - 6, 12), title, 34, INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	_text(font, Vector2(mid + 2, 15), _catalog.say("ui", "table_sub"), 22, SOFT)
 	var top: float = ROWS_TOP
-	_text(font, Vector2(left + 46, top - 26), _catalog.say("ui", "table_move"), 20, SOFT)
-	_text(font, Vector2(left + COL_YOU, top - 26), _catalog.say("ui", "table_you_left"), 20, SOFT)
+	var bottom: float = top + _rows_height() - 2
+	for column: int in 2 if _touch else 1:
+		var x: float = _cell(column).position.x + 8
+		_text(font, Vector2(x + 46, top - 26), _catalog.say("ui", "table_move"), 20, SOFT)
+		_text(font, Vector2(x + COL_YOU, top - 26), _catalog.say("ui", "table_you_left"), 20, SOFT)
+		_line(Vector2(x + COL_YOU - 14, top - 34), Vector2(x + COL_YOU - 14, bottom))
 	_rule(left - 8, top - 10, inner + 16)
-	var bottom: float = top + ROW * _keys.size() - 2
-	_line(Vector2(left + COL_YOU - 14, top - 34), Vector2(left + COL_YOU - 14, bottom))
 	for index: int in _keys.size():
-		_draw_row(font, index, left, top + index * ROW, inner)
-	var y: float = top + ROW * _keys.size() + 4
+		var cell: Rect2 = _cell(index)
+		_draw_row(font, index, cell.position.x + 8, cell.position.y, cell.size.x - 16)
+	var y: float = bottom + 6
 	_rule(left - 8, y, inner + 16)
 	y += 10
 	if _has_specials():
@@ -285,6 +368,8 @@ func _draw_sheet() -> void:
 		y += 10
 	_draw_history(font, left, y)
 	y += 24 + 2 * (MINI.y + 8) + 4
+	if UiScale.mobile_layout:
+		return
 	var hint: String = _catalog.say("ui", "hold_hint")
 	_text(font, Vector2(mid, y + 14), hint, 18, Color("8a6a3c"), HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -292,15 +377,15 @@ func _draw_sheet() -> void:
 func _draw_row(font: Font, index: int, left: float, top: float, inner: float) -> void:
 	var key: String = _keys[index]
 	var picked: bool = index == _selected
-	var band: Rect2 = _r(Rect2(left - 8, top, inner + 16, ROW - 2))
+	var band: Rect2 = _r(_cell(index))
+	top += (_pitch() - ROW) * 0.5
 	if picked:
-		var glow: StyleBoxFlat = StyleBoxFlat.new()
+		var glow := HdSurface.new().body
 		glow.bg_color = Color(1.0, 0.933, 0.769)
 		glow.border_color = GOLD
 		glow.set_border_width_all(maxi(2, roundi(3 * _k)))
-		glow.set_corner_radius_all(roundi(6 * _k))
 		glow.draw(_sheet.get_canvas_item(), band.grow_individual(2 * _k, 0, 2 * _k, 0))
-	elif index % 2 == 0:
+	elif index % 4 < 2 if _touch else index % 2 == 0:
 		var shade: StyleBox = HdDuelDeckFrame.cut(
 			"tutorial/chart_row", _k, [0, 0, 0, 0], StyleBoxEmpty.new()
 		)
@@ -310,7 +395,8 @@ func _draw_row(font: Font, index: int, left: float, top: float, inner: float) ->
 		Rect2(left, top + 3, ICON.x, ICON.y)
 	)
 	var title: String = _catalog.card_name(StringName(key))
-	_text(font, Vector2(left + 46, top + ROW * 0.5), title, 28, INK)
+	var pt: float = ceili(12 * UiScale.device_factor) / _k if _touch else 0.0
+	_text(font, Vector2(left + 46, top + ROW * 0.5), title, maxf(pt, 28), INK)
 	var row: Array = _counts.get(key, [0, 0])
 	var start: int = row[0]
 	var remain: int = row[1]
@@ -322,7 +408,8 @@ func _draw_row(font: Font, index: int, left: float, top: float, inner: float) ->
 		else:
 			_sheet.draw_rect(cell.grow(-1 * _k), Color(BAR, 0.7), false, 2 * _k)
 	var tally: String = "%d/%d" % [remain, start]
-	_text(font, Vector2(x + COUNT_AT, top + ROW * 0.5), tally, 26, INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	var at: Vector2 = Vector2(x + COUNT_AT, top + ROW * 0.5)
+	_text(font, at, tally, maxf(pt, 26), INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	var arrow: Vector2 = Vector2(left + inner - 10, top + ROW * 0.5 - 1)
 	var points: PackedVector2Array = [
 		_p(arrow + Vector2(-8, -9)), _p(arrow + Vector2(4, 0)), _p(arrow + Vector2(-8, 9))
@@ -474,11 +561,15 @@ func _draw_chip(chip: Control, key: String, ultimate: bool, color: Color) -> voi
 ## 克怕卡贴在面板右侧（或左侧），对着选中行，小尖角指向它。
 func _place_fly() -> void:
 	var row_y: float = panel.get_theme_stylebox(&"panel").get_margin(SIDE_TOP)
-	row_y += (ROWS_TOP + ROW * (_selected + 0.5)) * _k
+	row_y += (_cell(_selected).get_center().y + 1) * _k
 	var fly: Vector2 = _fly.size
 	var x: float = -fly.x + 6 * _k if fly_left else panel.size.x - 6 * _k
 	var top: float = 0.0 if fly_left else FLY_TOP * _k
-	var y: float = clampf(row_y - 60 * _k, top, maxf(panel.size.y - fly.y, top))
+	var end: float = panel.size.y
+	if _touch:
+		end -= _close_side() + 16 * _k
+		top = 0.0
+	var y: float = clampf(row_y - 60 * _k, top, maxf(end - fly.y, top))
 	_fly.position = Vector2(x, y)
 	var edge: float = x + fly.x - 2 * _k if fly_left else x + 2 * _k
 	var out: float = 16 * _k if fly_left else -16 * _k

@@ -4,6 +4,7 @@ class_name TravelInput
 extends Node
 signal answered(action: StringName, value: int)
 signal target_selected(position: Vector2)
+signal target_accepted(position: Vector2)
 signal map_direction(direction: int)
 signal map_confirmed
 signal map_cancelled
@@ -11,6 +12,8 @@ signal map_cancelled
 ## 下锚（stop）。视图据此截断补间，让 request_input 当帧交出命令（DEC-MOVE-CONTINUOUS，Hd2dSeaStepPace）。
 signal interrupted(action: StringName, value: int)
 
+const TouchFeedback = preload("res://game/input/touch_feedback.gd")
+const TouchHelm = preload("res://game/input/touch_helm.gd")
 const CITY_DIRS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 const SEA_DIRS: Array[Vector2i] = [
 	Vector2i.UP,
@@ -70,7 +73,8 @@ const SIDEBAR: Array[StringName] = [
 	&"system",
 	&"harbor_map",
 	&"current_task",
-	&"fleet"
+	&"fleet",
+	&"port_info"
 ]
 ## 屏幕上的方向键与动作按钮面板：桌面版不显示（用户 2026-10-21 定“实际游戏不需要方向键”，
 ## 左下角让给 HUD 舰队栏），只用键盘、手柄与点选；移动版或带触屏的设备照常显示，保证只用触屏能玩通。
@@ -81,6 +85,7 @@ static var show_touch_panel: bool = (
 ## 设置里的“默认跑步”（用户 2026-12-15 1-A 缺省为真）：为真时键盘、十字键默认跑，按住 app_run（Shift）或右扳机改走；
 ## 鼠标、摇杆、触屏不受影响。
 static var default_run: bool = true
+static var touch_mode: String = "both"
 var sea: bool = false
 var steering: SeaSteering = SeaSteering.new()
 ## 补间中排队的显式命令或点海面位置：先刷队列，长按与跨段代走不得抢占。
@@ -97,6 +102,8 @@ var city_items: bool = false
 var continuous: bool = false
 ## 可选实时拦截（func() -> bool）：城内主栏或菜单打开期间阻断未消费移动输入与摇杆回中，不影响菜单导航与侧栏提交。
 var move_blocked: Callable
+## 海上轻点通过 _take_tap 后先交给点船层，未命中才提交航行目标。
+var intercept_tap: Callable
 ## RC-056（RCW-0013）：航行中两步之间不在等待输入，侧栏按钮点下去会被丢掉、要连点几次才开。
 ## 侧栏动作先记下，下一次开始等待输入时补交（只记最后一个）；暂停、地图模式、停路径时清掉。
 ## 海上点海面、Esc 与右键（取消即开航海菜单）同样先记下（RC-056 复查：委任自动航行时每步大半时间在播
@@ -119,9 +126,13 @@ var target_run: bool = false
 ## 毫秒时钟（触屏双击用），用例可换。
 var clock: Callable = Time.get_ticks_msec
 var _resume_waiting: bool = false
-## 解除暂停后、本层收到下一次按下之前的松手不算点地：关偏好等面板时按钮上的松手会在解除暂停后
-## 漏到这里，被当成点地，主角平白走一步（#681 触屏用例）。
-var _press_armed: bool = true
+## 只有本层收到的按下能授权一次松开。触点、实体鼠标和菜单各自独立。
+var _left_armed: bool = false
+var _feedback: TouchFeedback
+var _helm: TouchHelm
+var _gui_press: Vector2 = NO_TARGET
+var _touch_id: int = -1
+var _touch_origin: Vector2
 ## 右键只认本层成对的按下与松开（命令列展开时右键按下会被它收掉，松开漏到这里不算）。
 var _right_armed: bool = false
 var _stick_run: bool = false
@@ -147,6 +158,11 @@ var _queued_value: int = 0
 var _queued_target: Vector2 = NO_TARGET
 
 
+static func configure_controls(preferences: Dictionary) -> void:
+	default_run = preferences["city_default_run"]
+	touch_mode = preferences.get("touch_mode", "both")
+
+
 func _ready() -> void:
 	GameInputActions.register()
 	_buttons = CanvasLayer.new()
@@ -154,6 +170,13 @@ func _ready() -> void:
 	add_child(_buttons)
 	var panel: GridContainer = GridContainer.new()
 	_buttons.add_child(panel)
+	if UiScale.mobile_layout:
+		_feedback = TouchFeedback.new()
+		_buttons.add_child(_feedback)
+		target_accepted.connect(_feedback.accept)
+		_helm = TouchHelm.new()
+		_buttons.add_child(_helm)
+		panel.hide()
 	var labels: Array[String] = []
 	labels.assign(["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"] if sea else ["↑", "→", "↓", "←"])
 	for index: int in labels.size():
@@ -265,7 +288,7 @@ func action_pressed(action: StringName) -> void:
 		if not paused and not _map_mode and (action in SIDEBAR or sea and action in SEA_QUEUED):
 			_queued = action
 			_queued_command = false
-			if action == &"stop":
+			if sea:
 				interrupted.emit(action, 0)
 		return
 	_clear_queue()
@@ -298,14 +321,14 @@ func set_paused(value: bool) -> void:
 		waiting = false
 		stop_path()
 		release_held()
-		_press_armed = false
 		_tap_msec = -1
 		_tap_run = false
 		target_run = false
+		if is_instance_valid(_feedback):
+			_feedback.clear()
 		paused = true
 	else:
 		paused = false
-		_press_armed = false
 		waiting = _resume_waiting
 		_resume_waiting = false
 
@@ -320,9 +343,16 @@ func is_map_mode() -> bool:
 
 
 func set_map_mode(active: bool) -> void:
+	_reset_pointer()
 	stop_path()
 	_clear_queue()
 	_map_mode = active
+	if is_instance_valid(_helm):
+		var panel: GridContainer = _buttons.get_child(0) as GridContainer
+		for button: Button in panel.get_children():
+			button.visible = button.name in [&"confirm", &"cancel"]
+		panel.visible = active
+		_layout_controls.call_deferred(panel)
 	waiting = active
 
 
@@ -342,6 +372,8 @@ func queue_command(action: StringName, value: int) -> void:
 	_queued = action
 	_queued_command = true
 	_queued_value = value
+	if sea and action != &"move":
+		interrupted.emit(action, value)
 
 
 func submit(action: StringName, value: int) -> void:
@@ -418,7 +450,55 @@ func release_held(cancel_turn: bool = false, keep_target: bool = false) -> void:
 	_analog = false
 	_stick_run = false
 	_trigger_run = false
+	_reset_pointer(false)
+
+
+func _reset_pointer(clear_pulse: bool = true) -> void:
+	if is_instance_valid(_helm):
+		_helm.release()
+		if clear_pulse or _feedback.held:
+			_feedback.clear()
+	_left_armed = false
 	_right_armed = false
+	_touch_id = -1
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_reset_pointer()
+		_tap_msec = -1
+
+
+## GUI 若吞掉上次松开和本次按下，复用同一编号的松开也不能命中旧目标。
+func _input(event: InputEvent) -> void:
+	var finger: InputEventScreenTouch = event as InputEventScreenTouch
+	if finger != null and finger.index == _touch_id:
+		if finger.pressed or _dragging() or finger.canceled:
+			_reset_pointer()
+		elif is_instance_valid(_feedback) and _feedback.held:
+			# 松指若被 GUI 截走，撤掉按压圈。未被截走时由 _take_tap 接续扩散。
+			_feedback.clear()
+	if (
+		_dragging()
+		and (
+			event is InputEventJoypadButton
+			or event is InputEventKey
+			or (
+				event is InputEventJoypadMotion
+				and absf((event as InputEventJoypadMotion).axis_value) > DEAD_ZONE
+			)
+		)
+	):
+		_reset_pointer()
+	var button: InputEventMouseButton = event as InputEventMouseButton
+	if button != null and button.pressed:
+		if button.button_index == MOUSE_BUTTON_LEFT:
+			_left_armed = false
+			# Android 先分发模拟按下。若 GUI 当场关闭，随后到达的原始触点仍归 GUI。
+			if button.device == InputEvent.DEVICE_ID_EMULATION:
+				_gui_press = button.position
+		elif button.button_index == MOUSE_BUTTON_RIGHT:
+			_right_armed = false
 
 
 func _movement_blocked() -> bool:
@@ -461,6 +541,8 @@ func _block_unhandled(event: InputEvent) -> bool:
 func move_vector() -> Vector2:
 	if paused or _map_mode or _movement_blocked():
 		return Vector2.ZERO
+	if _dragging():
+		return _helm.axis.normalized()
 	var vector: Vector2 = Vector2.ZERO
 	if _stick.length() >= STICK_DEAD_ZONE:
 		vector = _stick.normalized()
@@ -472,6 +554,8 @@ func move_vector() -> Vector2:
 ## 按住的方向现在该跑还是该走（move_vector 非零时有意义）：键盘看 app_run、十字键看右扳机（默认跑步时反过来），
 ## 摇杆看推杆幅度，屏幕方向键面板只走。几种一起按时任一种要跑就跑。每帧读，行进中按下或松开当帧换档。
 func running() -> bool:
+	if _dragging():
+		return _helm.running
 	if _stick_run and _stick.length() >= STICK_DEAD_ZONE:
 		return true
 	for key: String in _pressed:
@@ -491,6 +575,8 @@ func _run_key() -> bool:
 func next_direction(position: Vector2i) -> int:
 	if paused or _map_mode or _movement_blocked():
 		return -1
+	if sea and _dragging():
+		return -1 if _helm.axis.is_zero_approx() else SeaSteering.sector(_helm.axis)
 	var reached: int = path.find(position)
 	if reached >= 0:
 		path = path.slice(reached + 1)
@@ -537,11 +623,34 @@ func _stop_pending() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _block_unhandled(event) or _city_walk() and _walk_run_pointer(event):
+	if _block_unhandled(event):
+		_reset_pointer()
 		return
-	if event is InputEventScreenTouch or (not sea and event is InputEventMouseButton):
-		_press_armed = _press_armed or event.is_pressed()
-	var armed: bool = _press_armed
+	if event is InputEventScreenDrag:
+		var drag: InputEventScreenDrag = event as InputEventScreenDrag
+		if drag.index == _touch_id and (_dragging() or _outside_tap(drag.position)):
+			_drag_world(drag.position)
+		return
+	var armed: bool = false
+	if event is InputEventScreenTouch:
+		if not _take_tap(event as InputEventScreenTouch):
+			return
+		armed = true
+	elif event is InputEventMouseButton:
+		var button: InputEventMouseButton = event as InputEventMouseButton
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			if button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
+				_gui_press = NO_TARGET
+			return
+		if _city_walk() and _right_click(button):
+			return
+		if not sea and button.button_index == MOUSE_BUTTON_LEFT:
+			armed = _left_armed and not button.canceled
+			_left_armed = button.pressed and waiting
+	_dispatch_world(event, armed)
+
+
+func _dispatch_world(event: InputEvent, armed: bool) -> void:
 	# 松手即使发生在动画等待/菜单应答之后，也必须清除连续移动。
 	var direction: int = update_direction(event)
 	if not waiting or _stop_pending():
@@ -584,16 +693,79 @@ func _city_walk() -> bool:
 	return continuous and not sea and not _map_mode
 
 
-## 城市走跑的指针判定；返回事件是否到此为止。
-func _walk_run_pointer(event: InputEvent) -> bool:
-	if event is InputEventScreenTouch:
-		var touch: InputEventScreenTouch = event
-		_track_tap(touch)
-	if not event is InputEventMouseButton:
+## 城内仅在可点地时接收按下；海上两步间仍允许排队。拖出容差后移回也不选格。
+func _take_tap(touch: InputEventScreenTouch) -> bool:
+	if touch.pressed:
+		if _gui_press != NO_TARGET and _gui_press.distance_to(touch.position) < 2.0:
+			_gui_press = NO_TARGET
+			return false
+		if _touch_id < 0 and (waiting or sea) and not _stop_pending():
+			_touch_id = touch.index
+			_touch_origin = touch.position
+			if _can_drag():
+				if touch_mode == "stick":
+					_feedback.clear()
+					_helm.begin(_touch_origin, sea)
+				else:
+					_feedback.press(_touch_origin, sea)
+			if _city_walk():
+				_track_tap(touch)
 		return false
-	# 触屏另带出来的鼠标事件不算：同一下触摸已按 InputEventScreenTouch 处理，再算一次会把双击的跑盖回走。
-	var mouse: InputEventMouseButton = event
-	return mouse.device == InputEvent.DEVICE_ID_EMULATION or _right_click(mouse)
+	if touch.index != _touch_id:
+		return false
+	_touch_id = -1
+	if _dragging():
+		_helm.release()
+		return false
+	if touch.canceled or _outside_tap(touch.position) or (_can_drag() and touch_mode == "stick"):
+		_reset_pointer()
+		return false
+	if _can_drag():
+		_feedback.pulse(touch.position)
+	if _city_walk():
+		_track_tap(touch)
+	return _map_mode or not intercept_tap.is_valid() or not intercept_tap.call(touch.position)
+
+
+func _dragging() -> bool:
+	return is_instance_valid(_helm) and _helm.visible
+
+
+func _can_drag() -> bool:
+	return (
+		is_instance_valid(_helm) and not _map_mode and (sea or continuous) and not _stop_pending()
+	)
+
+
+func _drag_world(point: Vector2) -> void:
+	_tap_msec = -1
+	if not _can_drag() or touch_mode == "tap":
+		_reset_pointer()
+		return
+	if not _helm.moved and not _outside_tap(point):
+		return
+	if not _helm.moved:
+		_feedback.clear()
+		_drop_move_queue()
+		path.clear()
+		_helm.begin(_touch_origin, sea)
+	var previous: Vector2 = _helm.axis
+	_helm.steer(point)
+	if not sea or _helm.axis.is_zero_approx():
+		return
+	var direction: int = SeaSteering.sector(_helm.axis)
+	if waiting:
+		submit(&"move", direction)
+	elif previous.is_zero_approx() or SeaSteering.sector(previous) != direction:
+		interrupted.emit(&"move", direction)
+
+
+func _outside_tap(point: Vector2) -> bool:
+	return point.distance_to(_touch_origin) > tap_tolerance()
+
+
+static func tap_tolerance() -> float:
+	return maxf(12.0 * UiScale.device_factor, UiScale.px(8.0))
 
 
 ## 城市右键：本层成对的按下与松开才算，松开时跑过去。返回这个事件是不是右键（是就不再往下判取消）。
@@ -650,8 +822,7 @@ func _queue_event(event: InputEvent, armed: bool) -> void:
 					return
 				release_held(true)
 			_queued_target = touch.position
-			if steering.enabled:
-				interrupted.emit(&"destination", 0)
+			interrupted.emit(&"destination", 0)
 		return
 	var action: StringName = event_action(event)
 	if action in SIDEBAR or action in SEA_QUEUED:
@@ -685,6 +856,8 @@ func point_course(goal: Vector2) -> bool:
 
 ## 摇杆保留两轴比值；键盘、十字键与触控方向按钮仍给绝对方位。
 func sea_goal(direction: int) -> Vector2:
+	if _dragging() and not _helm.axis.is_zero_approx():
+		return _helm.axis.normalized()
 	if _pointer_course != Vector2.ZERO and _queued != &"move":
 		var goal: Vector2 = _pointer_course
 		_pointer_course = Vector2.ZERO

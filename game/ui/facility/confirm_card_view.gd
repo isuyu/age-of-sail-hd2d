@@ -1,10 +1,8 @@
-# 账册清单确认卡（用户 2026-11-04 选方向 A）：羊皮纸卡居中，选中项金色、未选中项细线框，焦点切换时两者互换。
-# A3 通-04：带现有、成交后现金的报价走金额卡版式（定稿帧 04）。
 # 接管 ConfirmCardSpec；作答 YES / NO，取消经 GameUi。←→↑↓ 切换，鼠标移上去即选中。
 class_name ConfirmCardView
 extends UiScreen
 
-## 卡片与部件尺寸（1920 像素，见效果图）。
+const SystemPage = preload("res://game/ui/system_page.gd")
 const WIDTH: float = 720.0
 const PAD: Vector2 = Vector2(60, 44)
 const ON_SIZE: Vector2 = Vector2(190, 62)
@@ -14,34 +12,27 @@ const ROW_HEIGHT: float = 68.0
 const COLUMN_GAP: float = 40.0
 const KICKER_COLOR: Color = Color("8a1c10")
 const AMOUNT_COLOR: Color = Color("7a4a12")
-## 灰钮（禁用的金钮切图，中间约 #5e564c）上的字：浅灰，读得出又显得不可按。
 const GREY_TEXT: Color = Color("c8bfb2")
-## A3 通-04 金额卡（定稿帧 04）：顶上红蜡封、左侧金币、一行标题带金额、下面一行付后现金。
 const SEAL: String = "commission.seal.story"
 const SEAL_SIZE: float = 96.0
 const COIN_SIZE: float = 64.0
 const SHORT_INK: Color = Color("a02416")
-## A3 ②b 纯问句卡：左侧圆章（对白像章同一套切图）与问句。
 const BADGE_SIZE: float = 120.0
 const ICON_BADGE_SIZE: float = 96.0
 const CHECK_SIZE: float = 34.0
 const CHECK_INK: Color = Color("3f7a2c")
-## 小卡：整体缩到 620 宽（定稿帧 14 的卡 620×250），上下留白与圆章另收紧。
 const COMPACT: float = 620.0 / 720.0
 const COMPACT_PAD_Y: float = 30.0
 const COMPACT_BADGE: float = 100.0
 
-## A2 海上小卡（定稿帧 14、17）：compact_for(spec) 为真时纯问句卡按小卡尺寸排；
-## place_for(spec, size) 给卡左上角（贴着目标并已避让），返回 null 则居中。都不设就是设施里的默认样子。
+## 海上小卡可由 compact_for 和 place_for 指定尺寸与位置。
 ## 居中确认卡在场（主导 11-20：卡在场时港内街景压暗、城里门牌进入提示与指引签收起，关卡再出来）。
 static var centered_open: bool = false
 var compact_for: Callable
 var place_for: Callable
-## A3 酒-14：赌桌在场时纯问句卡用小卡，放在牌区下方、对白框上方（GambleTable.place_card）。
-## 不设时取宿主设施画面的赌桌（host.facility_view.gamble）；用例可直接指定。
+## 赌桌问句走小卡，触屏放在左栏，桌面放在牌下。
 var table: GambleTable
-## A3 ⑩ 定稿帧 17：队形面板在场时问“可以吗？”，卡用小卡、放在面板已清空的左栏上（用户 11-21 定）。
-var _formation: FleetFormationBoard
+var _covers_table: bool = false
 var _compact: bool = false
 var _spec: ConfirmCardSpec
 var _art: ArtResolver
@@ -60,10 +51,29 @@ var _held: Button
 var _rescale_pending: bool = false
 
 
+func covers_dialogue() -> bool:
+	return (
+		not decision_open()
+		and (
+			(_spec != null and _spec.context.get("hide_dialogue", false) == true)
+			or (UiScale.touch_probe.call() and _covers_table)
+		)
+	)
+
+
+func hides_dialogue() -> bool:
+	return true
+
+
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	visibility_changed.connect(func() -> void: centered_open = is_visible_in_tree())
+	visibility_changed.connect(
+		func() -> void:
+			centered_open = is_visible_in_tree() and not decision_open()
+			if not visible and decision_open() and is_instance_valid(host.facility_view):
+				host.facility_view.dialogue.release()
+	)
 	tree_exiting.connect(func() -> void: centered_open = false)
 	_panel = PanelContainer.new()
 	add_child(_panel)
@@ -71,6 +81,7 @@ func _ready() -> void:
 	_panel.add_child(_column)
 	UiScale.listen(_rescale)
 	_panel.minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
+	_panel.sort_children.connect(_scroll_body, CONNECT_DEFERRED)
 	_seal = TextureRect.new()
 	_seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -86,15 +97,13 @@ func present(menu: MenuSpec) -> bool:
 	_spec = menu as ConfirmCardSpec
 	_art = HdMenuLayout.art
 	_above_lingering_screens()
-	_formation = _formation_behind()
-	_compact = (
-		_spec.layout == ConfirmCardSpec.LAYOUT_QUESTION
-		and (
-			(compact_for.is_valid() and compact_for.call(_spec))
-			or _on_table()
-			or _formation != null
-		)
-	)
+	if A3Screens.of(host).fleet_formation.ask(_spec.ask) or HdShipCard.confirm(host, _spec):
+		return true
+	_covers_table = _on_table()
+	_compact = false
+	if _spec.layout == ConfirmCardSpec.LAYOUT_QUESTION:
+		var requested: bool = compact_for.is_valid() and compact_for.call(_spec)
+		_compact = requested or _covers_table
 	show()
 	_rebuild()
 	return true
@@ -123,19 +132,6 @@ func _on_table() -> bool:
 	)
 
 
-## 队形面板在场且接过了这句问句（转成最终队形、压暗）时返回它，否则为空。
-func _formation_behind() -> FleetFormationBoard:
-	if not is_instance_valid(host) or _spec.ask == null:
-		return null
-	var board: FleetFormationBoard = A3Screens.of(host).fleet_formation
-	if not board.ask(_spec.ask):
-		return null
-	# A3 屏在确认卡之后挂进同一父节点、画在上层；卡要压在面板上面。
-	if board.get_parent() == get_parent() and board.get_index() > get_index():
-		get_parent().move_child(self, board.get_index())
-	return board
-
-
 func _table() -> GambleTable:
 	if is_instance_valid(table):
 		return table
@@ -148,64 +144,66 @@ func spec() -> ConfirmCardSpec:
 	return _spec
 
 
+func decision_open() -> bool:
+	return _spec != null and _spec.context.has("decision")
+
+
 func handle_input(event: InputEvent) -> bool:
-	if _link_input(event):
-		return true
+	if decision_open():
+		return host.facility_view.dialogue.decision.navigate(event)
+	var focused := get_viewport().gui_get_focus_owner() as Button
 	for action: StringName in [&"app_left", &"app_right", &"app_up", &"app_down"]:
-		if GameInputActions.pressed(event, action, true):
-			if is_instance_valid(_no) and not _yes.disabled:
-				(_yes if get_viewport().gui_get_focus_owner() == _no else _no).grab_focus()
-			return true
+		if not GameInputActions.pressed(event, action, true):
+			continue
+		if is_instance_valid(_link) and action == &"app_up":
+			(_action if is_instance_valid(_action) else _link).grab_focus()
+		elif is_instance_valid(_link) and action == &"app_down":
+			_focus_first(false)
+		elif focused != null and focused in [_link, _action]:
+			if is_instance_valid(_action):
+				(_link if focused == _action else _action).grab_focus()
+			else:
+				_focus_first(false)
+		elif is_instance_valid(_no) and not _yes.disabled:
+			(_yes if focused == _no else _no).grab_focus()
+		return true
 	if GameInputActions.pressed(event, &"app_confirm") and not event is InputEventMouseButton:
-		var focused: Button = get_viewport().gui_get_focus_owner() as Button
-		if (focused == _yes or focused == _no) and not focused.disabled:
+		if focused != null and focused in [_yes, _no, _link, _action] and not focused.disabled:
 			focused.pressed.emit()
 		return true
 	return false
 
 
-func _link_input(event: InputEvent) -> bool:
-	# A3 码-03：↑ 移到卡上的文字钮，↓ 回到是／否。
-	if is_instance_valid(_link):
-		var owner: Control = get_viewport().gui_get_focus_owner()
-		var extra: bool = is_instance_valid(_action)
-		var on_link: bool = owner == _link or (extra and owner == _action)
-		if GameInputActions.pressed(event, &"app_up", true):
-			(_action if extra else _link).grab_focus()
-			return true
-		if GameInputActions.pressed(event, &"app_down", true):
-			_focus_first(false)
-			return true
-		if on_link:
-			if (
-				GameInputActions.pressed(event, &"app_left", true)
-				or GameInputActions.pressed(event, &"app_right", true)
-			):
-				if extra:
-					(_link if owner == _action else _action).grab_focus()
-				else:
-					_focus_first(false)
-				return true
-			if (
-				GameInputActions.pressed(event, &"app_confirm")
-				and not event is InputEventMouseButton
-			):
-				(owner as Button).pressed.emit()
-				return true
-	return false
+func _dock() -> bool:
+	return _spec != null and _spec.ask != null and _spec.ask.id == &"ui:sea.dock.ask"
 
 
 func _k() -> float:
-	return UiScale.factor / 1.5 * (COMPACT if _compact else 1.0)
+	if _dock():
+		# 靠港卡贴锚标，宽度留在半屏以内。窄档内宽容纳两枚 97 单位按钮与沟槽。
+		var width := DisplayLayout.control_safe_rect(get_viewport_rect().size).size.x
+		return clampf(width * 0.4, UiScale.ui_px(248), UiScale.ui_px(360)) / WIDTH
+	var k: float = UiScale.factor / 1.5 * (COMPACT if _compact else 1.0)
+	if UiScale.mobile_layout:
+		var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+		if not _compact and not _business():
+			k = maxf(k, minf(UiScale.device_factor * 0.4, safe.size.y / 825))
+		if deal_card() and _in_facility() and UiScale.is_compact():
+			return DealCard.fit_scale(host.facility_view, safe, k)
+		if _covers_table:
+			k = clampf(k, safe.size.x * 0.28 / WIDTH, safe.size.x * 0.35 / WIDTH)
+	return k
 
 
-## 界面倍率通知（窗口尺寸、DPI 变化；排查 RC-405 时发现的防御修复）。重建会换掉按钮实例，按下与松开落在不同实例上
-## 时 pressed 不发，这次鼠标点击就丢了（Return 不受影响）。倍率没变只重新摆位；变了而正按着按钮，
-## 等松开（pressed 发完）再重建。
+## 触点按下期间延后重建，防止在松开前更换按钮。委托和赌桌还依赖安全区尺寸。
 func _rescale() -> void:
 	if not visible or _spec == null:
 		return
-	if is_equal_approx(UiScale.factor, _built_factor):
+	if (
+		not decision_open()
+		and not UiScale.mobile_layout
+		and is_equal_approx(UiScale.factor, _built_factor)
+	):
 		_fit()
 		return
 	if is_instance_valid(_held):
@@ -228,6 +226,11 @@ func _release_hold() -> void:
 func _rebuild() -> void:
 	_held = null
 	_rescale_pending = false
+	_panel.visible = not decision_open()
+	if decision_open():
+		_built_factor = UiScale.factor
+		host.facility_view.dialogue.present_actions(self)
+		return
 	_build()
 	_built_factor = UiScale.factor
 	for button: Node in _column.find_children("*", "Button", true, false):
@@ -262,7 +265,7 @@ func _card_hints(k: float) -> void:
 	_hints.set_art(_art)
 	if _spec.notice:
 		_hints.show_hints(HdKeyHints.detail_sets(host))
-		_hints.show()
+		_hints.visible = not _hints.items().is_empty()
 		_hints.fit(DisplayLayout.safe_rect(get_viewport_rect().size), k)
 		return
 	var pick: String = host.label(TextRef.ui("archive.choose"))
@@ -279,7 +282,7 @@ func _card_hints(k: float) -> void:
 			&"controller": [["", "← →", pick], ["a", "A", ok], ["b", "B", back]]
 		}
 	)
-	_hints.show()
+	_hints.visible = not _hints.items().is_empty()
 	_hints.fit(DisplayLayout.safe_rect(get_viewport_rect().size), k)
 
 
@@ -299,12 +302,15 @@ func _build() -> void:
 	var style: StyleBoxTexture = ParchmentSkin.panel(_art, k)
 	style.content_margin_left = PAD.x * k
 	style.content_margin_right = PAD.x * k
-	style.content_margin_top = (COMPACT_PAD_Y if _compact else PAD.y) * k
-	style.content_margin_bottom = (COMPACT_PAD_Y if _compact else PAD.y) * k
+	var padding: float = COMPACT_PAD_Y if _compact else PAD.y
+	if deal_card() and _in_facility() and UiScale.is_compact():
+		padding = 26.0
+	if _covers_table and UiScale.touch_probe.call():
+		padding = 36.0 if UiScale.mobile_layout else 22.0
+	style.content_margin_top = padding * k
+	style.content_margin_bottom = padding * k
 	_panel.add_theme_stylebox_override(&"panel", style)
 	_column.add_theme_constant_override(&"separation", roundi(12 * k))
-	# 缺美术解析器（无头用例、切图未就绪）时不挂火漆。
-	# 金额卡、清单卡、纯问句卡（定稿帧 04、14，A2 海上 14、17）顶上挂红蜡封。
 	_seal.visible = (
 		(amount_card() or _spec.layout != ConfirmCardSpec.LAYOUT_AUTO)
 		and not _business()
@@ -316,47 +322,32 @@ func _build() -> void:
 		# 委托卡自带撕边羊皮纸，外框不再垫一层纸。
 		_panel.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
 		_commission(k)
-		_footer(k)
-		_fit()
-		_focus_first(keep_no)
-		return
-	if deal_card():
-		# A3 船-05（定稿帧 23）：子面板区议价卡，三钮由 DealCard 自己排。
+	elif deal_card():
 		DealCard.build(self, k)
-		_fit()
-		_focus_first(keep_no)
-		return
-	if _spec.layout == ConfirmCardSpec.LAYOUT_QUESTION or checklist_card():
-		if checklist_card():
-			_checklist(k)
-		else:
-			_question(k)
-		_footer(k)
-		_fit()
-		_focus_first(keep_no)
-		return
-	if amount_card():
+	elif checklist_card():
+		_checklist(k)
+	elif _spec.layout == ConfirmCardSpec.LAYOUT_QUESTION:
+		_question(k)
+	elif amount_card():
 		_amount_card(k)
+	else:
+		if _spec.kicker != null:
+			_line(host.label(_spec.kicker), KICKER_COLOR, 26, true)
+		if _spec.title_text != null:
+			_line(_name(), ParchmentSkin.INK, 44, true)
+			_rule(k)
+		if _spec.caption != null:
+			var size: int = 28 if _spec.amount >= 0 else 26
+			_line(host.label(_spec.caption), ParchmentSkin.MUTED, size)
+		if not _spec.items.is_empty():
+			_grid(k)
+		if _spec.amount >= 0:
+			_amount(k)
+			_rule(k)
+		if _spec.footnote != null:
+			_line(host.label(_spec.footnote), ParchmentSkin.MUTED, 26)
+	if not deal_card():
 		_footer(k)
-		_fit()
-		_focus_first(keep_no)
-		return
-	if _spec.kicker != null:
-		_line(host.label(_spec.kicker), KICKER_COLOR, 26, true)
-	if _spec.title_text != null:
-		_line(_name(), ParchmentSkin.INK, 44, true)
-		_rule(k)
-	if _spec.caption != null:
-		var size: int = 28 if _spec.amount >= 0 else 26
-		_line(host.label(_spec.caption), ParchmentSkin.MUTED, size)
-	if not _spec.items.is_empty():
-		_grid(k)
-	if _spec.amount >= 0:
-		_amount(k)
-		_rule(k)
-	if _spec.footnote != null:
-		_line(host.label(_spec.footnote), ParchmentSkin.MUTED, 26)
-	_footer(k)
 	_fit()
 	_focus_first(keep_no)
 
@@ -384,7 +375,7 @@ func commission_card() -> bool:
 	return _spec != null and _spec.layout == ConfirmCardSpec.LAYOUT_COMMISSION
 
 
-## 只读委托卡：接委托时那张羊皮纸委托书（CommissionCardPainter）放大到原切图宽居中，下面一个“关闭”。
+## 触屏委托书在关闭键上方完整展示，避免印章落进滚动区。
 func _commission(k: float) -> void:
 	var painter: CommissionCardPainter = CommissionCardPainter.new()
 	painter.width = CommissionCardPainter.CARD_SOURCE.x
@@ -392,6 +383,10 @@ func _commission(k: float) -> void:
 	var card: Control = Control.new()
 	card.name = "CommissionCard"
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if UiScale.mobile_layout:
+		var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+		var room := safe.size.y * 0.73 - maxf(UiScale.target(), ON_SIZE.y * k) - 12 * k
+		k = minf(k, room / painter.card_size(1).y)
 	card.custom_minimum_size = painter.card_size(k)
 	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	card.draw.connect(func() -> void: painter.paint(card, showing, _art, 1.0))
@@ -411,7 +406,6 @@ func _centered() -> bool:
 	return amount_card() or _spec.layout != ConfirmCardSpec.LAYOUT_AUTO
 
 
-## 纯问句卡：左圆章（有图才放）、右问句大字，下面可有一行小字。
 func _question(k: float) -> void:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.name = "QuestionRow"
@@ -419,6 +413,13 @@ func _question(k: float) -> void:
 	_gap(SEAL_SIZE * (0.12 if _compact else 0.3) * k)
 	var side: float = (COMPACT_BADGE if _compact else BADGE_SIZE) * k
 	var picture: Texture2D = _badge_texture()
+	var ask_px := ParchmentSkin.type_px(15) if _dock() else TextFit.font_size(34, k)
+	var prompt := host.label(_spec.ask) if _spec.ask != null else ""
+	if _dock() and picture != null:
+		var room := (WIDTH - PAD.x * 2 - 28) * k - side
+		var font := UiSkinHd.font(true)
+		if font.get_string_size(prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, ask_px).x > room:
+			picture = null
 	if picture != null and _face_badge():
 		# 人物：头像加圆框（A2 海上 14 靠港的参谋）。
 		var holder: Control = Control.new()
@@ -448,12 +449,14 @@ func _question(k: float) -> void:
 	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	text.add_theme_constant_override(&"separation", roundi(8 * k))
 	if _spec.caption != null:
-		# A3 酒-03（主导 11-18）：头像旁的提醒（原版原句，淡墨小一号），下面才是纯问句。
 		var remark: Label = Label.new()
 		remark.name = "Remark"
 		remark.text = host.label(_spec.caption)
 		remark.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		ParchmentSkin.text(remark, ParchmentSkin.MUTED, TextFit.font_size(26, k))
+		var px := ParchmentSkin.type_px(13) if _dock() else TextFit.font_size(26, k)
+		ParchmentSkin.text(remark, ParchmentSkin.MUTED, px)
+		if _dock() and picture == null:
+			remark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		TextFit.apply(remark, TextFit.Mode.WRAP)
 		text.add_child(remark)
 	if _spec.title_text != null:
@@ -466,11 +469,11 @@ func _question(k: float) -> void:
 		text.add_child(speaker)
 	var ask: Label = Label.new()
 	ask.name = "Question"
-	ask.text = host.label(_spec.ask) if _spec.ask != null else ""
+	ask.text = prompt
 	ask.horizontal_alignment = (
 		HORIZONTAL_ALIGNMENT_LEFT if picture != null else HORIZONTAL_ALIGNMENT_CENTER
 	)
-	ParchmentSkin.text(ask, ParchmentSkin.INK, TextFit.font_size(34, k), true)
+	ParchmentSkin.text(ask, ParchmentSkin.INK, ask_px, true)
 	TextFit.apply(ask, TextFit.Mode.WRAP)
 	text.add_child(ask)
 	if _spec.footnote != null:
@@ -479,7 +482,6 @@ func _question(k: float) -> void:
 		note.name = "Footnote"
 		note.text = host.label(_spec.footnote)
 		note.horizontal_alignment = ask.horizontal_alignment
-		# 主导 11-20：正文字号、深墨色，与问句同属正文（只是不加粗）。
 		ParchmentSkin.text(note, ParchmentSkin.INK, TextFit.font_size(ParchmentSkin.BODY, k))
 		text.add_child(note)
 	row.add_child(text)
@@ -613,9 +615,7 @@ func _checklist_total(k: float) -> void:
 	row.add_child(caption)
 	var value: Label = Label.new()
 	value.name = "ChecklistAmount"
-	value.text = (
-		"%s %s" % [DisplayFormat.money(_spec.amount), host.label(TextRef.ui("confirm.unit"))]
-	)
+	value.text = host.label(DisplayFormat.purse(_spec.amount))
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ParchmentSkin.text(value, ParchmentSkin.INK, TextFit.font_size(40, k), true)
 	row.add_child(value)
@@ -678,6 +678,10 @@ func _link_row(k: float) -> void:
 	_link.mouse_entered.connect(_link.grab_focus)
 	_link.focus_entered.connect(_mark)
 	_link.draw.connect(_underline)
+	if UiScale.is_compact():
+		_link.custom_minimum_size = Vector2.ONE * UiScale.target()
+		if _action != null:
+			_action.custom_minimum_size.y = UiScale.target()
 	row.add_child(_link)
 	_column.add_child(row)
 
@@ -726,17 +730,8 @@ func _amount_card(k: float) -> void:
 	var short: bool = short_of_money()
 	var title: Label = Label.new()
 	title.name = "AmountTitle"
-	title.text = (
-		(
-			"%s %s %s"
-			% [
-				host.label(_spec.caption) if _spec.caption != null else "",
-				DisplayFormat.money(_spec.amount),
-				host.label(TextRef.ui("confirm.unit"))
-			]
-		)
-		. strip_edges()
-	)
+	var caption: String = host.label(_spec.caption) if _spec.caption != null else ""
+	title.text = (caption + " " + host.label(DisplayFormat.purse(_spec.amount))).strip_edges()
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ParchmentSkin.text(title, SHORT_INK if short else ParchmentSkin.INK, ceili(34 * k), true)
@@ -772,8 +767,16 @@ func _amount_card(k: float) -> void:
 
 ## 折行后最小高度才定下来，所以跟着 minimum_size_changed 再摆一次。
 func _fit() -> void:
-	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
-	_panel.size = Vector2(minf(maxf(WIDTH * _k(), _question_width()), safe.size.x), 0)
+	if decision_open():
+		return
+	PanelFit.reset(_panel)
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport().get_visible_rect().size)
+	var limit: float = safe.size.x * 0.86 if UiScale.is_compact() else safe.size.x
+	if _dock():
+		limit = minf(limit, WIDTH * _k())
+	elif UiScale.mobile_layout and _covers_table:
+		limit = safe.size.x * 0.35
+	_panel.size = Vector2(minf(maxf(WIDTH * _k(), _question_width()), limit), 0)
 	_panel.position = safe.get_center() - _panel.size * 0.5
 	if place_for.is_valid() and _spec != null:
 		var size: Vector2 = _panel.size.max(_panel.get_combined_minimum_size())
@@ -783,21 +786,56 @@ func _fit() -> void:
 	if deal_card():
 		DealCard.place(self, safe, _k())
 	if _on_table():
-		var card: Vector2 = _panel.size.max(_panel.get_combined_minimum_size())
-		_panel.position = _table().place_card(card, SEAL_SIZE * _k() * 0.4, safe)
-	if is_instance_valid(_formation):
-		# 主导 11-21：卡整张落在左栏内（不骑面板外框），宽取左栏内宽。
-		var area: Rect2 = _formation.card_area(safe)
-		_panel.size = Vector2(area.size.x, 0)
-		var card: Vector2 = _panel.size.max(_panel.get_combined_minimum_size())
-		_panel.position = _formation.card_place(card, SEAL_SIZE * _k() * 0.4, safe)
+		_panel.position = _table().place_card(_panel.size, SEAL_SIZE * _k() * 0.4, safe)
+	if UiScale.is_compact() and not deal_card() and not _covers_table:
+		var edge: Vector2 = (safe.size * Vector2(0.055, 0.08)).ceil()
+		if _seal.visible:
+			edge.y += ceilf(SEAL_SIZE * _k() * 0.4)
+		_panel.position = _panel.position.clamp(safe.position + edge, safe.end - edge - _panel.size)
+	if is_instance_valid(host) and _in_facility() and not deal_card() and not _covers_table:
+		var overhang := SEAL_SIZE * _k() * 0.4 if _seal.visible else 0.0
+		host.clearance.place(_panel, safe, overhang)
 	if is_instance_valid(_seal) and _seal.visible and _art != null:
-		var side: float = SEAL_SIZE * _k()
+		var side: float = SEAL_SIZE * _k() * _panel.scale.x
 		_seal.texture = UiSkinHd.texture(_art, SEAL)
 		_seal.size = Vector2.ONE * side
 		_seal.position = Vector2(
-			_panel.position.x + (_panel.size.x - side) * 0.5, _panel.position.y - side * 0.4
+			_panel.position.x + (_panel.size.x * _panel.scale.x - side) * 0.5,
+			_panel.position.y - side * 0.4
 		)
+
+
+## 长清单只滚正文，底部动作行始终留在纸面内，焦点跟随正文里的操作链接。
+func _scroll_body() -> void:
+	if decision_open():
+		return
+	if not UiScale.is_compact() or not is_visible_in_tree():
+		return
+	var limit: float = DisplayLayout.control_safe_rect(get_viewport_rect().size).size.y * 0.75
+	if _panel.get_combined_minimum_size().y <= limit:
+		return
+	if _column.get_child_count() < 2 or _column.get_child(0) is ScrollContainer:
+		return
+	var footer: Control = _column.get_child(-1) as Control
+	var gap: int = _column.get_theme_constant(&"separation")
+	var room: float = limit - _panel.get_theme_stylebox(&"panel").get_minimum_size().y
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# 使用随内容移动的竖向滑块，不在固定底栏上叠加翻页热区。
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
+	scroll.custom_minimum_size.y = floorf(room - gap - footer.get_combined_minimum_size().y)
+	var body: VBoxContainer = VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override(&"separation", gap)
+	scroll.add_child(body)
+	for child: Node in _column.get_children():
+		if child != footer:
+			child.reparent(body, false)
+	_column.add_child(scroll)
+	_column.move_child(scroll, 0)
+	_panel.size.y = 0
 
 
 func _name() -> String:
@@ -877,23 +915,21 @@ func _amount(k: float) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_END
 	row.add_theme_constant_override(&"separation", roundi(24 * k))
 	var value: Label = Label.new()
-	value.text = DisplayFormat.money(_spec.amount)
+	value.text = host.label(DisplayFormat.purse(_spec.amount))
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ParchmentSkin.text(value, AMOUNT_COLOR, ceili(80 * k), true)
+	TextFit.apply(value, TextFit.Mode.SHRINK, 0.5)
 	row.add_child(value)
-	var unit: Label = Label.new()
-	unit.text = host.label(TextRef.ui("confirm.unit"))
-	unit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ParchmentSkin.text(unit, ParchmentSkin.INK, ceili(32 * k), true)
-	row.add_child(unit)
 	_column.add_child(row)
 
 
 func _footer(k: float) -> void:
 	var row: HBoxContainer = HBoxContainer.new()
-	# 金额卡、纯问句卡、清单卡（定稿帧 04、14）两钮居中，问句已在卡内；其余卡靠右，左边放问句。
 	var centered: bool = _centered()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER if centered else BoxContainer.ALIGNMENT_END
-	row.add_theme_constant_override(&"separation", roundi((40 if centered else 20) * k))
+	var gap := UiScale.ui_px(8) if _dock() else roundi((40 if centered else 20) * k)
+	row.add_theme_constant_override(&"separation", gap)
 	if _spec.ask != null and (not centered or amount_card()):
 		var ask: Label = Label.new()
 		ask.text = host.label(_spec.ask)
@@ -918,6 +954,12 @@ func _button(text: String, value: int) -> Button:
 	button.text = text
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.pressed.connect(func() -> void: host.submit(Choice.answer(value)))
+	if _dock():
+		var role := &"brass" if value == ConfirmCardSpec.YES else &"ivory"
+		HdWidgets.dress_action(button, _art, role, ParchmentSkin.type_px(16))
+		var height := ceilf(44 * UiScale.ui_unit())
+		var ratio := 2.2 if WIDTH * _k() < UiScale.ui_px(348) else 3.2
+		button.custom_minimum_size = Vector2(ceilf(height * ratio), height)
 	button.focus_entered.connect(_mark)
 	button.mouse_entered.connect(
 		func() -> void:
@@ -927,26 +969,32 @@ func _button(text: String, value: int) -> Button:
 	return button
 
 
-## 有焦点的是金色主按钮，另一个是细线框。
+## 靠港与议价卡保持按钮材质，其余卡用焦点标主钮。
 func _mark() -> void:
-	if deal_card():
-		# 议价卡三钮样式固定（金“成交”、木“还价”），不随焦点换钮。
+	if decision_open() or deal_card() or _dock():
 		return
 	var k: float = _k()
 	for button: Button in [_yes, _no]:
 		if not is_instance_valid(button):
 			continue
 		var selected: bool = button.has_focus() and not button.disabled
-		# 定稿帧 14（主导 11-20）：检查不过的“是”画成看得见的灰钮（金钮的禁用切图），
-		# 不用细框钮的禁用态——那张中间透明，和纸面混成一片。
+		# 被禁用的“是”用灰钮，避免细框与纸面混在一起。
 		var grey: bool = button.disabled and _spec.yes_blocked
 		var kind: String = "primary" if selected or grey else "quiet"
 		if _business():
 			HdWidgets.style_button(button, _art, &"primary" if selected else &"secondary", k)
 			button.custom_minimum_size = Vector2(246, 68) * k
+			if UiScale.touch_probe.call():
+				button.custom_minimum_size.y = maxf(UiScale.target(), button.custom_minimum_size.y)
+			button.custom_minimum_size = UiScale.text_minimum(button.custom_minimum_size)
 			continue
-		ParchmentSkin.button(button, _art, kind, ceili(30 * k))
+		var minimum := ceili(12 * UiScale.device_factor) if UiScale.mobile_layout else 0
+		ParchmentSkin.button(button, _art, kind, maxi(minimum, ceili(30 * k)))
 		if grey:
 			button.add_theme_color_override(&"font_disabled_color", GREY_TEXT)
 		button.custom_minimum_size = (ON_SIZE if selected else OFF_SIZE) * k
-		# 未选中的细框钮与选中金钮同为深墨字（ParchmentSkin.button 已给），不另压淡色。
+		if UiScale.mobile_layout:
+			if amount_card():
+				SystemPage.touch_action(button, ON_SIZE * k, 3.0)
+			else:
+				button.custom_minimum_size = UiScale.text_minimum(ON_SIZE * k)

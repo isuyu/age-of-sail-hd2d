@@ -269,7 +269,7 @@ func test_market_rate_table_layout_in_both_locales() -> void:
 		var header: String = text.plain(TextRef.of(MarketRateFlow.HEADER))
 		assert_eq(lines[1], header + "\t\t" + header)
 		assert_eq(lines[2], "甲甲\t120\t80\t\t乙\t----\t75")
-		assert_eq(lines[3], "丙丙丙\t1500\t1400\t\t")
+		assert_eq(lines[3], "丙丙丙\t1,500\t1,400\t\t")
 		assert_eq(lines[4], "\t\t", "不足 4 行只剩空栏（表格里不画）")
 		assert_eq(Diagnostics.history().size(), 0, str(Diagnostics.history()))
 

@@ -93,25 +93,17 @@ func test_port_support_card() -> void:
 	var support: Array = ctx.state.port(0).support
 	for nation: int in support.size():
 		support[nation] = 10 * (nation + 1)
-	var spec: InfoCardSpec = LodgePortInfoFlow.card(ctx, 0)
+	var spec: PortInfoCard = PortInfoCard.build(ctx, 0)
 	var world: WorldService = ctx.services.world
 	var owner: int = world.get_port_owner(0)
-	assert_eq(spec.crest, LodgePortInfoFlow.flag(owner), "标题旁是所属国旗")
-	assert_eq(spec.placement, InfoCardSpec.PLACE_PANEL)
-	var kinds: Array = spec.sections.map(func(part: Dictionary) -> StringName: return part["kind"])
-	assert_eq(
-		kinds, [InfoCardSpec.PAIRS, InfoCardSpec.RULE, InfoCardSpec.TABLE, InfoCardSpec.LINES]
-	)
-	var table: Array = spec.sections[2]["rows"]
-	assert_eq(table.size(), mini(support.size(), 6), "六国各一行")
-	var first: Dictionary = table[0]
-	var icon: StringName = first["icon"]
-	var value: int = first["value"]
-	assert_eq(icon, &"flag.portugal")
-	assert_eq(value, 10)
-	var note: Array = spec.sections[3]["rows"]
-	var line: TextRef = note[0]
-	assert_eq(line.id, &"ui:lodge.support.note")
+	assert_eq(spec.crest, PortInfoCard.emblem(owner), "标题旁是所属国旗")
+	assert_eq(spec.placement, InfoCardSpec.PLACE_CENTER)
+	assert_eq(spec.countries.size(), mini(support.size(), 6), "六国各一行")
+	var first: PortInfoCard.Country = spec.countries[0]
+	assert_eq(first.icon, &"flag.portugal")
+	var text: TextService = TextService.load_from("res://content/text")
+	assert_eq(text.plain(first.value), "10%")
+	assert_eq(spec.support_note.id, &"ui:lodge.support.note")
 
 
 ## A3 旅-06：雇用金额卡写每月工资合计“现在 → 雇后”，不写现有与付后现金（工资按月付）。

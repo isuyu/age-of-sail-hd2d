@@ -1,5 +1,5 @@
 # 共用地图面板（docs/research/map-item-window.md §6.2）：把世界地形的一块方形窗口画成羊皮纸地图，
-# 叠上标记，按任意键、点鼠标或手柄任意键关闭。宝图（背包“使用”藏宝图，core 事件 world.map_fragment）
+# 叠上标记。宝图按键或点击即关，海港图还能点设施寻路。宝图（背包“使用”藏宝图，core 事件 world.map_fragment）
 # 是第一个用户；情报第 9 项海港地图（open_city，现代化改动）画整张城市图；海图（MENU26 第 7 项）将来也用它。
 # 宝图画法照原版 22F76：2×2 世界区块（48×48 格），所有发现物地点画朱红 X，港口一律抹成陆地，没有文字；
 # 淡入、等键、淡出。只画面：不读写游戏状态、不做规则判断、不碰随机（地形与发现物只读）。
@@ -7,6 +7,7 @@ class_name MapPanel
 extends CanvasLayer
 
 signal closed
+signal destination_picked(cell: Vector2i, label: String)
 
 const LAYER: int = 30
 ## 原版 24 格一个世界区块；宝图取 2×2。
@@ -27,6 +28,7 @@ const MAP_HEIGHT_RATIO: float = 0.8
 ## A2 城市 07：海港地图让出的顶栏高度（1920 像素，顶栏 16＋72＋留白 16）。
 const TOP_CLEAR: float = 104.0
 const DIM_ALPHA: float = 0.6
+const MOBILE_DIM_ALPHA: float = 0.72
 ## 关闭钮细框的边长占纸边留白宽度的比例（1920 档留白 48、框 36；1280 档 32、24）。
 const CLOSE_BOX: float = 0.75
 ## 纸框内线离纸框外沿的距离占留白宽度的比例（1920 档约 5 像素）；细框在地图右缘到内线之间居中。
@@ -45,12 +47,12 @@ const LABEL_SIZE: float = 15.0
 const LABEL_BACK: Color = Color(0.12, 0.08, 0.04, 0.82)
 const LABEL_EDGE: Color = Color("c9a45c")
 const LABEL_TEXT: Color = Color("f4e7c6")
-## 目标牌：铜牌底、深色字，内描一圈深线，下边伸出尖角压到门位，门上一颗铜钉。
+## 目标牌使用铜牌底和深色字。门位与被挪开的名牌之间用细线相连。
 const GOAL_BACK: Color = Color("e2b558")
 const GOAL_EDGE: Color = Color("4a2c10")
 const GOAL_TEXT: Color = Color("2c1a08")
-## 尖角长（设计稿像素）。
-const GOAL_TAIL: float = 12.0
+## 指针区域 0 不操作，1 关闭钮，2 纸外，从 3 起按 labels 的顺序编号。
+const FIRST_LABEL: int = 3
 const NO_CELL: Vector2i = Vector2i(-1, -1)
 
 const PAPER_SHADER: Shader = preload("res://game/ui/map/map_paper.gdshader")
@@ -77,19 +79,31 @@ var _dim: ColorRect
 var _frame: Panel
 var _title: Label
 var _footer: Label
-## A2 城市 07（主导 11-18）：海港地图右上角关闭钮（任意键、点任意处照旧也能关）。
+## 海港地图右上角关闭钮。触屏由面板统一处理短点，桌面保留原按键与鼠标操作。
 ## 钮本身是透明的点击热区（铺满纸边留白那一条）；可见的细框（_close_box，只在悬停、按下时出现）
 ## 和 × 字（_close_mark）是它的子节点，不吃鼠标（RC-407）。
 var _close_button: Button
+var _badge: TextureRect
+var _pointer: int = -1
+var _start: Vector2
+var _zone: int = 0
 var _close_box: Panel
 var _close_mark: Label
 ## 关闭钮各状态的细框贴图（ParchmentSkin 的 quiet 钮）。
 var _close_styles: Dictionary = {}
 var _map: TextureRect
 var _marks: Control
+var _label_boxes: Array[Rect2] = []
+var _pins: Array[Vector2] = []
+var _flags: Array[Rect2] = []
+var _hover: int = 0
 var _open: bool = false
 var _accept_at: int = 0
 var _tween: Tween
+
+
+static func footer_key() -> String:
+	return "harbor_map.footer.touch" if UiScale.mobile_layout else "harbor_map.footer.desktop"
 
 
 func _init() -> void:
@@ -103,7 +117,6 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_root)
 	_dim = ColorRect.new()
-	_dim.color = Color(0, 0, 0, DIM_ALPHA)
 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_dim)
 	_frame = Panel.new()
@@ -125,7 +138,13 @@ func _ready() -> void:
 	_close_button.flat = true
 	_close_button.focus_mode = Control.FOCUS_NONE
 	_close_button.hide()
-	_close_button.pressed.connect(close)
+	_close_button.pressed.connect(_desktop_close)
+	_badge = TextureRect.new()
+	_badge.name = "Badge"
+	_badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_close_button.add_child(_badge)
 	_close_button.draw.connect(_close_state)
 	_close_box = Panel.new()
 	_close_box.name = "Box"
@@ -200,6 +219,9 @@ func open_city(map: CityMapDef, tiles: Image, at: Vector2i, names: Array[Diction
 
 
 func _show() -> void:
+	_pointer = -1
+	_zone = 0
+	_hover = 0
 	_apply_skin()
 	_open = true
 	_accept_at = Time.get_ticks_msec() + ACCEPT_DELAY_MS
@@ -220,13 +242,16 @@ func close() -> void:
 	closed.emit()
 
 
-## 松开后再按任意键、点鼠标、触屏或手柄任意键关闭（原版 0FEA:3359）；打开期间吞掉所有输入。
+## 海港图单独处理指针，宝图保留任意点击关闭。两种地图均可按键或手柄关闭。
 ## 例外（RC-407）：指到右上角关闭钮上的鼠标移动与点击放给按钮自己，它才有悬停、按下态，
 ## 点它走按钮的 pressed；防误触期内的点击照旧吞掉。
 func _input(event: InputEvent) -> void:
 	if not _open:
 		return
 	var guarded: bool = Time.get_ticks_msec() < _accept_at
+	if _city and _city_pointer(event, guarded):
+		get_viewport().set_input_as_handled()
+		return
 	if _on_close_button(event) and not (guarded and event is InputEventMouseButton):
 		return
 	get_viewport().set_input_as_handled()
@@ -235,8 +260,143 @@ func _input(event: InputEvent) -> void:
 	close()
 
 
+func _desktop_close() -> void:
+	if not UiScale.mobile_layout and Time.get_ticks_msec() >= _accept_at:
+		close()
+
+
+## 徽章优先，纸内只认设施；相邻热区重合时优先牌面，再按与门钉或牌面的距离选最近的。
+func _hit_zone(point: Vector2) -> int:
+	if _close_button.visible:
+		var box: Rect2 = _close_button.get_global_rect()
+		var reach: float = maxf(0, ceilf(48 * UiScale.device_factor) - box.size.x)
+		if (
+			box
+			. grow_side(SIDE_RIGHT, reach)
+			. grow_individual(0, reach * 0.5, 0, reach * 0.5)
+			. has_point(point)
+		):
+			return 1
+	if _map.get_global_rect().has_point(point):
+		return _facility_zone(point)
+	if (
+		_frame.get_global_rect().has_point(point)
+		or (_title.visible and _title.get_global_rect().has_point(point))
+	):
+		return 0
+	return 2
+
+
+func _facility_zone(point: Vector2) -> int:
+	var hit: int = 0
+	var best: float = INF
+	var hot := Vector2.ONE * ceilf(40 * UiScale.device_factor)
+	for index: int in _label_boxes.size():
+		var box: Rect2 = _label_boxes[index]
+		if box.has_point(point) or _flags[index].has_point(point):
+			return FIRST_LABEL + index
+		var reach: Vector2 = box.size.max(hot)
+		var distance: float = INF
+		if Rect2(box.get_center() - reach * 0.5, reach).has_point(point):
+			distance = point.distance_squared_to(point.clamp(box.position, box.end))
+		if Rect2(_pins[index] - hot * 0.5, hot).has_point(point):
+			distance = minf(distance, point.distance_squared_to(_pins[index]))
+		if distance < best:
+			best = distance
+			hit = FIRST_LABEL + index
+	return hit
+
+
+func _pick_destination(label: Dictionary) -> void:
+	# 关图后 wait_continue 才会把输入交回街景或情报菜单。
+	await close()
+	if not _open:
+		destination_picked.emit(label["cell"], label["text"])
+
+
+func _city_pointer(event: InputEvent, guarded: bool) -> bool:
+	var point: Vector2
+	var index: int = -2
+	var moving: bool = false
+	var canceled: bool = false
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		point = touch.position
+		index = touch.index
+		canceled = touch.canceled
+	elif event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		point = drag.position
+		index = drag.index
+		moving = true
+	elif event is InputEventMouse:
+		# 真触摸与模拟鼠标不能各提交一次。模拟事件即使先到也只吞掉。
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return true
+		point = (event as InputEventMouse).position
+		moving = event is InputEventMouseMotion
+		# 桌面 × 仍由原生按钮接管；纸外按下和右键仍立即关闭。
+		if not UiScale.mobile_layout and _pointer == -1 and _on_close_button(event):
+			if _hover >= FIRST_LABEL:
+				_hover = 0
+				_marks.queue_redraw()
+			return false
+		if (
+			event is InputEventMouseButton
+			and (event as InputEventMouseButton).button_index != MOUSE_BUTTON_LEFT
+		):
+			return UiScale.mobile_layout
+		if (
+			not UiScale.mobile_layout
+			and event.is_pressed()
+			and not moving
+			and _hit_zone(point) == 2
+		):
+			return false
+		canceled = event.is_canceled()
+	else:
+		return false
+	var previous: int = _zone
+	if moving and index == -2:
+		var hover: int = _hit_zone(point)
+		if hover != _hover:
+			_hover = hover
+			_marks.queue_redraw()
+	if guarded or canceled:
+		_pointer = -1
+		_zone = 0
+	elif not moving and event.is_pressed():
+		if _pointer == -1:
+			_pointer = index
+			_start = point
+			_zone = _hit_zone(point)
+		else:
+			_zone = 0
+	elif index == _pointer:
+		if _start.distance_to(point) >= 16 * UiScale.device_factor:
+			_zone = 0
+		if not moving:
+			_pointer = -1
+			var accepted: int = _zone if _zone == _hit_zone(point) else 0
+			_zone = 0
+			if accepted >= FIRST_LABEL:
+				_pick_destination(labels[accepted - FIRST_LABEL])
+			elif accepted != 0:
+				close()
+	if previous != _zone:
+		_marks.queue_redraw()
+	_badge.modulate = Color(1.2, 1.15, 1.05) if _zone == 1 else Color.WHITE
+	return true
+
+
 ## 细框跟着钮的状态换：常态不画，悬停、按下各用 quiet 钮的贴图。
 func _close_state() -> void:
+	if _badge.visible:
+		_badge.modulate = (
+			Color.WHITE
+			if _close_button.get_draw_mode() == BaseButton.DRAW_NORMAL and _zone != 1
+			else Color(1.2, 1.15, 1.05)
+		)
 	var style: StyleBox = _close_styles.get(_close_button.get_draw_mode())
 	if style == null:
 		style = StyleBoxEmpty.new()
@@ -383,16 +543,91 @@ func _draw_marks() -> void:
 		_cross(box, HD_MARK, stroke)
 
 
-## 设施名画在门位上方的深色小牌上，目标牌最后画、压在别的牌上面；
-## 玩家站位（精灵左上格，两格宽、两脚在下一行）画红点加深色描边。
+## 按实际字宽排一次，绘制和指针命中共用结果。门钉、玩家金环和目标红旗也要留位。
+func _layout_labels() -> void:
+	_label_boxes.clear()
+	_pins.clear()
+	_flags.clear()
+	if not _city or cells.x <= 0 or labels.is_empty():
+		return
+	var scale: float = _map.size.x / float(cells.x)
+	var font: Font = UiSkinHd.font(false)
+	var size: int = maxi(12, roundi(UiScale.px(LABEL_SIZE)))
+	var gap: float = maxf(4, UiScale.px(4))
+	var bounds: Rect2 = _map.get_rect().grow(-gap)
+	var blocked: Array[Rect2] = []
+	for label: Dictionary in labels:
+		var cell: Vector2i = label["cell"]
+		var pin := _map.position + (Vector2(cell) + Vector2.RIGHT) * scale
+		_pins.append(pin)
+		blocked.append(Rect2(pin, Vector2.ZERO).grow(UiScale.px(6)))
+	if player != NO_CELL:
+		var feet := _map.position + (Vector2(player) + Vector2(1, 1.5)) * scale
+		blocked.append(Rect2(feet, Vector2.ZERO).grow(UiScale.px(MARKER * 0.42)))
+	var seal: Texture2D = _marker("goal")
+	for index: int in labels.size():
+		var label: Dictionary = labels[index]
+		var text: String = label["text"]
+		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var flag: float = UiScale.px(MARKER) if seal != null and label.get("goal", false) else 0.0
+		var span := Vector2(
+			ceilf(width) + UiScale.px(12), ceilf(font.get_height(size)) + UiScale.px(4) + flag
+		)
+		var origin := _pins[index] - Vector2(span.x * 0.5, span.y + UiScale.px(7))
+		var box := _place_label(Rect2(origin.round(), span), bounds, blocked)
+		blocked.append(box.grow(gap))
+		var top := Vector2(box.get_center().x - flag * 0.5, box.position.y)
+		_flags.append(Rect2(top, Vector2.ONE * flag))
+		_label_boxes.append(box.grow_side(SIDE_TOP, -flag))
+
+
+## 最近空位必在原坐标或已有矩形的边缘。按行试探，优先保留牌子原来的位置。
+static func _place_label(wanted: Rect2, bounds: Rect2, blocked: Array[Rect2]) -> Rect2:
+	var limit := bounds.end - wanted.size
+	var best := Rect2(wanted.position.clamp(bounds.position, limit), wanted.size)
+	var rows: Array[float] = [best.position.y]
+	for other: Rect2 in blocked:
+		rows.append(other.position.y - wanted.size.y)
+		rows.append(other.end.y)
+	var least: float = INF
+	for y: float in rows:
+		if y < bounds.position.y or y > limit.y or absf(y - wanted.position.y) >= least:
+			continue
+		var columns: Array[float] = [clampf(wanted.position.x, bounds.position.x, limit.x)]
+		for other: Rect2 in blocked:
+			if y < other.end.y and y + wanted.size.y > other.position.y:
+				columns.append(other.position.x - wanted.size.x)
+				columns.append(other.end.x)
+		for x: float in columns:
+			if x < bounds.position.x or x > limit.x:
+				continue
+			var candidate := Rect2(Vector2(x, y), wanted.size)
+			var distance := candidate.position.distance_to(wanted.position)
+			if distance >= least or blocked.any(candidate.intersects):
+				continue
+			best = candidate
+			least = distance
+			if least == 0:
+				return best
+	return best
+
+
 func _draw_city_marks() -> void:
 	if cells.x <= 0:
 		return
 	var scale: float = _map.size.x / float(cells.x)
-	for goal: bool in [false, true]:
-		for label: Dictionary in labels:
-			if label.get("goal", false) == goal:
-				_draw_label(label, scale)
+	# 引线先画，跨过其他设施时始终在牌面下方。
+	for index: int in _label_boxes.size():
+		var pin: Vector2 = _pins[index]
+		var box: Rect2 = _label_boxes[index]
+		var base := pin.clamp(box.position, box.end)
+		var line: float = UiScale.px(1)
+		_marks.draw_line(pin, base, GOAL_EDGE, line * 3, true)
+		_marks.draw_line(pin, base, GOAL_BACK, line, true)
+		_marks.draw_circle(pin, UiScale.px(4), GOAL_EDGE)
+		_marks.draw_circle(pin, UiScale.px(3), GOAL_BACK)
+	for index: int in _label_boxes.size():
+		_draw_label(index)
 	if player.x < 0 or player.y < 0:
 		return
 	var feet: Vector2 = _map.position + (Vector2(player) + Vector2(1.0, 1.5)) * scale
@@ -416,67 +651,34 @@ func _marker(kind: String) -> Texture2D:
 	return HdWidgets._texture(art, "harbor_map.marker." + kind)
 
 
-func _draw_label(label: Dictionary, scale: float) -> void:
+func _draw_label(index: int) -> void:
+	var box: Rect2 = _label_boxes[index]
+	var text: String = labels[index]["text"]
 	var font: Font = UiSkinHd.font(false)
 	var size: int = maxi(12, roundi(UiScale.px(LABEL_SIZE)))
-	var pad: Vector2 = Vector2(UiScale.px(6), UiScale.px(2))
-	var cell: Vector2i = label["cell"]
-	var text: String = label["text"]
-	var goal: bool = label.get("goal", false)
-	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var height: float = font.get_height(size)
-	var center: Vector2 = _map.position + (Vector2(cell) + Vector2(1.0, 0.0)) * scale
-	var lift: float = scale * 0.5
-	if goal:
-		lift = maxf(lift, UiScale.px(GOAL_TAIL))
-	var box: Rect2 = Rect2(
-		center - Vector2(width / 2.0 + pad.x, height + pad.y * 2.0 + lift),
-		Vector2(width + pad.x * 2.0, height + pad.y * 2.0)
-	)
-	var seal: Texture2D = _marker("goal") if goal else null
-	if goal and seal == null:
-		_draw_goal_plate(box, center)
-	else:
-		_marks.draw_rect(box, LABEL_BACK)
-		_marks.draw_rect(box, LABEL_EDGE, false, maxf(1.0, UiScale.px(1)))
-	if seal != null:
-		# A2 城市 07：目标设施名牌照常，牌子正上方插一面红旗（harbor_map.marker.goal）。
-		# 主导 11-20：原先压在牌子右侧，会盖住相邻设施名（里斯本“酒馆”），改到上方居中。
-		var side: float = UiScale.px(MARKER)
-		var at: Vector2 = Vector2(box.get_center().x - side * 0.5, box.position.y - side * 0.95)
-		_marks.draw_texture_rect(seal, Rect2(at, Vector2.ONE * side), false)
-		goal = false
+	var goal: bool = labels[index].get("goal", false)
+	var pressed := _zone == FIRST_LABEL + index
+	var lit := pressed or _hover == FIRST_LABEL + index
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = GOAL_BACK if goal or pressed else LABEL_BACK
+	plate.border_color = GOAL_EDGE if goal else LABEL_EDGE
+	if lit:
+		plate.border_color = LABEL_TEXT
+	plate.set_border_width_all(ceili(UiScale.px(2 if lit else 1)))
+	plate.set_corner_radius_all(ceili(UiScale.px(5)))
+	_marks.draw_style_box(plate, box)
+	if _flags[index].has_area():
+		_marks.draw_texture_rect(_marker("goal"), _flags[index], false)
+	var baseline := box.get_center().y + (font.get_ascent(size) - font.get_descent(size)) * 0.5
 	_marks.draw_string(
 		font,
-		box.position + Vector2(pad.x, pad.y + font.get_ascent(size)),
+		Vector2(box.position.x, baseline),
 		text,
-		HORIZONTAL_ALIGNMENT_LEFT,
-		-1,
+		HORIZONTAL_ALIGNMENT_CENTER,
+		box.size.x,
 		size,
-		GOAL_TEXT if goal else LABEL_TEXT
+		GOAL_TEXT if goal or pressed else LABEL_TEXT
 	)
-
-
-## 铜牌：牌身和尖角是一个外形，先画深色外缘再画铜色，门位上压一颗铜钉。
-func _draw_goal_plate(box: Rect2, tip: Vector2) -> void:
-	var line: float = maxf(1.0, UiScale.px(1))
-	var half: float = UiScale.px(GOAL_TAIL) * 0.7
-	var neck: float = clampf(tip.x, box.position.x + half, box.end.x - half)
-	var edge: float = line * 2.0
-	_marks.draw_rect(box.grow(edge), GOAL_EDGE)
-	_marks.draw_colored_polygon(_goal_tail(box.end.y + edge, neck, half + edge, tip), GOAL_EDGE)
-	_marks.draw_rect(box, GOAL_BACK)
-	_marks.draw_colored_polygon(
-		_goal_tail(box.end.y, neck, half, tip - Vector2(0, edge)), GOAL_BACK
-	)
-	_marks.draw_rect(box.grow(-line), GOAL_EDGE, false, line)
-	var stud: float = UiScale.px(3)
-	_marks.draw_circle(tip, stud + edge, GOAL_EDGE)
-	_marks.draw_circle(tip, stud, GOAL_BACK)
-
-
-static func _goal_tail(top: float, neck: float, half: float, tip: Vector2) -> PackedVector2Array:
-	return PackedVector2Array([Vector2(neck - half, top), Vector2(neck + half, top), tip])
 
 
 func _cross(box: Rect2, color: Color, width: float) -> void:
@@ -506,12 +708,19 @@ func _apply_skin() -> void:
 		ParchmentSkin.text(_close_mark, ParchmentSkin.INK, 16, true)
 		_close_mark.add_theme_color_override(&"font_outline_color", ParchmentSkin.INK)
 		_close_mark.add_theme_constant_override(&"outline_size", roundi(UiScale.px(2)))
+		_badge.texture = HdWidgets._texture(art, "harbor_map.close_badge")
+		_badge.visible = _badge.texture != null
+		_close_box.visible = not _badge.visible
+		_close_mark.visible = not _badge.visible
 		_close_button.visible = true
 		_close_state()
 		# A2 城市 07：海港地图换羊皮纸大面板，顶上卷轴写“海港地图”。
-		_frame.add_theme_stylebox_override(
-			&"panel", HdPaper.panel(art, UiScale.factor / 1.5, Vector2.ZERO)
-		)
+		var paper: StyleBoxTexture = HdPaper.panel(art, UiScale.factor / 1.5, Vector2.ZERO)
+		var texture: Texture2D = HdWidgets._texture(art, "harbor_map.parchment_bg")
+		if texture != null:
+			paper = StyleBoxTexture.new()
+			paper.texture = texture
+		_frame.add_theme_stylebox_override(&"panel", paper)
 		if not title.is_empty() and HdWidgets.has_cut(art, "panel.title_scroll"):
 			var k: float = UiScale.factor / 1.5
 			_title.add_theme_stylebox_override(&"normal", HdPaper.scroll(art, k))
@@ -537,6 +746,7 @@ func _layout() -> void:
 	var view: Rect2 = _root.get_viewport_rect()
 	# 不用锚点：尺寸随视口在这里手动给（锚点控件改尺寸会触发引擎告警）。
 	_root.size = view.size
+	_dim.color = Color(0, 0, 0, MOBILE_DIM_ALPHA if UiScale.mobile_layout else DIM_ALPHA)
 	_dim.size = view.size
 	var side: float = floorf(view.size.y * MAP_HEIGHT_RATIO)
 	var paper_top: float = -1.0
@@ -552,9 +762,27 @@ func _layout() -> void:
 		var room: float = view.size.y - top - UiScale.px(24)
 		side = minf(side, floorf(room - head - tail))
 		paper_top = top + floorf((room - head - side - tail) * 0.5) + head
+	var center: Vector2 = view.get_center()
+	if UiScale.is_compact() or (UiScale.is_tablet() and _city):
+		var safe: Rect2 = DisplayLayout.control_safe_rect(view.size)
+		var pad: float = UiScale.px(32 if _city and _title.visible else 18)
+		var lift: float = HdSubPanel.TITLE_HEIGHT * UiScale.factor / 3 if _title.visible else 0.0
+		var foot: float = (
+			_footer.get_combined_minimum_size().y + UiScale.px(8) if _footer.visible else 0.0
+		)
+		var top: float = maxf(
+			safe.size.y * 0.08, TOP_CLEAR * UiScale.factor / 1.5 if _city else 0.0
+		)
+		if UiScale.is_tablet():
+			top += 12.0 * UiScale.factor / 1.5
+		var room: float = safe.size.y * 0.92 - top
+		var width: float = safe.size.x * 0.88 - 2 * maxf(ceilf(48 * UiScale.device_factor), pad)
+		side = floorf(minf(room - lift - foot - 2 * pad, width * cells.y / maxf(1, cells.x)))
+		center = safe.get_center()
+		paper_top = safe.position.y + top + floorf((room - side + lift - foot) / 2)
 	var size: Vector2 = Vector2(side * cells.x / maxf(1.0, cells.y), side)
 	_map.size = size
-	_map.position = ((view.size - size) / 2.0).floor()
+	_map.position = (center - size * 0.5).floor()
 	if paper_top >= 0.0:
 		_map.position.y = paper_top
 	_marks.position = Vector2.ZERO
@@ -563,8 +791,12 @@ func _layout() -> void:
 	if _city and _title.visible:
 		# 羊皮纸边比深底框宽，四周多让一些，卷轴压在顶边上。
 		margin = UiScale.px(32)
-	_frame.position = _map.position - Vector2(margin, margin)
-	_frame.size = size + Vector2(margin, margin) * 2.0
+	# 徽章贴在右上纸边，两侧留白等宽。平板保留原可见尺寸，_hit_zone 补足 48 点。
+	var rim: float = margin
+	if UiScale.mobile_layout and _close_button.visible:
+		rim = maxf(margin, ceilf(48 * UiScale.device_factor))
+	_frame.position = _map.position - Vector2(rim, margin)
+	_frame.size = size + Vector2(rim, margin) * 2.0
 	if _footer.visible:
 		# 底边多留一行写说明。
 		var line: float = _footer.get_combined_minimum_size().y + UiScale.px(8)
@@ -585,8 +817,17 @@ func _layout() -> void:
 		var shut: float = roundf(margin * CLOSE_BOX)
 		var room: float = margin - roundf(margin * CLOSE_BORDER)
 		var inset: Vector2 = Vector2(floorf((room - shut) * 0.5), floorf((margin - shut) * 0.5))
-		_close_button.size = Vector2(margin, margin)
+		_close_button.size = Vector2.ONE * UiScale.menu_height(margin)
 		_close_button.position = Vector2(_map.position.x + size.x, ceilf(_map.position.y) - inset.y)
+		if UiScale.mobile_layout:
+			var hot: float = maxf(UiScale.target(), ceilf(48 * UiScale.device_factor))
+			if UiScale.is_compact():
+				_close_button.size = Vector2.ONE * hot
+			_close_button.position.y = ceilf(_frame.position.y + (hot - _close_button.size.y) * 0.5)
+			shut = roundf(_close_button.size.y * 0.80)
+			inset = ((_close_button.size - Vector2.ONE * shut) * 0.5).floor()
+		_badge.position = inset
+		_badge.size = Vector2.ONE * shut
 		_close_box.position = inset
 		_close_box.size = Vector2(shut, shut)
 		_close_mark.add_theme_font_size_override(&"font_size", roundi(margin * CLOSE_MARK))
@@ -595,6 +836,7 @@ func _layout() -> void:
 	var paper: ShaderMaterial = _map.material as ShaderMaterial
 	if paper != null:
 		paper.set_shader_parameter(&"screen_size", size)
+	_layout_labels()
 	_marks.queue_redraw()
 
 

@@ -47,10 +47,13 @@ static func run(
 		if not entries[choice.value].enabled:
 			continue
 		var action: StringName = ACTIONS[choice.value]
+		if voyage != null and action in [&"anchor", &"port_call", &"landing"]:
+			voyage.cancel_intercept()
 		if action == &"anchor":
 			if voyage != null:
 				voyage.auto_landing_cell = Vector2i(-1, -1)
 			ControlRules.toggle_anchor(ctx.state.voyage)
+			ctx.events.emit(&"voyage.resume")
 			return FlowResult.make()
 		if action in [&"port_call", &"landing"]:
 			var result: FlowResult = FlowResult.make()

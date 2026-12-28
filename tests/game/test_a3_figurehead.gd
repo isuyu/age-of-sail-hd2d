@@ -1,7 +1,7 @@
 # 验收：无（A3 船-13 船首像名单＋详情卡与购买确认卡，界面改动；价格、扣款、钱不够照原版）
 # 定稿帧 25：名单行尾价格、已装那款“已装备”淡墨灰显，详情卡图＋名字＋价格，无图退回文字卡。
 # 定稿帧 26：购买确认卡标题“给××装上××？”，细线下价格大字与付后现金。
-extends GutTest
+extends HdReleaseTest
 
 ## 美术索引里一定没有的船首像序号（原版只有 0–9）。
 const MISSING: int = 9999
@@ -11,7 +11,8 @@ var art: ArtResolver
 
 
 func before_each() -> void:
-	GameInputActions.register()
+	screen = Vector2i(1920, 1080)
+	await super.before_each()
 	UiScale.configure(1.0, 100, Vector2(1920, 1080))
 	art = HdMenuLayout.art
 	HdMenuLayout.art = ArtResolver.new()
@@ -25,7 +26,7 @@ func after_each() -> void:
 	if host.active:
 		host.release_for_quit()
 	HdMenuLayout.art = art
-	await get_tree().process_frame
+	await super.after_each()
 
 
 ## 美术索引里有没有第 index 件船首像（main 上没有，叠本地美术分支后有）。

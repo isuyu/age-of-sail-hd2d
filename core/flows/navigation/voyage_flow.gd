@@ -21,6 +21,8 @@ static func run(ctx: FlowContext, voyage: VoyageService) -> VoyageEnd:
 		var action: StringName = &""
 		var landing_site_value: int = 0
 		if not command.cancelled:
+			if command.action in [&"move", &"destination", &"stop", &"port_call", &"landing"]:
+				voyage.cancel_intercept()
 			match command.action:
 				&"move":
 					if not ControlRules.manual(
@@ -131,6 +133,8 @@ static func run(ctx: FlowContext, voyage: VoyageService) -> VoyageEnd:
 		var result: FlowResult = await finish_step(ctx, voyage)
 		if result.kind != FlowResult.Kind.OK:
 			return VoyageEnd.interrupted(result)
+		if voyage.intercept_fleet_uid >= 0:
+			voyage.guide_intercept(ctx, false)
 		if (action == &"landing" or not was_landed) and ctx.state.voyage.landing_kind != 0:
 			var landed: VoyageEnd = VoyageEnd.new()
 			landed.kind = VoyageEnd.Kind.LANDED
@@ -149,6 +153,14 @@ static func run(ctx: FlowContext, voyage: VoyageService) -> VoyageEnd:
 
 static func finish_step(ctx: FlowContext, _voyage: VoyageService) -> FlowResult:
 	var calendar: CalendarService = ctx.services.calendar
+	# 玩家走入追兵的新格也按本拍时刻接战，进港后不再判定。
+	var world: WorldService = ctx.services.world as WorldService
+	if world != null and not world.pending_pursuers.is_empty():
+		var contact: FlowResult = await world.run_after_player_move(ctx)
+		if not calendar.owns(ctx):
+			return calendar.replaced()
+		if contact.kind != FlowResult.Kind.OK:
+			return await calendar.finish_battle(ctx, contact)
 	var result: FlowResult = await calendar.run_advance(
 		ctx, ActionCost.make(ActionCost.Kind.SEA_STEP, 1, &"voyage.step")
 	)

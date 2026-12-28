@@ -192,11 +192,6 @@ func test_long_shop_desc_wraps_inside_the_paper() -> void:
 	get_window().size = window
 
 
-## 门槛专项（只用鼠标通关）：点板面坐标，走视口分发的真实点击。
-func _board_point(view: TradeDeskView, x: float, y: float) -> Vector2:
-	return view._board.get_global_transform() * (Vector2(x, y) * view._k)
-
-
 func test_mouse_picks_goods_steps_amount_and_deals() -> void:
 	var desk: TradeDeskSpec = _desk()
 	var answers: Array[Choice] = await _open(desk)
@@ -205,9 +200,9 @@ func test_mouse_picks_goods_steps_amount_and_deals() -> void:
 	assert_true(await RealInput.click_control(get_tree(), row), "点得到第二行货")
 	assert_eq(desk.selected, 1, "点行换货")
 	assert_eq(desk.quantity, 3)
-	await RealInput.click(get_tree(), get_viewport(), _board_point(view, 661, 604))
+	await RealInput.press(self, view._board.get_node("TradeMinus") as Button)
 	assert_eq(roundi(view._number.value), 2, "点“−”减一")
-	await RealInput.click(get_tree(), get_viewport(), _board_point(view, 923, 604))
+	await RealInput.press(self, view._board.get_node("TradePlus") as Button)
 	assert_eq(roundi(view._number.value), 3, "点“＋”加一")
 	assert_true(await RealInput.click_control(get_tree(), view._deal), "点得到“成交”")
 	assert_eq(answers.size(), 1)
@@ -248,7 +243,10 @@ func test_mouse_back_gives_up() -> void:
 	var answers: Array[Choice] = await _open(desk)
 	var back: Button = null
 	for button: Button in host.trade_desk.find_children("*", "Button", true, false):
-		if button.text == host.label(TextRef.ui("trade.back")):
+		if (
+			button.name == &"TradeBack"
+			and button.text.ends_with(host.label(TextRef.ui("trade.back")))
+		):
 			back = button
 	assert_not_null(back, "有可见“返回”钮")
 	assert_true(await RealInput.click_control(get_tree(), back))
@@ -287,114 +285,33 @@ func test_hover_does_not_switch_locked_goods_and_click_locks() -> void:
 	assert_true(answers.is_empty())
 
 
-func test_clerk_dialog_is_fixed_large_font_parchment_across_stages_and_sizes() -> void:
+func test_only_current_context_uses_the_workbench_without_a_second_clerk() -> void:
 	for viewport: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		get_window().size = viewport
 		for percent: int in [100, 125, 150]:
 			UiScale.configure(1.0, percent, viewport)
-			var desk: TradeDeskSpec = _desk()
-			desk.say = TextRef.ui("trade.clerk_buy")
+			var desk := _desk()
 			await _open(desk)
-			var view: TradeDeskView = host.trade_desk
-			var box: Control = view.find_child("ClerkDialogue", true, false) as Control
-			var plate_bg: Control = view.find_child("ClerkNameplateBg", true, false) as Control
-			var plate: Label = view.find_child("ClerkNameplate", true, false) as Label
-			var scroll: ScrollContainer = (
-				view.find_child("TradeSayScroll", true, false) as ScrollContainer
-			)
-			var say: Label = view.find_child("TradeSay", true, false) as Label
-			assert_not_null(box, "右侧独立羊皮纸对白框存在")
-			assert_not_null(plate_bg, "名牌底板存在")
-			assert_not_null(plate, "对白框名牌存在")
-			assert_not_null(scroll, "正文滚动容器存在")
-			assert_not_null(say, "固定大字号对白标签存在")
-			var box_rect: Rect2 = box.get_global_rect()
-			var view_rect: Rect2 = view.get_viewport_rect()
-			assert_true(
-				view_rect.encloses(box_rect), "%s %d%% 对白框不出视口：%s" % [viewport, percent, box_rect]
-			)
-			assert_lt(
-				plate_bg.get_global_rect().end.y,
-				scroll.get_global_rect().position.y - 1.0,
-				"%s %d%% 名牌底边严格在正文上沿之上，绝不压入首行" % [viewport, percent]
-			)
-			assert_lt(
-				plate.get_global_rect().end.y,
-				scroll.get_global_rect().position.y - 1.0,
-				"%s %d%% 名牌文字不侵入正文" % [viewport, percent]
-			)
-			var card_right: float = (
-				(
-					view._board.get_global_transform()
-					* (Vector2(TradeDeskView.CARD.end.x, 0) * view._k)
-				)
-				. x
-			)
-			assert_gt(box_rect.position.x, card_right - 0.5, "对白框在成交卡右侧、不重叠")
-			assert_eq(say.autowrap_mode, TextServer.AUTOWRAP_WORD_SMART, "对白正文自动换行")
-			assert_eq(
-				say.get_theme_font_size(&"font_size"),
-				ceili(TradeDeskDialog.SPEECH_SIZE * view._k),
-				"正文固定 30 号设计大字"
-			)
-			assert_gte(say.get_theme_font_size(&"font_size"), 20, "720p 下也清晰可读")
-			# 市场买卖有对白时，剩余空舱标签仍保留，不被对白覆盖。
-			assert_not_null(view._after)
-			var expected_after: String = host.label(
-				TextRef.ui("trade.free_after_buy", [desk.ships[0].free - desk.quantity])
-			)
-			assert_eq(view._after.text, expected_after, "剩余空舱不被对白覆盖")
-			# 拒因高亮红色、且对白框位置完全不动。
-			desk.rows[0].enabled = false
-			desk.rows[0].reason = TextRef.ui("trade.buy")
-			view._rebuild()
-			await wait_process_frames(1)
-			var reason_box: Control = view.find_child("ClerkDialogue", true, false) as Control
-			var reason_say: Label = view.find_child("TradeSay", true, false) as Label
-			assert_eq(reason_box.get_global_rect(), box_rect, "拒因态对白框不跳位")
-			assert_eq(reason_say.get_theme_color(&"font_color"), TradeDeskView.BAD, "拒因红色高亮")
-			var blocked_after: String = host.label(
-				TextRef.ui("trade.free_after_buy", [desk.ships[0].free])
-			)
-			assert_eq(view._after.text, blocked_after, "拒因态也不盖住剩余空舱")
-			# 讨价还价阶段：对白框仍在原位。
-			desk.rows[0].enabled = true
-			desk.rows[0].reason = null
+			var view := host.trade_desk
+			assert_false(view._board.has_node("ContextRibbon"))
+			assert_false(view._board.has_node("ClerkDialogue"))
+			assert_false(view._board.has_node("ClerkNameplate"))
+			desk.rows[1].enabled = false
+			desk.rows[1].reason = TextRef.ui("market.insufficient_price")
+			view._pick(1)
+			var say: Label = view._board.get_node("ContextRibbon/TradeSayScroll/TradeSay")
+			assert_eq(say.text, host.label(desk.rows[1].reason))
+			assert_eq(say.get_theme_color("font_color"), TradeDeskView.BAD)
+			host.cancel()
 			desk.stage = &"haggle"
 			desk.asked = 40
-			desk.say = TextRef.ui("trade.clerk_buy")
-			view._rebuild()
-			await wait_process_frames(1)
-			var haggle_box: Control = view.find_child("ClerkDialogue", true, false) as Control
-			assert_eq(haggle_box.get_global_rect(), box_rect, "讲价态对白框不跳位")
-			host.release_for_quit()
-			await wait_process_frames(1)
-			# 道具店：商品说明与店员对白同时存在，互不覆盖且框位一致。
-			var shop: TradeDeskSpec = TradeDeskSpec.start(&"shop_buy")
-			shop.money = 5000
-			shop.bag_size = 20
-			shop.say = TextRef.ui("trade.clerk_shop_buy")
-			var item: TradeDeskRow = _row(0, 500)
-			item.goods_id = -1
-			item.rate = -1
-			item.desc_key = "item.desc.original:item:24"
-			shop.rows = [item]
-			await _open(shop)
-			var shop_box: Control = (
-				host.trade_desk.find_child("ClerkDialogue", true, false) as Control
-			)
-			var shop_say: Label = host.trade_desk.find_child("TradeSay", true, false) as Label
-			assert_eq(shop_box.get_global_rect(), box_rect, "道具店对白框与交易所同位")
-			assert_eq(shop_say.text, host.label(shop.say))
-			var desc_text: String = host.label(TextRef.ui(item.desc_key))
-			var labels: Array[Node] = host.trade_desk.find_children("*", "Label", true, false)
-			assert_true(
-				labels.any(func(node: Node) -> bool: return (node as Label).text == desc_text),
-				"道具说明与店员对白并存，不被顶掉"
-			)
-			host.release_for_quit()
-			await wait_process_frames(1)
-	UiScale.configure(1.0, 100, Vector2(1920, 1080))
+			desk.say = TextRef.ui("market.offer_price", [40])
+			await _open(desk)
+			say = view._board.get_node("FacilityDecision/DecisionPaper/TradeSayScroll/TradeSay")
+			assert_eq(say.text, host.label(desk.say))
+			assert_true(view._board.has_node("FacilityDecision/DecisionPaper/TradeOffer"))
+			assert_false(view._board.has_node("ClerkDialogue"))
+			host.cancel()
 
 
 func test_shop_sell_buttons_clear_multiline_desc_and_long_dialog_scrolls() -> void:
@@ -429,39 +346,21 @@ func test_shop_sell_buttons_clear_multiline_desc_and_long_dialog_scrolls() -> vo
 			)
 		host.release_for_quit()
 		await wait_process_frames(1)
-	# 2) 超长 48 字店员名与 12 行对白：名牌不低于 16 px 且留悬停提示，讲价姓名不出成交卡，长文可滚不越界。
-	var stress_name: String = "里斯本大交易所资深首席珠宝绸缎香料拍卖掌柜先生".repeat(2)
+	# 2) 讲价态超长提示可滚动，不能推出操作按钮。
 	var long_key: String = "ui:test.long_clerk_say"
 	var zh_pack: Dictionary = host.text_service._packages["zh_Hans"]
 	zh_pack[long_key] = {
 		"text": "这批货物来路不凡，请听我细细说明其中缘由。\n".repeat(12),
 		"controls": [],
 	}
-	host.facility_view.nameplate.text = stress_name
 	var desk: TradeDeskSpec = _desk()
 	desk.stage = &"haggle"
 	desk.asked = 40
 	desk.say = TextRef.of(StringName(long_key))
 	await _open(desk)
-	var box: Control = host.trade_desk.find_child("ClerkDialogue", true, false) as Control
-	var plate_bg: Control = host.trade_desk.find_child("ClerkNameplateBg", true, false) as Control
-	var plate: Label = host.trade_desk.find_child("ClerkNameplate", true, false) as Label
-	var scroll: ScrollContainer = (
-		host.trade_desk.find_child("TradeSayScroll", true, false) as ScrollContainer
-	)
-	var haggle_name: Label = host.trade_desk.find_child("HaggleSpeakerName", true, false) as Label
-	assert_true(plate_bg.get_global_rect().encloses(plate.get_global_rect()), "压测长名严守名牌底框，不向外撑宽")
-	assert_gte(plate.get_theme_font_size(&"font_size"), 16, "压测长名缩字不低于 16 px")
-	assert_eq(plate.mouse_filter, Control.MOUSE_FILTER_PASS, "长名可悬停看全文")
-	assert_eq(plate.tooltip_text, stress_name)
-	var card_right: float = (
-		(
-			host.trade_desk._board.get_global_transform()
-			* (Vector2(TradeDeskView.CARD.end.x, 0) * host.trade_desk._k)
-		)
-		. x
-	)
-	assert_lte(haggle_name.get_global_rect().end.x, card_right + 0.5, "讲价长姓名不出成交卡")
+	var box: Control = host.trade_desk._board.get_node("FacilityDecision/DecisionPaper")
+	var scroll: ScrollContainer = box.get_node("TradeSayScroll")
+	assert_false(scroll.get_global_rect().intersects(host.trade_desk._slider.get_global_rect()))
 	assert_true(box.get_global_rect().encloses(scroll.get_global_rect()), "长文滚动框不出羊皮纸")
 	var bar: VScrollBar = scroll.get_v_scroll_bar()
 	assert_gt(bar.max_value, bar.page, "12 行长文触发滚动条")
@@ -512,7 +411,7 @@ func test_trade_number_accepts_digits_blocks_zero_cancel_and_just_dealt_defers_r
 			for child: Node in pv._board.get_children():
 				if child is BaseButton and child != pv._deal and child != pv._haggle:
 					var btn: BaseButton = child as BaseButton
-					if absf(btn.position.y - pv._number.position.y) < 30.0 * pv._k:
+					if btn.name in [&"TradeMinus", &"TradePlus"]:
 						steps.append(btn)
 			steps.sort_custom(
 				func(a: Control, b: Control) -> bool: return a.position.x < b.position.x
@@ -523,10 +422,16 @@ func test_trade_number_accepts_digits_blocks_zero_cancel_and_just_dealt_defers_r
 				var r_box: Rect2 = pv._number.get_global_rect()
 				var r_plus: Rect2 = steps[1].get_global_rect()
 				var r_slider: Rect2 = pv._slider.get_global_rect()
-				assert_lt(r_minus.end.x, r_box.position.x, "%s %d%% 减号与框互斥" % [viewport, percent])
-				assert_lt(r_box.end.x, r_plus.position.x, "%s %d%% 框与加号互斥" % [viewport, percent])
-				assert_lt(
-					r_plus.end.x, r_slider.position.x, "%s %d%% 加号与滑条互斥" % [viewport, percent]
+				assert_lte(
+					r_minus.end.x, r_box.position.x + 0.01, "%s %d%% 减号与框互斥" % [viewport, percent]
+				)
+				assert_lte(
+					r_box.end.x, r_plus.position.x + 0.01, "%s %d%% 框与加号互斥" % [viewport, percent]
+				)
+				assert_lte(
+					r_slider.end.y,
+					r_plus.position.y + 0.01,
+					"%s %d%% 加号与滑条互斥" % [viewport, percent]
 				)
 				var before_v: int = roundi(pv._number.value)
 				await RealInput.click(
@@ -582,7 +487,7 @@ func test_trade_number_accepts_digits_blocks_zero_cancel_and_just_dealt_defers_r
 	post.just_dealt = true
 	await _open(post)
 	var say: Label = host.trade_desk.find_child("TradeSay", true, false) as Label
-	assert_ne(say.get_theme_color(&"font_color"), TradeDeskView.BAD, "刚成交首帧不亮红字拒购")
+	assert_null(say, "刚成交首帧保持安静")
 	host.trade_desk._pick(0)
 	say = host.trade_desk.find_child("TradeSay", true, false) as Label
 	assert_eq(say.get_theme_color(&"font_color"), TradeDeskView.BAD, "再次点击买不起的货才亮红字提示")

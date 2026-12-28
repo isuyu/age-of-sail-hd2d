@@ -176,7 +176,9 @@ func handle_input(event: InputEvent) -> bool:
 
 
 func _k() -> float:
-	return UiScale.factor / 1.5
+	var k := UiScale.factor / 1.5
+	var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	return minf(k, minf(safe.size.x * 0.86 / CARD_WIDTH, safe.size.y / 740))
 
 
 ## 第 14 帧没有按钮：点暗场或卡片就收起（只用鼠标能玩通）。
@@ -327,13 +329,17 @@ static func _shader(code: String) -> Shader:
 func _fit() -> void:
 	var k: float = _k()
 	var screen: Rect2 = get_viewport().get_visible_rect()
-	var safe: Rect2 = DisplayLayout.safe_rect(screen.size)
+	var safe: Rect2 = DisplayLayout.control_safe_rect(screen.size)
 	position = Vector2.ZERO
 	size = screen.size
 	_shade.position = Vector2.ZERO
 	_shade.size = screen.size
 	_panel.size = Vector2(minf(CARD_WIDTH * k, safe.size.x), 0)
 	_panel.position = safe.get_center() - _panel.size * 0.5 + Vector2(0, 40 * k)
+	if UiScale.mobile_layout:
+		_panel.position.y = maxf(
+			safe.position.y + SEAL * k * 0.5, minf(_panel.position.y, safe.end.y - _panel.size.y)
+		)
 	var seal: float = SEAL * k
 	_seal.size = Vector2(seal, seal)
 	_seal.position = Vector2(safe.get_center().x - seal * 0.5, _panel.position.y - seal * 0.5)
@@ -441,8 +447,8 @@ func _line(text: String, color: Color, size: int, bold: bool = false) -> Label:
 	var line: Label = Label.new()
 	line.text = text
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ParchmentSkin.text(line, color, ceili(size * _k()), bold)
+	TextFit.apply(line, TextFit.Mode.WRAP)
+	ParchmentSkin.text(line, color, TextFit.readable(size, _k()), bold)
 	_column.add_child(line)
 	return line
 
@@ -483,5 +489,11 @@ func _mark() -> void:
 		if not is_instance_valid(button):
 			continue
 		var selected: bool = button.has_focus()
-		ParchmentSkin.button(button, _art, "primary" if selected else "step", ceili(34 * k))
+		ParchmentSkin.button(
+			button, _art, "primary" if selected else "step", TextFit.readable(34, k)
+		)
 		button.custom_minimum_size = (ON_SIZE if selected else OFF_SIZE) * k
+		if UiScale.mobile_layout:
+			button.custom_minimum_size.y = maxf(
+				button.custom_minimum_size.y, ceilf(48 * UiScale.device_factor)
+			)

@@ -18,6 +18,8 @@ const LIFT: float = 0.03
 const FINE: int = 4
 ## 离岸距离图相对地图的放大倍数（每格 4×4 像素，三次插值）。
 const DEPTH_UPSAMPLE: int = 4
+## 在已有的离岸距离图和海色图上留出过渡带，带外才钳制到统一的远水色。
+const FADE_CELLS: int = 8
 const PALETTE_KEYS: Array[String] = [
 	"pw_open", "pw_deep", "pw_shore", "pw_lagoon", "pw_misc", "pw_river"
 ]
@@ -77,6 +79,8 @@ func _init(root: String = "", cell: Vector2i = Vector2i(-1, -1), tier: int = 2) 
 	chunk_root = root
 	port_cell = cell
 	detail = clampi(tier, 0, 2)
+	if Hd2dStage.is_mobile_renderer():
+		detail = Hd2dSeaQuality.new().water_detail[detail]
 	swell.configure(Hd2dSeaSwell.CALM, WIND.normalized(), 0.8, 0.35)
 	# 海色在构造时（视图在主线程建港内水面）就取好：build() 跑在城市后台搭建线程里，在工作线程里
 	# ResourceLoader.load 区块文件每次漏一个引擎内部对象（#567；带窗口长跑每进一次港 +1）。
@@ -94,8 +98,9 @@ func build(geometry: Hd2dCityGeometry) -> MeshInstance3D:
 	var meters: Vector2 = Vector2(map.width, map.height) * geometry.cell_size
 	material.set_shader_parameter(&"cell_meters", CELL_METERS)
 	material.set_shader_parameter(&"fleck_scale", CELL_METERS)
-	material.set_shader_parameter(&"region_size", meters / CELL_METERS)
-	material.set_shader_parameter(&"tile_off", Vector3.ZERO)
+	var pad: float = FADE_CELLS * geometry.cell_size
+	material.set_shader_parameter(&"region_size", (meters + Vector2.ONE * pad * 2.0) / CELL_METERS)
+	material.set_shader_parameter(&"tile_off", Vector3(-pad, 0.0, -pad) / CELL_METERS)
 	material.set_shader_parameter(&"clamp_outside", true)
 	# 各档都保留原图水线，低档只省去岸线平滑。
 	var fine: PackedByteArray = fine_cells(geometry, detail > 0)
@@ -111,17 +116,21 @@ func build(geometry: Hd2dCityGeometry) -> MeshInstance3D:
 			1.0 / FINE,
 			Hd2dSceneDesc.number(tuning, "depth_offset", 0.0)
 		)
-	material.set_shader_parameter(&"depth_tex", ImageTexture.create_from_image(depth))
+	material.set_shader_parameter(&"depth_tex", ImageTexture.create_from_image(_fade_depth(depth)))
 	material.set_shader_parameter(&"normal_tex", normal_texture)
 	for key: String in PALETTE_KEYS:
 		var color: Color = palette[key]
-		var pixel: Image = Image.create(1, 1, false, Image.FORMAT_RGBA8)
-		pixel.set_pixel(0, 0, color)
+		var pixel: Image = _sea_color(key, color, Vector2i(map.width, map.height))
 		material.set_shader_parameter(StringName(key), ImageTexture.create_from_image(pixel))
 	if not tuning.is_empty() and Hd2dSceneDesc.flag(tuning, "surf_map", true):
 		var shore: Color = palette["pw_shore"]
 		var surf: Image = _surf_map(geometry, water, tuning, shore)
-		material.set_shader_parameter(&"pw_shore", ImageTexture.create_from_image(surf))
+		var margin := Vector2i.ONE * FADE_CELLS
+		var size := surf.get_size() + margin * 2
+		var padded := Image.create(size.x, size.y, false, surf.get_format())
+		padded.fill(Color(shore.r, shore.g, shore.b, 0.0))
+		padded.blit_rect(surf, Rect2i(Vector2i.ZERO, surf.get_size()), margin)
+		material.set_shader_parameter(&"pw_shore", ImageTexture.create_from_image(padded))
 	material.set_shader_parameter(
 		&"line_min_surf", Hd2dSceneDesc.number(tuning, "line_min_surf", 0.0)
 	)
@@ -151,6 +160,51 @@ func build(geometry: Hd2dCityGeometry) -> MeshInstance3D:
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = Vector3(0.0, LIFT, 0.0)
 	return node
+
+
+## 四边从最后一个像素的实际水深渐变到同一离岸距离，消掉沿岸浪线。半浮点足够表达
+## 细格岸距，96 格港含过渡带共 448² × 2 字节，小于原 384² × 4 字节。
+static func _fade_depth(depth: Image) -> Image:
+	var pad: int = FADE_CELLS * DEPTH_UPSAMPLE
+	var size := depth.get_size() + Vector2i.ONE * pad * 2
+	var result := Image.create(size.x, size.y, false, depth.get_format())
+	result.blit_rect(depth, Rect2i(Vector2i.ZERO, depth.get_size()), Vector2i.ONE * pad)
+	for i: int in pad:
+		var weight := smoothstep(0.0, pad - 1.0, i)
+		var lo: int = pad - i - 1
+		for x: int in range(pad, size.x - pad):
+			var north := depth.get_pixel(x - pad, 0).r
+			var south := depth.get_pixel(x - pad, depth.get_height() - 1).r
+			result.set_pixel(x, lo, Color(lerpf(north, 0.4, weight), 0, 0))
+			result.set_pixel(x, size.y - 1 - lo, Color(lerpf(south, 0.4, weight), 0, 0))
+	# 东西两侧从已补好的南北两端取值，连四角一起渐变。
+	for y: int in size.y:
+		var west := result.get_pixel(pad, y).r
+		var east := result.get_pixel(size.x - pad - 1, y).r
+		for i: int in pad:
+			var weight := smoothstep(0.0, pad - 1.0, i)
+			result.set_pixel(pad - i - 1, y, Color(lerpf(west, 0.4, weight), 0, 0))
+			result.set_pixel(size.x - pad + i, y, Color(lerpf(east, 0.4, weight), 0, 0))
+	result.convert(Image.FORMAT_RH)
+	return result
+
+
+## 沿用水面已有的线性采样，远处海色掺青雾、降低闪光量，不增加采样或绘制。
+static func _sea_color(key: String, color: Color, size: Vector2i) -> Image:
+	if key != "pw_open" and key != "pw_deep":
+		var pixel := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+		pixel.fill(color)
+		return pixel
+	# 每四格一像素，最外两圈在八格过渡带内。保留外海宽度参数，只衰减深海闪光。
+	var margin: int = FADE_CELLS / 4
+	var extent := size / 4 + Vector2i.ONE * margin * 2
+	var image := Image.create(extent.x, extent.y, false, Image.FORMAT_RGBA8)
+	var haze := Color(0.55, 0.7, 0.74, 0.0 if key == "pw_deep" else color.a)
+	var rect := Rect2i(Vector2i.ZERO, extent)
+	image.fill(color.lerp(haze, 0.36))
+	image.fill_rect(rect.grow(-1), color.lerp(haze, 0.06))
+	image.fill_rect(rect.grow(-margin), color)
+	return image
 
 
 ## 搭好水面挂到几何根节点下（没有水格时什么也不加）。
@@ -702,18 +756,9 @@ static func _mesh(
 	if not fine.is_empty():
 		_fine(fine, cover, Vector3(width, height, cell), vertices, normals, indices)
 	if apron > 0.0:
-		for y: int in height:
-			for x: int in width:
-				if water[y * width + x] == 1:
-					_apron(
-						vertices,
-						normals,
-						indices,
-						Vector2i(x, y),
-						Vector2i(width, height),
-						apron,
-						cell
-					)
+		_apron(
+			vertices, normals, indices, Vector2i(width, height), apron, cell, cover, fine, compact
+		)
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -819,36 +864,100 @@ static func _wet(fine: PackedByteArray, stride: int, rows: int, at: Vector2i) ->
 	return fine[at.y * stride + at.x] == 1
 
 
-## 地图边上的水格向外延伸：贴边的每一侧补一条 apron 格宽的长条，贴两条边的角格再补一块角。
+## 顺时针扫描四边，沿港内实际水线合并连续的湿段。岸线在外裙缓弯，孤立窄水口收尖，
+## 不把每个边格拉成贯穿外裙的长条。只有湿角延伸到相邻两侧之间。
 static func _apron(
 	vertices: PackedVector3Array,
 	normals: PackedVector3Array,
 	indices: PackedInt32Array,
-	at: Vector2i,
 	size: Vector2i,
 	apron: float,
+	cell: float,
+	cover: PackedByteArray,
+	fine: PackedByteArray,
+	compact: bool
+) -> void:
+	var scale: int = 1 if fine.is_empty() else FINE
+	var corners: Array[Vector2i] = [Vector2i.ZERO, Vector2i(size.x, 0), size, Vector2i(0, size.y)]
+	for side: int in 4:
+		var start: Vector2i = corners[side]
+		var line: Vector2i = corners[(side + 1) % 4] - start
+		var length: int = absi(line.x) + absi(line.y)
+		var along := line.sign()
+		var out := Vector2i(along.y, -along.x)
+		var first := start * scale - start.sign()
+		var begin: int = -1
+		for i: int in length * scale + 1:
+			var wet: bool = false
+			if i < length * scale:
+				var at: Vector2i = first + along * i
+				var tile := at / scale
+				wet = (
+					cover[tile.y * size.x + tile.x] != 0
+					and (fine.is_empty() or fine[at.y * size.x * scale + at.x] == 1)
+				)
+			if wet and begin < 0:
+				begin = i
+			elif not wet and begin >= 0:
+				var left: float = float(begin) / scale
+				var right: float = float(i) / scale
+				var origin := Vector2(start)
+				var axis := Vector2(along)
+				var normal := Vector2(out)
+				if begin == 0:
+					var far := origin + normal * apron
+					_strip(
+						vertices,
+						indices,
+						origin - axis * apron,
+						origin,
+						far - axis * apron,
+						far,
+						1,
+						cell
+					)
+				var span: float = right - left
+				var narrow: bool = span < 3.0 and begin > 0 and i < length * scale
+				var reach: float = minf(apron, span * 1.6) if narrow else apron
+				var steps: int = 1 if compact or narrow else ceili(span)
+				var a := origin + axis * left
+				var b := origin + axis * right
+				for t: float in [0.12, 0.27, 0.49, 0.73, 1.0]:
+					var offset := normal * reach * t
+					var bend: float = (
+						sin(t * 8.0 + 0.7) * minf(1.0, span * 0.32) * smoothstep(0.0, 0.32, t)
+					)
+					var tuck: float = span * 0.5 * smoothstep(0.0, 1.0, t) if narrow else 0.0
+					var l: float = left + (bend + tuck if begin > 0 else 0.0)
+					var r: float = right + (bend - tuck if i < length * scale else 0.0)
+					var c := origin + axis * l + offset
+					var d := origin + axis * r + offset
+					_strip(vertices, indices, a, b, c, d, steps, cell)
+					a = c
+					b = d
+				begin = -1
+	while normals.size() < vertices.size():
+		normals.append(Vector3.UP)
+
+
+static func _strip(
+	vertices: PackedVector3Array,
+	indices: PackedInt32Array,
+	a: Vector2,
+	b: Vector2,
+	c: Vector2,
+	d: Vector2,
+	steps: int,
 	cell: float
 ) -> void:
-	var spans_x: Array[Vector2] = [Vector2(at.x, at.x + 1)]
-	var spans_y: Array[Vector2] = [Vector2(at.y, at.y + 1)]
-	if at.x == 0:
-		spans_x.append(Vector2(-apron, 0))
-	if at.x == size.x - 1:
-		spans_x.append(Vector2(size.x, size.x + apron))
-	if at.y == 0:
-		spans_y.append(Vector2(-apron, 0))
-	if at.y == size.y - 1:
-		spans_y.append(Vector2(size.y, size.y + apron))
-	for i: int in spans_x.size():
-		for j: int in spans_y.size():
-			if i == 0 and j == 0:
-				continue
-			var a: Vector2 = spans_x[i] * cell
-			var b: Vector2 = spans_y[j] * cell
-			var base: int = vertices.size()
-			for corner: Vector2 in [
-				Vector2(a.x, b.x), Vector2(a.y, b.x), Vector2(a.x, b.y), Vector2(a.y, b.y)
-			]:
-				vertices.append(Vector3(corner.x, 0.0, corner.y))
-				normals.append(Vector3.UP)
-			indices.append_array([base, base + 1, base + 2, base + 1, base + 3, base + 2])
+	for i: int in steps + 1:
+		var t: float = float(i) / steps
+		var near := a.lerp(b, t) * cell
+		var far := c.lerp(d, t) * cell
+		var base := vertices.size()
+		vertices.append(Vector3(near.x, 0, near.y))
+		vertices.append(Vector3(far.x, 0, far.y))
+		if i > 0:
+			indices.append_array([base - 2, base - 1, base])
+			if not c.is_equal_approx(d):
+				indices.append_array([base - 1, base + 1, base])

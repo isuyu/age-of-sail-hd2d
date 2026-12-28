@@ -272,10 +272,10 @@ func open_and_close_preferences(device: StringName, main: GameMain) -> bool:
 	if not _required(panel.visible, "偏好面板应已打开"):
 		return false
 	if device == &"touch":
-		# §6.13.1：帮助在“操作”页，先点页签翻过去。
+		# 切到“操作”页后通过常驻底栏打开帮助。
 		if not await tap(panel._tabs[3]):
 			return false
-		var help: Button = panel.find_child("Help", true, false) as Button
+		var help: Button = panel.find_child("HelpFooter", true, false) as Button
 		if not await tap(help) or not _required(main.presentation.help_panel.visible, "触屏打开帮助"):
 			return false
 		if (

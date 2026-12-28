@@ -324,3 +324,22 @@ func test_no_target_card_shows_item_picture_and_defaults_to_no() -> void:
 	assert_eq(card.badge, &"item.id_41")
 	assert_eq(card.badge_fallback, &"item.sel_7")
 	assert_null(card.footnote, "不写“剩余 N 个”副行")
+
+
+## FB4B：海上同类只显示一行，仍向原流程交首槽，超出 20 格的下一件保留。
+func test_expanded_stack_uses_one_after_disabling_extension() -> void:
+	var ctx: FlowContext = _context(_use_answers(40, _main(0x484dc)))
+	_set_category(ctx, 41, 9)
+	ctx.state.world.current_port_id = -1
+	ctx.state.voyage.rats = true
+	var bag: Array[int] = ctx.state.party.item_ids
+	bag.resize(200)
+	bag.fill(-1)
+	for slot: int in range(40, 200):
+		bag[slot] = 41
+	assert_eq(ItemUseFlow.picker(ctx).options[0].value, 40)
+	await _run(ctx)
+	assert_false(ctx.state.voyage.rats)
+	assert_eq(bag[40], -1)
+	assert_eq(bag.count(41), 159)
+	assert_eq(ItemUseFlow.picker(ctx).options[0].value, 41)

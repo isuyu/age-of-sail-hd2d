@@ -54,27 +54,40 @@ func _init() -> void:
 
 ## texts：kicker 小标题、name 名称、body 说明（都已排好）；image 为空时不留图位。
 func show_card(texts: Dictionary, image: Texture2D, art: ArtResolver, k: float) -> void:
-	custom_minimum_size = Vector2(SIZE.x if image != null else SIZE.x - PICTURE - GAP, SIZE.y) * k
+	var width := SIZE.x if image != null else SIZE.x - PICTURE - GAP
+	var gap := GAP
+	var lead := 24.0
+	if UiScale.mobile_layout and is_inside_tree():
+		var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+		k = minf(k, minf(safe.size.x * 0.88 / width, safe.size.y * 0.78 / SIZE.y))
+		# 矮屏把余量给说明，长文能少折几行，插图保持正方形。
+		width = minf(safe.size.x * 0.88 / k, width + 300)
+		gap = 34
+		lead = 0
+	custom_minimum_size = Vector2(width, SIZE.y) * k
 	var paper: StyleBoxTexture = ParchmentSkin.panel(art, k)
 	paper.set_content_margin_all(PAD * k)
 	add_theme_stylebox_override(&"panel", paper)
-	_row.add_theme_constant_override(&"separation", roundi(GAP * k))
-	_column.add_theme_constant_override(&"separation", roundi(18 * k))
-	_lead.custom_minimum_size.y = 24 * k
+	_row.add_theme_constant_override(&"separation", roundi(gap * k))
+	_column.add_theme_constant_override(
+		&"separation", roundi((10 if UiScale.is_compact() else 18) * k)
+	)
+	_lead.custom_minimum_size.y = lead * k
 	picture.texture = image
 	picture.visible = image != null
 	picture.custom_minimum_size = Vector2(PICTURE, PICTURE) * k
 	kicker.text = texts.get("kicker", "")
-	ParchmentSkin.text(kicker, KICKER_INK, TextFit.font_size(KICKER_SIZE, k), true)
+	ParchmentSkin.text(kicker, KICKER_INK, TextFit.readable(KICKER_SIZE, k), true)
 	name_label.text = texts.get("name", "")
-	ParchmentSkin.text(name_label, ParchmentSkin.INK, TextFit.font_size(NAME_SIZE, k), true)
+	ParchmentSkin.text(name_label, ParchmentSkin.INK, TextFit.readable(NAME_SIZE, k), true)
 	if _rule == null:
 		_rule = HdWidgets.rule(_column, art, k)
 		_column.move_child(_rule, body.get_index())
 	# 折行的字要先有定宽，不然最小高度按极窄一列算，把卡撑得很高。
-	body.custom_minimum_size.x = (SIZE.x - PAD * 2.0 - PICTURE - GAP) * k
-	ParchmentSkin.text(body, ParchmentSkin.INK, TextFit.font_size(BODY_SIZE, k))
+	body.custom_minimum_size.x = (width - PAD * 2.0 - (PICTURE + gap if image != null else 0.0)) * k
+	ParchmentSkin.text(body, ParchmentSkin.INK, TextFit.readable(BODY_SIZE, k))
 	body.add_theme_constant_override(&"line_spacing", roundi(10 * k))
+	TextFit.fit_line(name_label, TextFit.readable(NAME_SIZE, k))
 	var raw: String = texts.get("body", "")
 	body.text = reflow(
 		raw,

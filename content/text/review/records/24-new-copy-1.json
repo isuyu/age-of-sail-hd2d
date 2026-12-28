@@ -1393,6 +1393,16 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "e9de953195a4eda62926a5504cf7cdb41da734aa5dffd658c460c6f8b78c2903",
+      "status": "approved",
+      "text_id": "ui:battle.fleets.strip.touch"
+    },
+    {
+      "action": "confirm",
       "basis": "线 3 复核 A2 海战敌船详情与舰队名单 2026-11-16",
       "date": "2026-11-16",
       "locale": "zh_Hans",
@@ -1883,6 +1893,16 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "323fb25b9d1497f02ed5ff61b6a8e14f472e913674dda685383616fb9d838ba4",
+      "status": "approved",
+      "text_id": "ui:battle.pick.strip.touch"
+    },
+    {
+      "action": "confirm",
       "basis": "线 3 复核 A2-1 海战选目标文案 2026-11-13",
       "date": "2026-11-13",
       "locale": "zh_Hans",
@@ -1990,6 +2010,16 @@
       "sha256": "5fa88cf0a56757480aa64679bca08890b08415bd56c88a0ea51d4e73f08c5020",
       "status": "approved",
       "text_id": "ui:battle.ship_card.strip.pad"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "174aae1d09564f8854141d7f5e4a263ec212bcac846f0ad29bea2dcb5527ece3",
+      "status": "approved",
+      "text_id": "ui:battle.ship_card.strip.touch"
     },
     {
       "action": "confirm",
@@ -3392,6 +3422,16 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "78fe03c40945230f4268cb4fffdf44a144ecf0fb0f184ddee924cf1fadfc43fe",
+      "status": "approved",
+      "text_id": "ui:bindings.note.cell.touch"
+    },
+    {
+      "action": "confirm",
       "basis": "线 3 复核 A4 按键设置页 2026-11-18",
       "date": "2026-11-18",
       "locale": "zh_Hans",
@@ -3821,6 +3861,86 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：Sprint 2A 标题读档、港图与航海图提示，已核对简繁与占位符）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "52d21fabffc2ba6a85c382dcae74b3a12cc0372994d9ced26f2b6ee48f83907e",
+      "status": "approved",
+      "text_id": "ui:chart.legend.flagship"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：Sprint 2A 标题读档、港图与航海图提示，已核对简繁与占位符）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "39cf473ebbe7a5906959941ee214aa948600e872c6f12ce13220582059995c1b",
+      "status": "approved",
+      "text_id": "ui:chart.legend.known_port"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：Sprint 2A 标题读档、港图与航海图提示，已核对简繁与占位符）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "63bb3982fa48b28b14aa1a56e7daa8ad1c16239b72080b257552871c4cd8a076",
+      "status": "approved",
+      "text_id": "ui:chart.legend.uncharted"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：Sprint 2A 标题读档、港图与航海图提示，已核对简繁与占位符）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "0b1b55ffe3e34ddfdff3ce98a938d9ea35ad35c19a1c01c75d46a1531e2e7d24",
+      "status": "approved",
+      "text_id": "ui:chart.lookup"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：Sprint 2A 标题读档、港图与航海图提示，已核对简繁与占位符）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "ab054134298cc9f0b7783d181906ced2aaf0fb6de2116fc417793312a36e7768",
+      "status": "approved",
+      "text_id": "ui:chart.lookup.empty"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：Sprint 2A 标题读档、港图与航海图提示，已核对简繁与占位符）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "1347f85375f34736b0b962172d2ba923721cc90907c6b134bc395ded2af0ffaa",
+      "status": "approved",
+      "text_id": "ui:chart.ruler.end"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：Sprint 2A 标题读档、港图与航海图提示，已核对简繁与占位符）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "78ba9741efa7d00ccd9c5f923acb46d1b8b69f9df6ae675e34dadab0365e4f2a",
+      "status": "approved",
+      "text_id": "ui:chart.ruler.middle"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：Sprint 2A 标题读档、港图与航海图提示，已核对简繁与占位符）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "79760111e29e13c132d40b40f789f6e7e8a1d98be7f1d3083c571d5616befb2c",
+      "status": "approved",
+      "text_id": "ui:chart.ruler.start"
+    },
+    {
+      "action": "confirm",
       "basis": "PR #1883（HD 交互界面统一）新增及更新文案，简繁对照逐条复核通过",
       "date": "2026-12-12",
       "locale": "zh_Hans",
@@ -4048,6 +4168,16 @@
       "sha256": "84efbfac4fb3d7c87c6ac064b7ca22f5fba01045ecb86498aa45b2ef8f30e9fe",
       "status": "approved",
       "text_id": "ui:city.wayfind.enter"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "a42d55e2d402d427809bdc730a6e7fe7da64d453f22de3646204f67328fb76dc",
+      "status": "approved",
+      "text_id": "ui:city_guide.drag.touch"
     },
     {
       "action": "confirm",
@@ -9781,6 +9911,15 @@
     },
     {
       "action": "confirm",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "Astra（设施样板文案核对）",
+      "sha256": "839e69527e076e52bfd5891a548f830752bc23bd1337112e5510ea4ae67fa191",
+      "status": "approved",
+      "text_id": "ui:facility.decline"
+    },
+    {
+      "action": "confirm",
       "basis": "线 3 设施名牌称呼名单 2026-11-13（主导确认）",
       "date": "2026-11-13",
       "locale": "zh_Hans",
@@ -10911,6 +11050,16 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端编队与补给提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "9006c1dd0da15b513c8914cd47602427ab0525d8353f6948dca968fc36bee123",
+      "status": "approved",
+      "text_id": "ui:fleet.formation.confirm"
+    },
+    {
+      "action": "confirm",
       "basis": "origin/main",
       "date": "2026-11-21",
       "locale": "zh_Hans",
@@ -11151,6 +11300,16 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "72448d954686ca1fd4e837db693f6b999a2ca4997e0127843c7aa86c4b8a24ae",
+      "status": "approved",
+      "text_id": "ui:fleet.scrap_footer.touch"
+    },
+    {
+      "action": "confirm",
       "basis": "A2 城市 09 港内舰船销毁选船表表头与分列（用户 2026-11-11 批准还原计划）",
       "date": "2026-11-12",
       "locale": "zh_Hans",
@@ -11251,11 +11410,11 @@
     },
     {
       "action": "confirm",
-      "basis": "origin/main",
-      "date": "2026-11-20",
+      "basis": "v0.9.6 四机走查，用户明确要求简繁同步，人事统一酬金用语",
+      "date": "2026-12-26",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "b60e8f8993044412430cce33a400d071e7dc5257b3cf4d91d02db26f05b34605",
+      "reviewer": "用户（指定修改，Astra 落实）",
+      "sha256": "270f8b595149188d2be2322db635aa6ea07e9132e1bd2640715a9d9106c53581",
       "status": "approved",
       "text_id": "ui:fleet.wage.change"
     },
@@ -11271,11 +11430,21 @@
     },
     {
       "action": "confirm",
-      "basis": "origin/main",
-      "date": "2026-11-20",
+      "basis": "v0.9.6 四机走查，用户明确要求简繁同步，人事统一酬金用语",
+      "date": "2026-12-26",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "d0f8f500b70fefce6a161c46d45e3ca937e9e43dffdede823359afc706138261",
+      "reviewer": "用户（指定修改，Astra 落实）",
+      "sha256": "f23ae08e0321d464a514d0a820ca1ccdd8d084f0ea1bae13cd45e2be2ba5f15d",
+      "status": "approved",
+      "text_id": "ui:fleet.wage.title"
+    },
+    {
+      "action": "confirm",
+      "basis": "v0.9.6 四机走查，用户明确要求简繁同步，人事统一酬金用语",
+      "date": "2026-12-26",
+      "locale": "zh_Hans",
+      "reviewer": "用户（指定修改，Astra 落实）",
+      "sha256": "8d412458a263cf21e567b7aa86715d42257f4588f376c4ba8fdec2de0a311794",
       "status": "approved",
       "text_id": "ui:fleet.wage.total"
     },
@@ -11508,6 +11677,16 @@
       "sha256": "61d3f7cdbc7f17a2498ca111590e62510dbe5f06de09f21f9aad5798b25b8294",
       "status": "approved",
       "text_id": "ui:fortune.card.mate"
+    },
+    {
+      "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "4bc0f07e336a6070042512bbfba1f22129cb433b856efb7db5920871d989b8fc",
+      "status": "approved",
+      "text_id": "ui:fortune.card.max_rank"
     },
     {
       "action": "confirm",
@@ -13781,13 +13960,23 @@
     },
     {
       "action": "confirm",
-      "basis": "线 3 复核 A3 码-03 出航检查卡与码-04 补给表 2026-11-20",
-      "date": "2026-11-20",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "a75932615d86c7cd63599d862f3eeef6290a38a421075d33e08012bff0184b94",
+      "reviewer": "用户",
+      "sha256": "c716a19bd32cfdcc03fb5f9af85ff74375e3d32f0bca205a85cfb581be4d4e72",
       "status": "approved",
       "text_id": "ui:harbor.check.no_crew"
+    },
+    {
+      "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "b9523fe544cfdcf2fb7fa4269aa18e0400290ea9cd690712c1a2b9886497fc75",
+      "status": "approved",
+      "text_id": "ui:harbor.check.no_driver"
     },
     {
       "action": "confirm",
@@ -13821,13 +14010,23 @@
     },
     {
       "action": "confirm",
-      "basis": "RC-035 用户 11-09 认可出航被拒原台词与原因合成一句（删“原因：”、多船加顿号），主导转达",
-      "date": "2026-11-09",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "0dceed97a183ec6d65e05ec33852d78a7b54502fe80f08861844cc7d13bdd1c9",
+      "reviewer": "用户",
+      "sha256": "dcc4b638786e9a6ed36e1be73ee51051e35fc2882fdfa37cf7023855a5e2c7d7",
       "status": "approved",
       "text_id": "ui:harbor.depart_no_crew"
+    },
+    {
+      "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "c2bc05c2cd9d807dcb658f27c7333ae0100fa97a45153e3a34d55fe7d7d61ae8",
+      "status": "approved",
+      "text_id": "ui:harbor.depart_no_driver"
     },
     {
       "action": "confirm",
@@ -13938,6 +14137,16 @@
       "sha256": "084869bfd48bfa9ef38c49d6641665b2e38db024d5da5cad4dc0f52d87256a02",
       "status": "approved",
       "text_id": "ui:harbor.quick.added"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端编队与补给提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "f36cd417be70b84a73557e9bccc43fc852ea30b239fd466fbf7597d4c355b215",
+      "status": "approved",
+      "text_id": "ui:harbor.quick.affordable"
     },
     {
       "action": "confirm",
@@ -14461,6 +14670,16 @@
     },
     {
       "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "81367185fba801ee4463943cf9affd0b7fc6a03a3ba33b5ef2054eb81f1debf0",
+      "status": "approved",
+      "text_id": "ui:harbor.restore_empty"
+    },
+    {
+      "action": "confirm",
       "basis": "RC-035 用户 11-09 认可出航被拒原台词与原因合成一句（删“原因：”、多船加顿号），主导转达",
       "date": "2026-11-09",
       "locale": "zh_Hans",
@@ -14591,6 +14810,26 @@
     },
     {
       "action": "confirm",
+      "basis": "PR-PC1 B11，按用户指定简繁文案核对建筑寻路、右键和图外关闭操作，无占位符。",
+      "date": "2026-12-23",
+      "locale": "zh_Hans",
+      "reviewer": "Codex（PR-PC1）",
+      "sha256": "2c53185df95da67873c68f66e9c43158204d3e341d4d7745d02b195a4e75393e",
+      "status": "approved",
+      "text_id": "ui:harbor_map.footer.desktop"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：Sprint 2A 标题读档、港图与航海图提示，已核对简繁与占位符）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "cd261ec9f1def2057431252240723ab816a280f1846846a6b3f65c05c42baed7",
+      "status": "approved",
+      "text_id": "ui:harbor_map.footer.touch"
+    },
+    {
+      "action": "confirm",
       "basis": "整体确认（未逐条人工复核，试玩发现问题再单条改）",
       "date": "2026-10-19",
       "locale": "zh_Hans",
@@ -14711,6 +14950,26 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "fa92cedcc2e9ec2ccf8bfd5d73f96a7fb4ecd16adccb41268b99f70cc0b2f45f",
+      "status": "approved",
+      "text_id": "ui:help.city.touch"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "dee527d9e6adcc305d1a7b85af3866e28c4ea2ab204f8e5407bcc9205459cd66",
+      "status": "approved",
+      "text_id": "ui:help.city_body.touch"
+    },
+    {
+      "action": "confirm",
       "basis": "整体确认（未逐条人工复核，试玩发现问题再单条改）",
       "date": "2026-10-19",
       "locale": "zh_Hans",
@@ -14721,11 +14980,11 @@
     },
     {
       "action": "confirm",
-      "basis": "RC1 发布文本门逐条复核：机检零错误（字库、占位符、控制、结构），人名与地名对照已审定译名表，繁体结构一致；stale 条目按现行原文重审（原记录为用户 10-19/10-21 确认，文字其后有改动）",
-      "date": "2026-10-26",
+      "basis": "按授权署名与配乐风格需求核对简繁文案、占位符和说明字宽，保留音色库致谢原文。",
+      "date": "2026-12-24",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "e648d5e0a8a9785929a9a95823325bd7df0e1c8ab4bde1bc33c720ce01a1f847",
+      "reviewer": "Codex（Astra）",
+      "sha256": "d05e4b01171209689536a0ad5367c2bf04aabd97bc752ec27bab373edf32e074",
       "status": "approved",
       "text_id": "ui:help.credits"
     },
@@ -14758,6 +15017,16 @@
       "sha256": "616a901e7e18044e3b2c5488bfe08ba0a78269139a6543d340c0c96daa02be8d",
       "status": "approved",
       "text_id": "ui:help.device.mouse"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "7b3406651a738c81962fca3bc26e5eb621f4c358ae8a17ff317e524d011aef06",
+      "status": "approved",
+      "text_id": "ui:help.device.touch"
     },
     {
       "action": "confirm",
@@ -14861,6 +15130,26 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "4203d2a16a09cf4c1b10554547af187e2a1bdd589c7523ca80d2cfa75075420f",
+      "status": "approved",
+      "text_id": "ui:help.menu.touch"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "524fb57770e006976bc0cea51aa041dd07ecad43897118cc0ffc8402eb942dee",
+      "status": "approved",
+      "text_id": "ui:help.menu_body.touch"
+    },
+    {
+      "action": "confirm",
       "basis": "整体确认（未逐条人工复核，试玩发现问题再单条改）",
       "date": "2026-10-19",
       "locale": "zh_Hans",
@@ -14948,6 +15237,26 @@
       "sha256": "3e2328db0aca824fa5e0ddaaa3dadd850639f9d259ccb89a5d66f356ba3d2b8a",
       "status": "approved",
       "text_id": "ui:help.note.number_pad"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "386e89f5a56149ba9a556128a9e20a3683fd0be25f9fab4841952da29e6bae97",
+      "status": "approved",
+      "text_id": "ui:help.number.touch"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "94ddea15b8af7c17dd3fbd1af8bddec2e7a335684e6b8e4423ac5ace0f99ee93",
+      "status": "approved",
+      "text_id": "ui:help.number_body.touch"
     },
     {
       "action": "confirm",
@@ -15296,6 +15605,46 @@
       "sha256": "06401dd72c6b2c7cbedc4efa8a4e4ed535b93c3d5dfd5f418b13f0583c3db4e2",
       "status": "approved",
       "text_id": "ui:help.title"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "f05322e459c57771f940064c8e8e38b5a3a1c25a7a8ad42e4e43fab2d6ee01df",
+      "status": "approved",
+      "text_id": "ui:help.travel.touch"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "dc7f765f7c7f5735499b244b658dcd56eccf998cbc23e0bcba795c14471c7e63",
+      "status": "approved",
+      "text_id": "ui:help.travel_body.touch"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "d4c797b141a1d187a2262ece598fa58544834d032050c92436da68b0ddcf7982",
+      "status": "approved",
+      "text_id": "ui:help.travel_both.touch"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "e6f6c710d2e0a0d58bcdbade2884f0a9aae12735d35b2e943700a248269a4d22",
+      "status": "approved",
+      "text_id": "ui:help.travel_stick.touch"
     },
     {
       "action": "confirm",
@@ -15909,6 +16258,16 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "d7a303e6f0de189da12c582ddba97e5af2d4672d5e8c3e2005e3d98bbabb4f73",
+      "status": "approved",
+      "text_id": "ui:hud.menu_button.touch"
+    },
+    {
+      "action": "confirm",
       "basis": "线 3 定稿 A2 菜单编排 2026-11-11",
       "date": "2026-11-11",
       "locale": "zh_Hans",
@@ -16299,6 +16658,16 @@
     },
     {
       "action": "confirm",
+      "basis": "FB4C 道具册分类与装备详情，线 3 / Neon 逐条复核简繁文案、占位符与字库通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Neon",
+      "sha256": "cf1096310aa7bcf1a15beb45ebba8c8584d128a1a11bd1de679bd59ee4528031",
+      "status": "approved",
+      "text_id": "ui:item.defense"
+    },
+    {
+      "action": "confirm",
       "basis": "线 3 定稿：道具柜台说明覆盖键，效果按 core 规则核实",
       "date": "2026-11-05",
       "locale": "zh_Hans",
@@ -16466,6 +16835,86 @@
       "sha256": "d96827c3a0ea84a4563f7a3eb5b0a8eaf657295615e92d4f2e7695712350c37b",
       "status": "approved",
       "text_id": "ui:item.refusal"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4C 道具册分类与装备详情，线 3 / Neon 逐条复核简繁文案、占位符与字库通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Neon",
+      "sha256": "02d88edb9bc912215d732c0ce06313a9ddeda30914974004c1334597c2844326",
+      "status": "approved",
+      "text_id": "ui:item.tab_accessory"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4C 道具册分类与装备详情，线 3 / Neon 逐条复核简繁文案、占位符与字库通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Neon",
+      "sha256": "5f8b7dc6be043b562b2de3f7863b83b8f8f755fc19be741118a3b676733ea2e8",
+      "status": "approved",
+      "text_id": "ui:item.tab_all"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4C 道具册分类与装备详情，线 3 / Neon 逐条复核简繁文案、占位符与字库通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Neon",
+      "sha256": "d15f9372d45259bb949d26dd03ed05a4cd32d182ca5bf263ea29507921128cbd",
+      "status": "approved",
+      "text_id": "ui:item.tab_gear"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4C 道具册分类与装备详情，线 3 / Neon 逐条复核简繁文案、占位符与字库通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Neon",
+      "sha256": "c617806acca8f09c1cdaa0c3a03c51b51bbe4e723998b202135f03a1fa5cb8a4",
+      "status": "approved",
+      "text_id": "ui:item.tab_map"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4C 道具册分类与装备详情，线 3 / Neon 逐条复核简繁文案、占位符与字库通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Neon",
+      "sha256": "3f8561b77f8e8677f69a8aeca1995ef885c7a4b3e32d001724a4ea5c2335a2b2",
+      "status": "approved",
+      "text_id": "ui:item.tab_supply"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4C 道具册分类与装备详情，线 3 / Neon 逐条复核简繁文案、占位符与字库通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Neon",
+      "sha256": "b713a99193410c6704fb851a1e31e08ea87a50a6ff27544100318397b87f963e",
+      "status": "approved",
+      "text_id": "ui:item.tab_treasure"
+    },
+    {
+      "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "2e5ba196af5b78c108ef43bb60fbb4ed6279b2301c4f845fd030b155318319ea",
+      "status": "approved",
+      "text_id": "ui:item.tax_permit"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4C 道具册分类与装备详情，线 3 / Neon 逐条复核简繁文案、占位符与字库通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Neon",
+      "sha256": "2a929603d973972d6519e343948ac12b61ea14c57e3a7a2bf6334d7594b02a87",
+      "status": "approved",
+      "text_id": "ui:item.use"
     },
     {
       "action": "confirm",
@@ -16729,16 +17178,6 @@
     },
     {
       "action": "confirm",
-      "basis": "线 3 / Neon 于 12-19 逐条复核 6 条简繁文案、占位符与字库通过（原依据：UX-034、038、041）",
-      "date": "2026-12-19",
-      "locale": "zh_Hans",
-      "reviewer": "文本线（Neon 独立复核）",
-      "sha256": "cf859101f9a489c4c7478be497d87a04601276c0604ffe3d22e963342ae28cb8",
-      "status": "approved",
-      "text_id": "ui:lodge.next_morning"
-    },
-    {
-      "action": "confirm",
       "basis": "RC-159 旅馆闲聊空名单提示（DEC-LODGE-EMPTY-NOTICE），简繁用字对照",
       "date": "2026-10-31",
       "locale": "zh_Hans",
@@ -16759,6 +17198,56 @@
     },
     {
       "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "b4f8b9787c102f03255f4ae38839b27125482b477d7bf90ce126deef1b48493c",
+      "status": "approved",
+      "text_id": "ui:lodge.rest_until.confirm"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 已复核 FB2 村庄赠礼与旅馆小憩简繁文案、占位符、字库及实渲",
+      "date": "2026-12-23",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "6ee46d0d51b52f2ceaab9d8aeb3ccf35c8250d907a7fb00c038214884f491087",
+      "status": "approved",
+      "text_id": "ui:lodge.rest_until.custom"
+    },
+    {
+      "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "594627300422bd031fb302246ae7cb1248d7754ae02bda8dd79337f4af5554e4",
+      "status": "approved",
+      "text_id": "ui:lodge.rest_until.hours"
+    },
+    {
+      "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "4a2d5288a424cc2b6aac97a41950187bcb521136c2a26d3628dc34a1d71b1930",
+      "status": "approved",
+      "text_id": "ui:lodge.rest_until.minutes"
+    },
+    {
+      "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "e022ff563e0cdcb14c2c05fae6bf5054b1d6b14aad37fdef3fe35bf70207e217",
+      "status": "approved",
+      "text_id": "ui:lodge.rest_until.mixed"
+    },
+    {
+      "action": "confirm",
       "basis": "RC-266 旅馆休息到指定时刻（线 4，用户定方案 B）",
       "date": "2026-11-10",
       "locale": "zh_Hans",
@@ -16766,6 +17255,36 @@
       "sha256": "8970a2a93dc0501c2e7471dc7d1186378a549e049f8d770915332dbfc66bf6df",
       "status": "approved",
       "text_id": "ui:lodge.rest_until.past"
+    },
+    {
+      "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "1921ada7032c2604928b938043b1432a65f23a9669eb23c3193bf03ccf585bec",
+      "status": "approved",
+      "text_id": "ui:lodge.rest_until.preview"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 已复核 FB2 村庄赠礼与旅馆小憩简繁文案、占位符、字库及实渲",
+      "date": "2026-12-23",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "65fd74d8a91b2873062ed96edfa6216abd41cf110e9aaba3b79ae17497eee19c",
+      "status": "approved",
+      "text_id": "ui:lodge.rest_until.secret"
+    },
+    {
+      "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "bc943e6e7fafd3e3b292acdfc0cbcfd4a2d7b72c05023454b79bd6e2f4db13e3",
+      "status": "approved",
+      "text_id": "ui:lodge.rest_until.shop"
     },
     {
       "action": "confirm",
@@ -16819,21 +17338,41 @@
     },
     {
       "action": "confirm",
-      "basis": "RC-266 旅馆休息到指定时刻（线 4，用户定方案 B）",
-      "date": "2026-11-10",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "42e905c353a67dc6d6e088f036e8ee6f62e97ddebfa5d0eb8d6af76293f33cd2",
+      "reviewer": "用户",
+      "sha256": "d2ac26c786afda782d0b52940819e876156c0310ae4bbb9a03caf8fe3ae8ce35",
       "status": "approved",
       "text_id": "ui:lodge.rest_until.title"
     },
     {
       "action": "confirm",
-      "basis": "线 3 复核 A3④ 旅馆商会教会 2026-11-15",
-      "date": "2026-11-15",
+      "basis": "线 3 已复核 FB2 村庄赠礼与旅馆小憩简繁文案、占位符、字库及实渲",
+      "date": "2026-12-23",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "3de9db8f3dc041918ea7554737cf7b9667c9dbe3594f9dbad80f979a797b2a61",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "2682168bf93c98351442c72252c168906c668d307533fadffba97e9f6f167a42",
+      "status": "approved",
+      "text_id": "ui:lodge.rest_until.today"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 已复核 FB2 村庄赠礼与旅馆小憩简繁文案、占位符、字库及实渲",
+      "date": "2026-12-23",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "6e9c4535b0b23c333a7d3c27b84b8a3688d2896e21cd117da6828bd20dd60579",
+      "status": "approved",
+      "text_id": "ui:lodge.rest_until.tomorrow"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "7b7ba38c024a8303f9fcea32eb8bc4f1de8471afff8ef5408883e65c6a3a5476",
       "status": "approved",
       "text_id": "ui:lodge.support.note"
     },
@@ -16969,13 +17508,33 @@
     },
     {
       "action": "confirm",
-      "basis": "线 3 复核：新写界面文字金额统一写‘金币’（主导 11-20）2026-11-20",
-      "date": "2026-11-20",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "6cd51213339e3c3f2d0f11fca6ecd72a15160f07dfb62730d444fd55863573ed",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "17d47e502eed4feffe66de2d7ccdd2f7f0c6cfd83ffee0c6d9a0f01fc055dea2",
+      "status": "approved",
+      "text_id": "ui:market.invest_crossing"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "6f3a202f7b574e5733bfa2cac9228fb64b88a331fc9cb1f0a6b3b359c5b0d686",
       "status": "approved",
       "text_id": "ui:market.invest_done"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "6aec3f642af0a4f79981081930c85e25021eca8c974865371004dfcd606b23fe",
+      "status": "approved",
+      "text_id": "ui:market.invest_full"
     },
     {
       "action": "confirm",
@@ -17009,6 +17568,26 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "f7d11d3b1ac17d837dffbb3bb56ed6fa78603d1ed66f3e94568911b4d0f2dae9",
+      "status": "approved",
+      "text_id": "ui:market.invest_owner"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "78b9e7fc91eceac0a0798ac2e5d7f9370870cf2c6bb11be949019ad5df23c295",
+      "status": "approved",
+      "text_id": "ui:market.invest_preview"
+    },
+    {
+      "action": "confirm",
       "basis": "羊皮纸数量框与账册确认卡文案，用户 11-04 选方向 A",
       "date": "2026-11-04",
       "locale": "zh_Hans",
@@ -17019,11 +17598,21 @@
     },
     {
       "action": "confirm",
-      "basis": "羊皮纸数量框与账册确认卡文案，用户 11-04 选方向 A",
-      "date": "2026-11-04",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "4afc8c004a3917bc5621d9c48f654a5aa3bb57adacba45b6876d3dd60e374108",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "3d001575ae92fd2830ac3d86c20c9f2ca4dc2a400805b35af55ff07871a3d768",
+      "status": "approved",
+      "text_id": "ui:market.invest_refused"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "ca7332f78aec53e9671487c2e14c8c58d2f06d2005086dd9c4ee3f5a2989defa",
       "status": "approved",
       "text_id": "ui:market.invest_total"
     },
@@ -17326,6 +17915,16 @@
       "sha256": "c834f6668a4545118326eed6aff6309bc90c0817b8cfe492ee0334f25fb3fc67",
       "status": "approved",
       "text_id": "ui:menu.voyage.landing"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 已复核 FB2 村庄赠礼与旅馆小憩简繁文案、占位符、字库及实渲",
+      "date": "2026-12-23",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "32fb9b5276ec9e1e9802a4f21a249edfc2c2e8154b04707fb9df311ed52c7fb5",
+      "status": "approved",
+      "text_id": "ui:menu.world.gift"
     },
     {
       "action": "confirm",
@@ -18029,6 +18628,16 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "c2d9f72d9de1c054161b17dafb0d1307dbb2014d1b6c334f9e0154afaed1a114",
+      "status": "approved",
+      "text_id": "ui:new_game.depart.hint_touch"
+    },
+    {
+      "action": "confirm",
       "basis": "RC 界面批次（线 4 #668）：开局目标提示、出航确认、不可用说明、菜单按钮等现代文案逐条核对；人名、地名对照原版译名表一致，“ · ”分隔沿用界面既有写法，简繁一致。",
       "date": "2026-10-27",
       "locale": "zh_Hans",
@@ -18289,6 +18898,15 @@
     },
     {
       "action": "confirm",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "Astra（进港伙伴升级短讯文案核对）",
+      "sha256": "8534a8c9349890dfc9645356cbcb8f323a66273c164761e7870de2de66c4f900",
+      "status": "approved",
+      "text_id": "ui:notice.level.port_mates"
+    },
+    {
+      "action": "confirm",
       "basis": "通知卡片乙级短讯（用户 2026-11-03 定稿甲 羊皮纸短笺）；界面新增文案，线 4 复核",
       "date": "2026-11-03",
       "locale": "zh_Hans",
@@ -18386,6 +19004,16 @@
       "sha256": "d1af1d4dc7be4ceadde60db376d5914d06f29b58fe25e794ba1ad2a34c5eec26",
       "status": "approved",
       "text_id": "ui:notice.major.continue"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：Sprint 3A 大事卡触屏提示，简繁按任务指定文案）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "7a153db0c4396c979d5f680e477ba60f54e0003154fca591fb1fd40c935f3846",
+      "status": "approved",
+      "text_id": "ui:notice.major.continue.touch"
     },
     {
       "action": "confirm",
@@ -18749,6 +19377,16 @@
     },
     {
       "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "c052eccc74afb48876fa0596e392a0296120a48a77ea5ff6cfb44436f5be1e2d",
+      "status": "approved",
+      "text_id": "ui:notice.permits_expired"
+    },
+    {
+      "action": "confirm",
       "basis": "线 3 复核 A3 码-03 出航检查卡与码-04 补给表 2026-11-20",
       "date": "2026-11-20",
       "locale": "zh_Hans",
@@ -19049,11 +19687,11 @@
     },
     {
       "action": "confirm",
-      "basis": "origin/main",
-      "date": "2026-11-20",
+      "basis": "v0.9.6 四机走查，用户明确要求简繁同步，人事统一酬金用语",
+      "date": "2026-12-26",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "bff41b0582875653ef29bd106fbf1de153939e63198a92efb69da0146f14dde8",
+      "reviewer": "用户（指定修改，Astra 落实）",
+      "sha256": "fafd8deda342bbe749cf4624107ce16144fd951b1990ebfba55807ce5fd0a63a",
       "status": "approved",
       "text_id": "ui:notice.wage.detail"
     },
@@ -19299,6 +19937,196 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "9460f3272fdafa70de70352f101b22986ac87bfc2681d815a5a194cffbe4db4c",
+      "status": "approved",
+      "text_id": "ui:port_info.ally"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "122938db4efdf1d63eb86982f941cbe6817d957130f7e35a8d9c35648bd81f81",
+      "status": "approved",
+      "text_id": "ui:port_info.capital"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "6c4f0c1e76ed164efe793942d62827706ae01e7ff4c802c53fed535671fa8588",
+      "status": "approved",
+      "text_id": "ui:port_info.commerce"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "c724ea9e0bbe62b568041eec24c8890c2f33472c0499bcf1ec05325aa1b5cc4a",
+      "status": "approved",
+      "text_id": "ui:port_info.commerce_month"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "395e99c1e79d3f1e6b2da2b1e31438af01cb380e143a994505d626109b51d610",
+      "status": "approved",
+      "text_id": "ui:port_info.development"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "6d407a2c9c978e43f8d340c450a7071b1f72b25685bc5171cdb67df271246217",
+      "status": "approved",
+      "text_id": "ui:port_info.home"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "620aeb6d8cf19bdd69799fd62fad3cfc5467140c6236aac2ea9f4aaee5061d95",
+      "status": "approved",
+      "text_id": "ui:port_info.industry"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "5ea09da36f1aa3312894b63ccbad1871c29660b169b245ae41be7b7cfb131019",
+      "status": "approved",
+      "text_id": "ui:port_info.industry_month"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "833eeb77895d4063f683b8854cd05445091bd6a52ca9799efe9b2577b11a9ed1",
+      "status": "approved",
+      "text_id": "ui:port_info.level"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "13123a1f999e94625abb008f20579f064e0f55ad3c60542779b8781150f1eb7a",
+      "status": "approved",
+      "text_id": "ui:port_info.money"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "21d508bf84e45ee55831922b073248be772db704743c27f0671c9ec3eee6e43f",
+      "status": "approved",
+      "text_id": "ui:port_info.neutral"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "8d941abf7112701ee96e23b8bf455ceacc97dc5308767310965d60d673a09756",
+      "status": "approved",
+      "text_id": "ui:port_info.no_invest"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "24fa715b8f1ba49b146e66732cc68d58fbae9fe306b83b44d818ec7afb375653",
+      "status": "approved",
+      "text_id": "ui:port_info.percent"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "448fef840505cd9d821aaf3f92b82b1d46cfdc724d642b9fb13b967f2e04a46a",
+      "status": "approved",
+      "text_id": "ui:port_info.settlement"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "874b0473775947d55dc7a67ee5736901355da5fb1fac0742fd76353002d4ba26",
+      "status": "approved",
+      "text_id": "ui:port_info.supply"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "92f4e1f279c7288eb1d19534762b91c8837c5cbb79d2e3fb887f8071845ed1c7",
+      "status": "approved",
+      "text_id": "ui:port_info.supply_note"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "bf82f12a702a29ef58f4cb47fd7a6c790a3e25b62e9a7cdd399c427f1858a622",
+      "status": "approved",
+      "text_id": "ui:port_info.support"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "b02b207dd2688522bce07754148e4e0877b4a9ca4e3c1f0a31d7c19532adcf4b",
+      "status": "approved",
+      "text_id": "ui:port_info.title"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：港内资料与投资显示（方案 A））",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "9956f8324516d736b5d4b2aee2cbd0f0b84b8f27aa0bad9a66165a3158e19a2e",
+      "status": "approved",
+      "text_id": "ui:port_info.unavailable"
+    },
+    {
+      "action": "confirm",
       "basis": "整体确认（未逐条人工复核，试玩发现问题再单条改）",
       "date": "2026-10-19",
       "locale": "zh_Hans",
@@ -19359,6 +20187,46 @@
     },
     {
       "action": "confirm",
+      "basis": "FB4B 随身物上限扩展，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Neon",
+      "sha256": "9c77612d486c1c1622325b3a3b311ca5815881894ee17defcf41d476451ce99a",
+      "status": "approved",
+      "text_id": "ui:preferences.desc.extended_item_bag_200"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "c3597b42a3ac236953a88d957fd08ee2fff13baf901aaab351ebc44cbcbc1680",
+      "status": "approved",
+      "text_id": "ui:preferences.desc.extended_officer_skills"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "18b001b7d0bf2b8e91d692ee3ade2321f596f1e9f45603bf30864da4a664cfd6",
+      "status": "approved",
+      "text_id": "ui:preferences.desc.extended_shipyard_rare"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触感反馈设置，已核对简繁与占位符）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "d4bab360e8b9417d18fc895a5b14193991c623584750a24d85ea9d40270b010f",
+      "status": "approved",
+      "text_id": "ui:preferences.desc.haptics"
+    },
+    {
+      "action": "confirm",
       "basis": "线 3 复核 A4 帮助页新键 2026-11-18（合入 main 后重算批次）",
       "date": "2026-11-19",
       "locale": "zh_Hans",
@@ -19376,6 +20244,16 @@
       "sha256": "b045ee5485e65eb152ad87c4818211ed667c64d845e42ed42c1d75e372079b6b",
       "status": "approved",
       "text_id": "ui:preferences.desc.locale"
+    },
+    {
+      "action": "confirm",
+      "basis": "按授权署名与配乐风格需求核对简繁文案、占位符和说明字宽，保留音色库致谢原文。",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Codex（Astra）",
+      "sha256": "5bb1ec51903ce6e2a19aa1b7dd6207da024caf946d2fd466ba5f99dcc75444e1",
+      "status": "approved",
+      "text_id": "ui:preferences.desc.music_pack"
     },
     {
       "action": "confirm",
@@ -19429,11 +20307,11 @@
     },
     {
       "action": "confirm",
-      "basis": "RC-260 设置面板说明改一行版（用户 11-10 选 A），8 条压到一行",
-      "date": "2026-11-10",
+      "basis": "FB1 #7 自动航行和松手漂航共用快慢设置，线 3 / Neon 逐条复核简繁文案、占位符与字库通过",
+      "date": "2026-12-24",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "d832c405f75c353200d135f0b94a9ce89e5c694cc07ba0b4aa5e213d50941d3f",
+      "reviewer": "Neon",
+      "sha256": "cad768730629a7665032684aa318de4db07cae58bcb1f21180a1a7643f6e4ced",
       "status": "approved",
       "text_id": "ui:preferences.desc.sea_speed"
     },
@@ -19446,6 +20324,16 @@
       "sha256": "2333a9f532b0620ad2c4d168fa873ef0291360d431058794d55afcd8f6905ef9",
       "status": "approved",
       "text_id": "ui:preferences.desc.sea_steering"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "2d2ac1b63bb9c07afe32ea72cd54050eb67c276caee8fe066fc458cb485d00c9",
+      "status": "approved",
+      "text_id": "ui:preferences.desc.sea_steering.touch"
     },
     {
       "action": "confirm",
@@ -19479,6 +20367,16 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "706b5232caca6026f0761676e796473d871accf064916d3b165de8eed6f60472",
+      "status": "approved",
+      "text_id": "ui:preferences.desc.touch_mode"
+    },
+    {
+      "action": "confirm",
       "basis": "设置分页（#731）新增文案逐条审校：措辞、占位符与简繁对照；音效两条描述改措辞",
       "date": "2026-10-28",
       "locale": "zh_Hans",
@@ -19509,6 +20407,36 @@
     },
     {
       "action": "confirm",
+      "basis": "FB4B 随身物上限扩展，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Neon",
+      "sha256": "4ac2fee60a3a28b0eb276f6e300e54d00b4c928139a1953ef73be3a68900cc63",
+      "status": "approved",
+      "text_id": "ui:preferences.extended_item_bag_200"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "e505f2e4dc96280c9a167b38ced24773de76b17e5c56f56af66e1c1e13acffa7",
+      "status": "approved",
+      "text_id": "ui:preferences.extended_officer_skills"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "6f77bb5eda859dce6a6c36a8fb70cb3d5d3f4b223f1e7933fd5619209067169d",
+      "status": "approved",
+      "text_id": "ui:preferences.extended_shipyard_rare"
+    },
+    {
+      "action": "confirm",
       "basis": "整体确认（未逐条人工复核，试玩发现问题再单条改）",
       "date": "2026-10-19",
       "locale": "zh_Hans",
@@ -19516,6 +20444,16 @@
       "sha256": "00549981771df19ffe96a0b4a6cdeb56a62e92000a0af8212a9a948b0945fda0",
       "status": "approved",
       "text_id": "ui:preferences.fullscreen"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触感反馈设置，繁体改为「觸覺回應」，已核对字库与占位符）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "65368a117ad713ab723e2c22d7e57ee75005d17b4804334a117729d9a3c2dee3",
+      "status": "approved",
+      "text_id": "ui:preferences.haptics"
     },
     {
       "action": "confirm",
@@ -19619,6 +20557,36 @@
     },
     {
       "action": "confirm",
+      "basis": "按授权署名与配乐风格需求核对简繁文案、占位符和说明字宽，保留音色库致谢原文。",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Codex（Astra）",
+      "sha256": "7274f45a8546b9a7fcc49edffd0b375ce379aebbda34dc00383214781f27b9a2",
+      "status": "approved",
+      "text_id": "ui:preferences.music_pack"
+    },
+    {
+      "action": "confirm",
+      "basis": "按授权署名与配乐风格需求核对简繁文案、占位符和说明字宽，保留音色库致谢原文。",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Codex（Astra）",
+      "sha256": "d4b26bcb1b18c23f23a12eccdf17613244882994b57ecd0afe71cf208ae18e03",
+      "status": "approved",
+      "text_id": "ui:preferences.music_pack.neon_remix"
+    },
+    {
+      "action": "confirm",
+      "basis": "按授权署名与配乐风格需求核对简繁文案、占位符和说明字宽，保留音色库致谢原文。",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Codex（Astra）",
+      "sha256": "9ac938a7308db0f18a7ffe76594d0e60b46e45020b3a4e601cc2407a5b69b848",
+      "status": "approved",
+      "text_id": "ui:preferences.music_pack.remaster"
+    },
+    {
+      "action": "confirm",
       "basis": "整体确认（未逐条人工复核，试玩发现问题再单条改）",
       "date": "2026-10-19",
       "locale": "zh_Hans",
@@ -19649,6 +20617,46 @@
     },
     {
       "action": "confirm",
+      "basis": "FB4B 随身物上限扩展，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Neon",
+      "sha256": "72bacde61bb060ff7eb2d66903736c47f3acb815d744d2ee894d0b91a5b7c31b",
+      "status": "approved",
+      "text_id": "ui:preferences.name.extended_item_bag_200"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "a57b0fe4c48568e040488d5f455760b26fc01c7fc365cd101f5737ad9314f643",
+      "status": "approved",
+      "text_id": "ui:preferences.name.extended_officer_skills"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "9a13f9186888ce52f58b6e8d41fc9c367bdb92517392e29cd19d6bef51ec4a74",
+      "status": "approved",
+      "text_id": "ui:preferences.name.extended_shipyard_rare"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触感反馈设置名称，繁体改为「觸覺回應」，已核对字库）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "b55744ffd72dc979d82fa4010534d07afe8362433647cd12772e812d18f7cbe3",
+      "status": "approved",
+      "text_id": "ui:preferences.name.haptics"
+    },
+    {
+      "action": "confirm",
       "basis": "设置分页（#731）新增文案逐条审校：措辞、占位符与简繁对照；音效两条描述改措辞",
       "date": "2026-10-28",
       "locale": "zh_Hans",
@@ -19656,6 +20664,16 @@
       "sha256": "fa84ba51df0bb4470786f8579352f11604e6eedc57fe3952e3bb428d118aef1b",
       "status": "approved",
       "text_id": "ui:preferences.name.locale"
+    },
+    {
+      "action": "confirm",
+      "basis": "按授权署名与配乐风格需求核对简繁文案、占位符和说明字宽，保留音色库致谢原文。",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "Codex（Astra）",
+      "sha256": "27a2e1bbcefb16f4d02f613c1c9babbe46f1aad4d1266fac88e3575640d45575",
+      "status": "approved",
+      "text_id": "ui:preferences.name.music_pack"
     },
     {
       "action": "confirm",
@@ -19756,6 +20774,16 @@
       "sha256": "901d4a552138a7a4896c1a572aba239c9638518d51206fb54d90b15524e294de",
       "status": "approved",
       "text_id": "ui:preferences.name.text_speed"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "fdb224a9459af01656fec9d87d9b2a303ef1b17fe14f898296bc6a584f1df755",
+      "status": "approved",
+      "text_id": "ui:preferences.name.touch_mode"
     },
     {
       "action": "confirm",
@@ -19909,11 +20937,11 @@
     },
     {
       "action": "confirm",
-      "basis": "#681（线 4）齿轮菜单返回标题、退出游戏与不能离开的说明：措辞与 HD 设置页一致，简繁一致；退出确认复用 ui:app.quit_prompt，与关窗问句一致，合适。",
-      "date": "2026-10-27",
+      "basis": "Sprint 4A 设置底栏缩为四字，简繁均保留返回标题的含义，与退出游戏区分。",
+      "date": "2026-12-22",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "955a5a4dfac79571f30438f4d8230cc043d378bb675bef7de48d3aa9942ecea1",
+      "reviewer": "Codex（Astra）",
+      "sha256": "bbac582603d2759c5b573af641fc36b23656937064d1eae8d8559574d784a3c1",
       "status": "approved",
       "text_id": "ui:preferences.return_title"
     },
@@ -20029,6 +21057,16 @@
     },
     {
       "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "eb3a24ae6023bc6219ea8749dda5fe47861ffbc1b6464135e3cc8f25dfa2eb9e",
+      "status": "approved",
+      "text_id": "ui:preferences.tab.extended"
+    },
+    {
+      "action": "confirm",
       "basis": "设置分页（#731）新增文案逐条审校：措辞、占位符与简繁对照；音效两条描述改措辞",
       "date": "2026-10-28",
       "locale": "zh_Hans",
@@ -20076,6 +21114,46 @@
       "sha256": "34d80c129346d5cb28f6fe4b6d51d7db23a29b89b80ec2dede6a8d006f007af1",
       "status": "approved",
       "text_id": "ui:preferences.title"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "427563e9334a2aabb4bc89a26d0c62c1f0b37390595a8146f685c6192d011e9b",
+      "status": "approved",
+      "text_id": "ui:preferences.touch_mode"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "682094354f9f25ae1c7cbf0f39dcc8d2512ef678837080ea03f4c9875ee4df8e",
+      "status": "approved",
+      "text_id": "ui:preferences.touch_mode.both"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "aa2fadd89f0a8d3e0e95fc4cdc82cc1c1a9b581f316a107025b8c3f749bb4a13",
+      "status": "approved",
+      "text_id": "ui:preferences.touch_mode.stick"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：移动端触屏操控与界面提示）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "0c8ccee0c170a57cf3093b5b24d9791c25cb7ba8964a606384cc276bad2b8f70",
+      "status": "approved",
+      "text_id": "ui:preferences.touch_mode.tap"
     },
     {
       "action": "confirm",
@@ -21079,6 +22157,16 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 于 12-22 独立复核通过（原依据：Sprint 2A 标题读档、港图与航海图提示，已核对简繁与占位符）",
+      "date": "2026-12-22",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "7427d2bc8c5cc082a6a6d9313698a52bded898e425057ea8128d436e01affe1f",
+      "status": "approved",
+      "text_id": "ui:save.load_title_confirm"
+    },
+    {
+      "action": "confirm",
       "basis": "整体确认（未逐条人工复核，试玩发现问题再单条改）",
       "date": "2026-10-19",
       "locale": "zh_Hans",
@@ -21169,11 +22257,11 @@
     },
     {
       "action": "confirm",
-      "basis": "整体确认（未逐条人工复核，试玩发现问题再单条改）",
-      "date": "2026-10-19",
+      "basis": "v0.9.6 四机走查，用户明确要求简繁同步，恢复提示分句并明确删除后果",
+      "date": "2026-12-26",
       "locale": "zh_Hans",
-      "reviewer": "用户",
-      "sha256": "442bfeb92b8044a7eb35e89af1f7ff476063c4188acafc00d401d01fbda01179",
+      "reviewer": "用户（指定修改，Astra 落实）",
+      "sha256": "55ce4964cbb27aa6256686e1a6b2d69a5edd44ab2ea5ac75dca6d2b32369e640",
       "status": "approved",
       "text_id": "ui:save.suspend_continue"
     },
@@ -21659,6 +22747,36 @@
     },
     {
       "action": "confirm",
+      "basis": "线 3 已复核 FB2 村庄赠礼与旅馆小憩简繁文案、占位符、字库及实渲",
+      "date": "2026-12-23",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "10b4385c2ee87c6ab77b58371755846dab08a641553d6e4887640697fee02784",
+      "status": "approved",
+      "text_id": "ui:sea.gift.food"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 已复核 FB2 村庄赠礼与旅馆小憩简繁文案、占位符、字库及实渲",
+      "date": "2026-12-23",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "1a960884c59bbf26f5b5436723892397096845dce9557f4a807aaf6f7a32ce5c",
+      "status": "approved",
+      "text_id": "ui:sea.gift.gain"
+    },
+    {
+      "action": "confirm",
+      "basis": "线 3 已复核 FB2 村庄赠礼与旅馆小憩简繁文案、占位符、字库及实渲",
+      "date": "2026-12-23",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "13debbf3390e32fb0db9c8df592bc6d5b059a35e11c8df2d2a4104eaf11864d0",
+      "status": "approved",
+      "text_id": "ui:sea.gift.short"
+    },
+    {
+      "action": "confirm",
       "basis": "整体确认（未逐条人工复核，试玩发现问题再单条改）",
       "date": "2026-10-19",
       "locale": "zh_Hans",
@@ -21729,11 +22847,11 @@
     },
     {
       "action": "confirm",
-      "basis": "线 3 复核 A2 海上⑥文案 2026-11-14",
-      "date": "2026-11-14",
+      "basis": "线 3 已复核 FB2 村庄赠礼与旅馆小憩简繁文案、占位符、字库及实渲",
+      "date": "2026-12-23",
       "locale": "zh_Hans",
-      "reviewer": "文本线（Claude）",
-      "sha256": "470fb585b4c6690416b27234c60ab1c6f765354250f8ba4f2ba0abda0525050e",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "21e561ab4396a08fc2ddad475cc1fb6c1c09549c2399762d8a2ee685b48caa96",
       "status": "approved",
       "text_id": "ui:sea.landing.note.gift"
     },
@@ -21809,6 +22927,56 @@
     },
     {
       "action": "confirm",
+      "basis": "海上方案 B 第二批，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "f30fd571d03cc43e1700c9a7475e47dfac58f854f798b07f8390d624d8c786d2",
+      "status": "approved",
+      "text_id": "ui:sea.quick.cancel.blocked"
+    },
+    {
+      "action": "confirm",
+      "basis": "海上方案 B 第二批，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "da866d5165c8955cdee507ba51e1d1317b94def0e770012fb989c9932facf64b",
+      "status": "approved",
+      "text_id": "ui:sea.quick.cancel.cancelled"
+    },
+    {
+      "action": "confirm",
+      "basis": "海上方案 B 第二批，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "f49aaccc86a3f7a878ac0aca0a73bf3d5bbf85e73fafbc59945746adf2990378",
+      "status": "approved",
+      "text_id": "ui:sea.quick.cancel.docked"
+    },
+    {
+      "action": "confirm",
+      "basis": "海上方案 B 第二批，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "12d97b208f11151ca4681d94ebe4983ba094b501a0d76fe485ab689785aa6e69",
+      "status": "approved",
+      "text_id": "ui:sea.quick.cancel.lost"
+    },
+    {
+      "action": "confirm",
+      "basis": "海上方案 B 第二批，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "414b18c709eaf57aa37ea69b984d207562dccd22c23aac89adb04997cdc4f648",
+      "status": "approved",
+      "text_id": "ui:sea.quick.caught_night"
+    },
+    {
+      "action": "confirm",
       "basis": "线 3 于 12-19 复核（原依据：UX-030、UX-039 海上停船原因及停泊舰队标识）",
       "date": "2026-12-19",
       "locale": "zh_Hans",
@@ -21826,6 +22994,16 @@
       "sha256": "fb1bede9b94e0e7043ef6230ca1d962eecf6a18bd5a1645c67473a43055f05d3",
       "status": "approved",
       "text_id": "ui:sea.quick.far"
+    },
+    {
+      "action": "confirm",
+      "basis": "海上方案 B 第二批，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "20750f47873602964067f7d27daa07e503bca1153a24a289a5b1b3b132afa2d6",
+      "status": "approved",
+      "text_id": "ui:sea.quick.intercept"
     },
     {
       "action": "confirm",
@@ -21856,6 +23034,46 @@
       "sha256": "060d912cc36a79e2935bc64d11faacc579e69dd7d4b77ee5e3010e86c1d0d059",
       "status": "approved",
       "text_id": "ui:sea.sail_to"
+    },
+    {
+      "action": "confirm",
+      "basis": "海上方案 B 第二批，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "14e2e4ad613bc70ea8e7bdc79ef6cbf95dbc5c2333306f5a5742186a6f3162d8",
+      "status": "approved",
+      "text_id": "ui:sea.speed.instant"
+    },
+    {
+      "action": "confirm",
+      "basis": "海上方案 B 第二批，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "181bb1c3ea11c6031f727c1d3b57f8c6d1858322c838378d3b5c9c978161d24b",
+      "status": "approved",
+      "text_id": "ui:sea.speed.paused"
+    },
+    {
+      "action": "confirm",
+      "basis": "海上方案 B 第二批，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "6d54a64cfe7fa9024dd93c3481f555cd3632058112b10842f8709c9e6c779a4a",
+      "status": "approved",
+      "text_id": "ui:sea.speed.rate"
+    },
+    {
+      "action": "confirm",
+      "basis": "海上方案 B 第二批，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "a2ee145bcc24b779d9e0e16fa9b6f71209537b3179a8f6fa9b4df6b71e9eeb7c",
+      "status": "approved",
+      "text_id": "ui:sea.speed.tip"
     },
     {
       "action": "confirm",
@@ -21906,6 +23124,26 @@
       "sha256": "ce4ca50ab6700f3f68002ce38c5c67d97092a763f9cb14b5030a24ff19d4bed5",
       "status": "approved",
       "text_id": "ui:sea.water.title"
+    },
+    {
+      "action": "confirm",
+      "basis": "12.26 第 4 批，制作人确认简繁测绘开关及快捷键用语",
+      "date": "2026-12-27",
+      "locale": "zh_Hans",
+      "reviewer": "制作人（指定用语，Astra 落实）",
+      "sha256": "7664ef217f697f471e99f174f619f3f31e11a8f72608a41d2cb4db3189dcbf2d",
+      "status": "approved",
+      "text_id": "ui:sea_chart.survey.grid"
+    },
+    {
+      "action": "confirm",
+      "basis": "12.26 第 4 批，制作人确认简繁测绘开关及快捷键用语",
+      "date": "2026-12-27",
+      "locale": "zh_Hans",
+      "reviewer": "制作人（指定用语，Astra 落实）",
+      "sha256": "c9f20339df3ef990425ae7276a282f13ab59f26d6c8aa472fad1900aee6b5931",
+      "status": "approved",
+      "text_id": "ui:sea_chart.survey.sea_fog"
     },
     {
       "action": "confirm",
@@ -23489,6 +24727,16 @@
     },
     {
       "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "257269a2e71b874239008fa4588ff9d7f695d733b04eb70b2078a68c2cc17139",
+      "status": "approved",
+      "text_id": "ui:trade.exempt"
+    },
+    {
+      "action": "confirm",
       "basis": "单货柜台文案，用户 11-05 选买卖方向 B",
       "date": "2026-11-05",
       "locale": "zh_Hans",
@@ -23729,6 +24977,26 @@
     },
     {
       "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "c7664ceaf367e1cba8d2c1dbd26da2af567a88d30f71fc834d2f21e965bcd293",
+      "status": "approved",
+      "text_id": "ui:trade.need_permit"
+    },
+    {
+      "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "3c1e8ac016068ee4f167018f3720392c28465ac22e28bf727f48b1e7aaf31bf6",
+      "status": "approved",
+      "text_id": "ui:trade.neutral"
+    },
+    {
+      "action": "confirm",
       "basis": "单货柜台文案，用户 11-05 选买卖方向 B",
       "date": "2026-11-05",
       "locale": "zh_Hans",
@@ -23906,6 +25174,24 @@
       "sha256": "690eadafc2264866edef0c8b3eca42d218e098342f25f18be7e38d186ee8cb98",
       "status": "approved",
       "text_id": "ui:trade.ship_slots"
+    },
+    {
+      "action": "confirm",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "Astra（设施样板文案核对）",
+      "sha256": "1c444ac712d7b0e47635fabcae7e503fe3c63e74d04438dadff7eef9944174b6",
+      "status": "approved",
+      "text_id": "ui:trade.ship_status"
+    },
+    {
+      "action": "confirm",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "Astra（设施样板文案核对）",
+      "sha256": "3fcce37380e447768bf741d078c219d15423aca1c856731ab240546f8d5ac17a",
+      "status": "approved",
+      "text_id": "ui:trade.specialty"
     },
     {
       "action": "confirm",
@@ -24096,6 +25382,16 @@
       "sha256": "67adb6b95aba336fe638d193b45bc5bd28fdcb4063a43eabc56313ada663adca",
       "status": "approved",
       "text_id": "ui:voyage.route_not_found"
+    },
+    {
+      "action": "confirm",
+      "basis": "用户于 2026-12-25 逐条审阅确认无误，正式审定改署清零",
+      "date": "2026-12-25",
+      "locale": "zh_Hans",
+      "reviewer": "用户",
+      "sha256": "f0db799b98488578fc876e22bae02f87e6188cd2ac7c34693f8860a8b932453b",
+      "status": "approved",
+      "text_id": "ui:voyage.route_uncharted"
     },
     {
       "action": "confirm",
@@ -24366,6 +25662,76 @@
       "sha256": "dfb4443d59f03ef14c4b0b3c15801100da01691c02cee6ca0d01174b88a9bdb6",
       "status": "approved",
       "text_id": "ui:world.ship"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "3d6430b11e676e0490040f3d705e59e0f0ef03e2cde793701542a11378a43a2f",
+      "status": "approved",
+      "text_id": "ui:world.teaching.known"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "de54e9844234e99dec7111a7fcafc724135fd283565117ce79ef47a73d992ab6",
+      "status": "approved",
+      "text_id": "ui:world.teaching.learn"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "be255b0349e7be62655a5b8be88478c7f1183d3378685f1597f34adbcb9ac338",
+      "status": "approved",
+      "text_id": "ui:world.teaching.learned"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "aa488b74bdd083f2441a298c29edef1c0f838787de91237cd490e6f57c8450c3",
+      "status": "approved",
+      "text_id": "ui:world.teaching.none"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "1fa33a77cfc8bd23a64df3abbea6b234c203d0d173bb3a39649680efcad11075",
+      "status": "approved",
+      "text_id": "ui:world.teaching.pay"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "0afa23e804eaa2dad4e1efefe1dd991919d3c31ec833c0229d6f06e321bb8213",
+      "status": "approved",
+      "text_id": "ui:world.teaching.ready"
+    },
+    {
+      "action": "confirm",
+      "basis": "FB4A 船厂与航海者扩展规则，线 3 / Neon 逐条复核简繁文案与占位符通过",
+      "date": "2026-12-24",
+      "locale": "zh_Hans",
+      "reviewer": "文本线（Neon 独立复核）",
+      "sha256": "561c2609dc3c21157c394a39bd69fa154fb532349d7a6cdc43092de00903bef0",
+      "status": "approved",
+      "text_id": "ui:world.teaching.short"
     }
   ],
   "schema": "text_review_records",

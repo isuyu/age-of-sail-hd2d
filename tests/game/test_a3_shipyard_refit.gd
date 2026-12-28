@@ -104,7 +104,7 @@ func test_mouse_steps_and_confirms_number_card() -> void:
 	assert_not_null(row, "有数量行")
 	if row == null:
 		return
-	var plus: Button = row.get_child(row.get_child_count() - 1) as Button
+	var plus: Button = row.get_node("NumberPlus") as Button
 	assert_true(await RealInput.click_control(get_tree(), plus), "点得到“加”")
 	assert_true(await RealInput.click_control(get_tree(), plus))
 	assert_eq(int(host._number.value), 2)

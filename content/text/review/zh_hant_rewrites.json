@@ -2069,6 +2069,30 @@
       "sha256": "4271b9bfa99d9f33b552d8a8c3ce65bf77dbc5555ab93185e7c5024388594ff4",
       "text": "噢，洛克，什麼事？",
       "text_id": "dos-zh:SNR1.MES:byte:0000310B"
+    },
+    {
+      "action": "rewrite",
+      "base_sha256": "f78525f1738510c83ac594405171686be0bc7ded7788a1b71a058e77a3c82ee1",
+      "basis": "v0.9.6 四机走查，用户明确要求简繁同步，人事调额问句统一为酬金",
+      "controls_at": [],
+      "date": "2026-12-26",
+      "locale": "zh_Hant",
+      "reviewer": "用户（指定修改，Astra 落实）",
+      "sha256": "5a5da3398ed60b13c32f2c841850d2676dcc6f6188b2f3177363ea679a4824b6",
+      "text": "準備給我多少酬金呀？",
+      "text_id": "dos-zh:MESSAGE.DAT:byte:00001E66"
+    },
+    {
+      "action": "rewrite",
+      "base_sha256": "9e975d37e4ac65b4956ba91c413d4f2055865a872f5a2a6ec940fcf6b5ce2192",
+      "basis": "v0.9.6 四机走查，用户明确要求简繁同步，人事调额问句统一为酬金",
+      "controls_at": [],
+      "date": "2026-12-26",
+      "locale": "zh_Hant",
+      "reviewer": "用户（指定修改，Astra 落实）",
+      "sha256": "af8ca495d210090596f8f2b62ad086cc08467e65335b9147ac037a9d7d49f7b9",
+      "text": "{0:s}的酬金定為多少？",
+      "text_id": "dos-zh:MESSAGE.DAT:byte:00001E7B"
     }
   ],
   "schema": "text_hant_rewrites",

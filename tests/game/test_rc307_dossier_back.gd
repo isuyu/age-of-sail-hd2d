@@ -53,7 +53,7 @@ func _open(id: StringName) -> Button:
 	var label: String = host.label(TextRef.ui("common.back"))
 	for node: Node in host.info_dossier.find_children("*", "Button", true, false):
 		var button: Button = node as Button
-		if button.text == label and button.is_visible_in_tree():
+		if button.accessibility_name == label and button.is_visible_in_tree():
 			back = button
 	return back
 

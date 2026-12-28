@@ -4,6 +4,38 @@ class_name TradeDeskNumber
 extends RefCounted
 
 
+static func action_height(_k: float) -> float:
+	return ceilf(44 * UiScale.ui_unit())
+
+
+static func action_y(desk: TradeDeskView) -> float:
+	var pad := UiScale.ui_px(8 if UiScale.is_compact() else 16)
+	return floorf(desk._card_rect.end.y * desk._k) - pad - action_height(desk._k)
+
+
+static func ship_height(k: float) -> float:
+	return action_height(k)
+
+
+static func _side(k: float) -> float:
+	return action_height(k)
+
+
+static func status_height(desk: TradeDeskView) -> float:
+	if desk._spec.mode == &"market_buy" and desk._spec.ships.size() > 1:
+		return ShipSelector.summary_height()
+	if UiScale.is_compact() and desk._spec.ships.size() == 1:
+		return UiScale.ui_px(29)
+	return ship_height(desk._k)
+
+
+static func ship_y(desk: TradeDeskView) -> float:
+	var k := desk._k
+	var end := TradeDeskMarks._summary_top(desk) * k
+	var ideal := desk._card_rect.position.y * k + UiScale.ui_px(56 if UiScale.is_compact() else 87)
+	return floorf(minf(ideal, end - status_height(desk) - 2 * _side(k) - 2))
+
+
 static func build(
 	board: Control,
 	art: ArtResolver,
@@ -30,48 +62,92 @@ static func build(
 	edit.add_theme_font_size_override(&"font_size", TextFit.font_size(40, k))
 	edit.add_theme_color_override(&"font_color", ParchmentSkin.INK)
 	edit.add_theme_color_override(&"font_uneditable_color", ParchmentSkin.MUTED)
-	var field_box: StyleBox = ParchmentSkin.box(art, "field").duplicate() as StyleBox
-	field_box.content_margin_left = 8.0 * k
-	field_box.content_margin_right = 8.0 * k
-	field_box.content_margin_top = 4.0 * k
-	field_box.content_margin_bottom = 4.0 * k
+	var field_box := ParchmentSkin.well(art)
+	edit.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(18))
 	for state: StringName in [&"normal", &"focus", &"read_only"]:
 		edit.add_theme_stylebox_override(state, field_box)
-	# 按控件真实最小宽动态排开减号、输入框、加号与滑条，保证任意分辨率与倍率下热区严格互斥。
-	var box_w: float = maxf(160.0 * k, box.get_combined_minimum_size().x)
-	var box_x: float = 710.0 * k
-	var plus_x: float = maxf(884.0 * k, box_x + box_w + 10.0 * k)
-	var slider_x: float = maxf(984.0 * k, plus_x + 78.0 * k + 18.0 * k)
-	box.position = Vector2(box_x, 565.0 * k)
-	box.size = Vector2(box_w, 78.0 * k)
 	board.add_child(box)
-	var slider: HSlider = HdNumberInput.slider(box, art, k)
+	var slider := HdNumberInput.slider(box, art, k)
 	slider.name = "TradeSlider"
-	slider.custom_minimum_size = Vector2.ZERO
-	slider.size_flags_horizontal = Control.SIZE_FILL
-	slider.position = Vector2(slider_x, 576.0 * k)
-	slider.size = Vector2(maxf(120.0 * k, 1242.0 * k - slider_x), 46.0 * k)
+	HdWidgets.dress_slider(slider, art)
+	slider.custom_minimum_size.y = _side(k)
+	slider.editable = upper > low
 	board.add_child(slider)
 	box.value_changed.connect(on_changed)
 	HdEditableNumber.attach(box, slider, apply_cb)
-	var minus: BaseButton = HdNumberInput.step_button(art, "minus", box, -1, k)
-	var plus: BaseButton = HdNumberInput.step_button(art, "plus", box, 1, k)
-	minus.custom_minimum_size = Vector2.ZERO
-	plus.custom_minimum_size = Vector2.ZERO
-	minus.position = Vector2(622.0 * k, 571.0 * k)
-	minus.size = Vector2(78.0 * k, 66.0 * k)
-	plus.position = Vector2(plus_x, 571.0 * k)
-	plus.size = Vector2(78.0 * k, 66.0 * k)
-	for step: BaseButton in [minus, plus]:
+	var side := _side(k)
+	for delta: int in [-1, 1]:
+		var step := Button.new()
+		step.text = "−" if delta < 0 else "+"
+		step.focus_mode = Control.FOCUS_NONE
+		step.size = Vector2.ONE * side
+		HdWidgets.dress_action(step, art, &"wood", ParchmentSkin.type_px(20))
+		step.disabled = upper <= low
+		step.name = "TradeMinus" if delta < 0 else "TradePlus"
 		board.add_child(step)
 		step.button_down.connect(
 			func() -> void:
 				HdEditableNumber.clear_blocked(box)
 				HdEditableNumber.commit_edit(box, slider, apply_cb)
 		)
-		var glyph: Control = step.get_child(0) as Control
-		glyph.offset_left = 22 * k
-		glyph.offset_right = -22 * k
-		glyph.offset_top = 16 * k
-		glyph.offset_bottom = -16 * k
+		step.pressed.connect(func() -> void: HdNumberInput.adjust(box, box.value + delta))
 	return [box, slider]
+
+
+## 轨道居于船况和数字行之间，整行透明触区与左右按钮不重叠。
+static func arrange(desk: TradeDeskView) -> void:
+	var board := desk._board
+	var k := desk._k
+	var side := _side(k)
+	var pad := UiScale.ui_px(10 if UiScale.is_compact() else 20)
+	var left := roundf(desk._card_rect.position.x * k) + pad
+	var right := roundf(desk._card_rect.end.x * k) - pad
+	var top := ship_y(desk) + status_height(desk)
+	var end := TradeDeskMarks._summary_top(desk) * k
+	var gap := maxf(0, end - top - 2 * side)
+	var y := floorf(end - side - gap * 0.38)
+	var rail_y := floorf((top + y - side) * 0.5)
+	place_controls(desk, board, k, left, right, y, rail_y)
+
+
+static func place_controls(
+	desk: TradeDeskView,
+	board: Control,
+	k: float,
+	left: float,
+	right: float,
+	y: float,
+	rail_y: float
+) -> void:
+	var side := _side(k)
+	var space := float(UiScale.ui_px(4 if right - left < side * 5.4 else 8))
+	var max_w := floorf(clampf(right - left - side * 3.2 - 3 * space, side * 1.26, side * 1.8))
+	var plus_x := right - max_w - space - side
+	var minus := board.get_node("TradeMinus") as Button
+	var plus := board.get_node("TradePlus") as Button
+	minus.position = Vector2(left, y)
+	plus.position = Vector2(plus_x, y)
+	desk._number.position = Vector2(left + side + space, y)
+	desk._number.size = Vector2(plus_x - left - side - 2 * space, side)
+	var maximum := roundi(desk._number.max_value)
+	var limit := Button.new()
+	limit.name = "TradeMax"
+	limit.text = desk._ui("number.hint.max")
+	limit.focus_mode = Control.FOCUS_NONE
+	limit.position = Vector2(right - max_w, y)
+	limit.size = Vector2(max_w, side)
+	HdWidgets.dress_action(limit, desk._art, &"ivory", ParchmentSkin.type_px(15))
+	limit.disabled = maximum <= 0
+	limit.pressed.connect(_preset.bind(desk, maximum))
+	board.add_child(limit)
+	desk._slider.position = Vector2(left, rail_y)
+	desk._slider.size = Vector2(right - left, side)
+	desk._slider.set_block_signals(true)
+	desk._slider.min_value = 1 if maximum > 0 and desk._spec.stage == &"trade" else 0
+	desk._slider.set_block_signals(false)
+
+
+static func _preset(desk: TradeDeskView, value: int) -> void:
+	HdEditableNumber.clear_blocked(desk._number)
+	desk._commit_amount_edit()
+	HdNumberInput.adjust(desk._number, value)

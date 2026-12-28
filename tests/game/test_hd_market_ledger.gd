@@ -21,18 +21,18 @@ func test_market_facility_retains_confirmed_prices_and_accepts_next_input() -> v
 				return {"op": UiWalker.CANCEL}
 			var statement: Label = ledger.find_child("Statement", true, false) as Label
 			visits.append(statement.text)
-			if visits.size() == 1:
-				assert_null(ledger.find_child("Table", true, false))
-				return {"op": UiWalker.PICK, "value": 1}
 			assert_not_null(ledger.find_child("Table", true, false))
+			if visits.size() == 1:
+				assert_eq(ledger.current(), 0)
+				return {"op": UiWalker.PICK, "value": 1}
 			assert_eq(ledger.current(), 1)
 			return {"op": UiWalker.CANCEL}
 		var task: Callable = func() -> void: await MarketRateFlow.run(ctx, port)
 		var ended: bool = await walker.run(task, policy, 120)
 		report(walker, device, ended)
-		var text: TextRef = TextRef.of(
-			MarketRateFlow.MESSAGE_151,
-			[MarketRateFlow.category_name(1), ctx.state.port(port).market_rates[1] + 50]
-		)
-		assert_eq(visits, ["", main.ui.label(text).strip_edges()])
+		var expected: Array[String] = []
+		for category: int in [0, 1]:
+			var text := MarketRateFlow._statement(ctx.state.port(port), category)
+			expected.append(main.ui.label(text).strip_edges())
+		assert_eq(visits, expected)
 	ctx.services.economy.end_facility()

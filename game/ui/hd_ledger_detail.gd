@@ -1,4 +1,4 @@
-# 情报查询的右页。只传名单上已知的身份，正文和说话人只读本次确认产生的面板。
+# 情报查询的右页。只传名单上已知的身份，积载可预览首位会计，发现物仍在确认后显示正文。
 class_name HdLedgerDetail
 extends RefCounted
 
@@ -54,13 +54,14 @@ func discovery(option: MenuOption, panel: InfoPanelSpec, action: String) -> void
 			_parent, _art, _host.label(TextRef.ui(action)), &"primary", _k, Vector2(174, 64)
 		)
 		button.name = "Read"
+		button.custom_minimum_size.y = UiScale.menu_height(64 * _k)
 		button.disabled = not option.enabled
 		button.focus_mode = Control.FOCUS_NONE
 		button.position = Vector2(0, top + 102) * _k
 		button.pressed.connect(_host.submit.bind(Choice.answer(id)))
 
 
-func advice(name: TextRef, id: int, panel: InfoPanelSpec) -> void:
+func advice(name: TextRef, id: int, panel: InfoPanelSpec, quantity: int) -> void:
 	var compass: TextureRect = icon(
 		_parent,
 		UiSkinHd.texture(_art, "chart.compass_rose"),
@@ -89,10 +90,11 @@ func advice(name: TextRef, id: int, panel: InfoPanelSpec) -> void:
 			_k,
 			true
 		)
-		var tip: String = _host.label(TextRef.ui("ledger.ask"))
-		line(
+		var tip := "%s　%d" % [_host.label(TextRef.ui("ledger.aboard")), quantity]
+		var detail: Label = line(
 			_parent, tip, Rect2(24, mid + 34, _area.x - 48, 70), 32, _k, false, ParchmentSkin.MUTED
 		)
+		detail.name = "Description"
 		return
 	var speaker: Person = panel.person
 	var key: StringName = PortraitIds.person(speaker, PortraitIds.nation(speaker, Callable()))
@@ -125,81 +127,6 @@ func advice(name: TextRef, id: int, panel: InfoPanelSpec) -> void:
 	var y: float = mid + minf(66, _area.y * 0.08)
 	icon(_parent, goods, Rect2(12, y, 108, 108), _k)
 	_paragraph(_body(panel), Rect2(154, y, _area.x - 154, _area.y - y - 46), 35)
-
-
-## 海上随身物。装备状态、等级、禁用及其理由全由流程投影，界面只排版。
-func item(bag: ItemMenuSpec, index: int, actions: ItemMenuSpec) -> void:
-	var height: float = minf(390, _area.y - 288)
-	var box: Rect2 = Rect2((_area.x - height) / 2, 0, height, height)
-	var rose: TextureRect = icon(_parent, UiSkinHd.texture(_art, "chart.compass_rose"), box, _k)
-	rose.modulate.a = 0.15
-	if bag.options.is_empty():
-		var message: String = _host.label(
-			bag.empty_text if bag.empty_text != null else TextRef.ui("item.none")
-		)
-		_center(message, height + 24, 38)
-		return
-	var meta: Dictionary = bag.row_metadata[index] if index < bag.row_metadata.size() else {}
-	var picture: Texture2D = ItemBagView.picture_for(_art, meta, true)
-	if picture == null:
-		picture = ItemBagView.picture_for(_art, meta, false)
-	icon(_parent, picture, box.grow(-height * 0.08), _k).name = "BigCard"
-	_center(_host.label(bag.options[index].label), height, 40)
-	var texts: PackedStringArray = []
-	var description: String = _host.item_bag._description(meta)
-	if index < bag.cells.size():
-		var cells: Array = bag.cells[index]
-		for column: int in range(1, cells.size()):
-			var cell: TextRef = cells[column]
-			if cell != null and not _host.label(cell).is_empty():
-				texts.append(_host.label(cell).strip_edges())
-	if actions != null:
-		for field: Dictionary in actions.fields:
-			var key: TextRef = field.get("label")
-			var value: TextRef = field.get("value")
-			if key == null or value == null:
-				continue
-			if key.id == &"ui:item.grade":
-				texts.append(_host.label(value).strip_edges())
-			elif key.id == &"ui:item.description" and description.is_empty():
-				description = _host.label(value).strip_edges()
-	if not description.is_empty():
-		texts.append(description)
-	var bottom: float = _area.y - 110 if actions != null else _area.y
-	var region: Rect2 = Rect2(0, height + 70, _area.x, bottom - height - 70)
-	_paragraph("　".join(texts), region, 28)
-	var label: Label = scroll.get_node(^"Description") as Label
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_color_override(&"font_color", ParchmentSkin.MUTED)
-	if actions == null:
-		return
-	_rule(_area.y - 98)
-	var reasons: PackedStringArray = []
-	for option: MenuOption in actions.options:
-		if not option.enabled:
-			for hint: TextRef in option.hint:
-				reasons.append(_host.label(hint).strip_edges())
-	if not reasons.is_empty():
-		var reason: Label = _center("　".join(reasons), _area.y - 24, 24)
-		reason.name = "DisabledReason"
-		reason.size.y = 38 * _k
-
-
-func _center(text: String, y: float, font: int) -> Label:
-	var label: Label = line(_parent, text, Rect2(0, y, _area.x, 62), font, _k, true)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	return label
-
-
-func action_button(option: MenuOption, index: int, count: int) -> Button:
-	var button: Button = HdWidgets.button(
-		_parent, _art, _host.label(option.label).strip_edges(), &"secondary", _k, Vector2(184, 60)
-	)
-	button.name = "Action_%d" % option.value
-	button.focus_mode = Control.FOCUS_NONE
-	button.disabled = not option.enabled
-	button.position = Vector2((_area.x - (count * 216 - 32)) / 2 + index * 216, _area.y - 86) * _k
-	return button
 
 
 func _rule(y: float) -> void:

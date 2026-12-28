@@ -114,15 +114,19 @@ func test_flagship_length_scales_wake_and_clears_baochuan_hull() -> void:
 	surface.advance(Hd2dSeaSurface.TRAIL_STEP)
 	var shader_len: float = sea.water.get_shader_parameter("ship_len")
 	assert_almost_eq(shader_len, 3.5, 0.001, "海面着色器 ship_len 必须跟随宝船 3.5 格")
-	# 着色器船首浪外缘在 e = 1.25 + 0.35 * speed = 1.60 处，必须清晰超出宝船船首（+0.5*3.5=1.75）与船宽（0.143*3.5=0.50）。
-	var bow_outer_reach: float = shader_len * 0.5 * 1.60
-	var side_outer_reach: float = shader_len * 0.13 * 1.60
-	assert_gt(bow_outer_reach, baochuan_len * 0.5 + 0.8, "船首浪前方须明显露出宝船船头外")
-	assert_gt(side_outer_reach, baochuan_len * 0.143 + 0.15, "船首浪两侧须明显露出宝船舷外")
+	# 船首与舷外的实际白沫由 tests/visual/check_sea_current.gd 渲染检查，避免在这里写死旧外径。
+	var direction: Vector2 = sea.water.get_shader_parameter("ship_fwd")
+	var speed: float = sea.water.get_shader_parameter("ship_speed")
+	assert_eq(direction, Vector2.DOWN)
+	assert_eq(speed, 1.0)
 	ground.set_ship(Vector2(894.0, 458.0), Vector2.LEFT, 1.0, small_len)
 	surface.advance(Hd2dSeaSurface.TRAIL_STEP)
 	var small_shader_len: float = sea.water.get_shader_parameter("ship_len")
 	assert_almost_eq(small_shader_len, 2.0, 0.001, "切换小帆船后回到 2.0 格")
+	direction = sea.water.get_shader_parameter("ship_fwd")
+	speed = sea.water.get_shader_parameter("ship_speed")
+	assert_eq(direction, Vector2.LEFT)
+	assert_eq(speed, 1.0)
 
 
 ## RCW-0270：真实 Hd2dSeaView 切换宝船（1000）与小帆船（7）旗舰时，把各自船长传入海面着色器 ship_len。
@@ -178,3 +182,41 @@ func test_reflection_change_keeps_wave_data_and_reaches_new_chunks() -> void:
 	assert_eq(gain, 0.28)
 	assert_eq(width, 1.12)
 	assert_eq(count, surface.swell.waves.size())
+
+
+func test_trail_bounds_include_bow_turn_drift_and_exclude_padding() -> void:
+	surface.set_current(0, 7)
+	_move(Vector2(100, 100))
+	_move(Vector2(101, 100))
+	_move(Vector2(101, 101))
+	var bounds: Vector4 = sea.water.get_shader_parameter("trail_aabb")
+	var length: float = Hd2dSeaGround.SHIP_LENGTH
+	assert_gt(bounds.x, 90.0, "补齐到 16 点的原点不计入")
+	assert_gte(bounds.z, 101.0 + length * 0.655)
+	assert_gte(bounds.w, 101.0 + length * 0.655)
+	for p: Vector4 in _points():
+		var radius: float = (
+			length * (0.07 + 0.3 * p.z + 0.35 * p.z * p.z) + 3.0 * (0.05 + 0.08 * p.z)
+		)
+		assert_lte(bounds.x, p.x - radius)
+		assert_lte(bounds.y, p.y - radius)
+		assert_gte(bounds.z, p.x + radius)
+		assert_gte(bounds.w, p.y + radius)
+	_move(Vector2(2161, 100))
+	bounds = sea.water.get_shader_parameter("trail_aabb")
+	assert_gt(bounds.x, 2150.0, "换区跳转后不拖着旧包围盒")
+
+
+func test_mobile_trail_reduces_segments_without_shortening_fade() -> void:
+	surface._quality = Hd2dSeaQuality.new(true)
+	for tier: int in 3:
+		surface.reset_trail()
+		surface.set_tier(tier)
+		for i: int in 16:
+			_move(Vector2(100 + i, 80))
+		var points: Array[Vector4] = _points()
+		assert_eq(points.size(), surface._quality.trail_points[tier])
+		assert_eq(points[0].x, 115.0)
+		assert_eq(points[-1].x, 101.0 if tier > 0 else 109.0)
+		for i: int in range(1, points.size()):
+			assert_gte(points[i].z, points[i - 1].z)

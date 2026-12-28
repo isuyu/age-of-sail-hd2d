@@ -3,11 +3,21 @@ extends GutTest
 
 
 ## ACC-M08-EXPLORE-C21
-func test_search_uses_low_friendship_byte_and_wraps_final_score() -> void:
-	assert_eq(ExploreRules.search_score(100, 100, 0), 50)
-	assert_eq(ExploreRules.search_score(99, 99, 0), 48)
-	assert_eq(ExploreRules.search_score(100, 100, 255), 49)
-	assert_eq(ExploreRules.search_score(100, 100, 256), 50)
+func test_search_preserves_each_unwrapped_score_and_saturates_above_it() -> void:
+	# 直觉、幸运、分项截断后的裸分：奥托、若昂、皮耶德、满配及取整边界。
+	var cases: Array[Vector3i] = [
+		Vector3i(43, 50, 22),
+		Vector3i(85, 50, 36),
+		Vector3i(87, 50, 37),
+		Vector3i(100, 100, 50),
+		Vector3i(99, 99, 48),
+	]
+	for row: Vector3i in cases:
+		for friendship: int in 301:
+			var expected: int = mini(255, row.z + friendship)
+			assert_eq(ExploreRules.search_score(row.x, row.y, friendship), expected)
+	assert_eq(ExploreRules.search_score(0, 0, 256), 255)
+	assert_eq(ExploreRules.search_score(87, 50, 9223372036854775807), 255)
 
 
 ## ACC-M08-EXPLORE-C22

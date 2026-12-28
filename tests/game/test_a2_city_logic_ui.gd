@@ -30,17 +30,30 @@ func test_system_confirm_defaults_to_no() -> void:
 	assert_not_null(focus)
 	if focus != null:
 		assert_eq(focus.text, host.label(TextRef.ui("common.no")), "覆盖存档等系统确认默认在“否”")
-	# 用户 11-19 定：焦点在哪个哪个金底；默认焦点“否”金底，“是”深底。
 	var yes: Button = host._buttons[0]
 	var no: Button = host._buttons[1]
-	var gold: StyleBoxFlat = no.get_theme_stylebox(&"normal") as StyleBoxFlat
-	var dark: StyleBoxFlat = yes.get_theme_stylebox(&"normal") as StyleBoxFlat
-	assert_eq(gold.bg_color, UiSkinHd.PRIMARY_FILL, "焦点“否”金底")
-	assert_eq(dark.border_color, UiSkinHd.GOLD_LINE, "“是”深底金细边")
-	assert_eq(yes.get_theme_color(&"font_color"), UiSkinHd.CREAM, "“是”奶油字")
+	_check_choice(no, true)
+	_check_choice(yes, false)
 	yes.grab_focus()
-	gold = yes.get_theme_stylebox(&"normal") as StyleBoxFlat
-	assert_eq(gold.bg_color, UiSkinHd.PRIMARY_FILL, "焦点移到“是”就换它金底")
+	assert_true(yes.has_focus())
+	_check_choice(yes, true)
+	_check_choice(no, false)
+
+
+## 金钮、木钮都是九宫格切图。样式类型退化时报告断言失败，不解引用空的强转结果。
+func _check_choice(button: Button, primary: bool) -> void:
+	var style := button.get_theme_stylebox(&"normal") as StyleBoxTexture
+	assert_not_null(style, button.text)
+	if style != null:
+		assert_not_null(style.texture)
+		var key := (
+			&"ui:hd2d.parchment.primary.normal" if primary else &"ui:hd2d.parchment.step.normal"
+		)
+		var source: Texture2D = style.get_meta(UiSkin.SOURCE_TEXTURE_META, null)
+		assert_same(source, HdMenuLayout.art.resolve(key, &"shared"), button.text)
+	var ink := ParchmentSkin.INK if primary else ParchmentSkin.WOOD_TEXT
+	assert_eq(button.get_theme_color(&"font_color"), ink, button.text)
+	assert_eq(button.get_theme_color(&"font_focus_color"), ink, button.text)
 
 
 func test_mouse_hints_use_mouse_keycaps() -> void:

@@ -23,6 +23,7 @@ func _view() -> Hd2dSeaView:
 	var view: Hd2dSeaView = stage.get_node("View")
 	view.configure(session, null, 1000.0)
 	view.enter(session.ctx.state)
+	view.session.ctx.state.voyage.auto_navigation = true  # 航行中暂停，区别于出港待命。
 	return view
 
 

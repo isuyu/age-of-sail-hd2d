@@ -29,6 +29,11 @@ static func active() -> bool:
 	return _card != null
 
 
+## force_draw 也触发 frame_pre_draw，临时停绘期间协调器只接受显式恢复。
+static func is_drawing() -> bool:
+	return _drawing
+
+
 static func beat() -> void:
 	if _card == null or _drawing or OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return
@@ -44,12 +49,15 @@ static func _draw() -> void:
 	_drawing = true
 	_card.turn()
 	var viewport: Viewport = _card.get_viewport()
-	var off: bool = viewport.disable_3d
-	viewport.disable_3d = true
+	var paused_here := not viewport.disable_3d
+	if paused_here:
+		viewport.disable_3d = true
 	LoadTrace.main_in("pulse.draw")
 	RenderingServer.force_draw(true)
 	LoadTrace.main_in("")
-	viewport.disable_3d = off
+	# 只撤销本次临时停绘，保留补画期间的显式恢复或新开的战斗叠层。
+	if paused_here and Hd2dOverlayViewport.top_shown() == null:
+		viewport.disable_3d = false
 	_last = Time.get_ticks_msec()
 	frames += 1
 	_drawing = false

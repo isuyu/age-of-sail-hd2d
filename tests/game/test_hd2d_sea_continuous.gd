@@ -1,8 +1,6 @@
 # 需求：REQ-M13-PRESENT   验收：ACC-M13-PRESENT
-# 出处：主导转用户 2026-11-14：海上点完目的地后“船走起来一卡一卡的”；用户定“松手漂流的时候应该是慢的，但是当我点击
-# 目的地后，自动航行和长按方向键的速度应该是一致的”（DEC-AUTOPILOT-PACE）。原来无输入步先原地等“海上速度”的 idle 秒，
-# 再用 step 秒补间走一格，画面走 0.2 秒、停 0.5 秒。现在：按住方向键与自动航行每 tick 都是 step；松手漂航补间匀速走完
-# 整个周期 step + idle。tick 之间都不停船。流程用最小替身，节奏同 VoyageFlow（同 test_hd2d_sea_responsive）。
+# 方案 B：有目标时与手动同速，取消目标后恢复慢漂。
+# 流程用最小替身，节奏同 VoyageFlow（同 test_hd2d_sea_responsive）。
 extends GutTest
 
 const HD2D_SEA: PackedScene = preload("res://game/scenes/hd2d/sea.tscn")
@@ -49,6 +47,7 @@ func _setup(sea_delay: int) -> void:
 	view.configure(session, null, 1.0)
 	view.enter(session.ctx.state)
 	_flow()
+	view.controls.submit(&"move", fleet.heading)  # 先起航，再测补间中的连续输入与漂航。
 
 
 func before_each() -> void:
@@ -211,14 +210,15 @@ func test_drift_sails_continuously_at_slow_pace() -> void:
 		await _close()
 
 
-## 点了目的地的自动航行与按住方向键同速：每 tick step，不受海上速度影响；目的地到达或取消后切回漂航。
-func test_autopilot_matches_held_key_and_drift_resumes() -> void:
+## 核对实际补间间隔，取消目的地的下一拍恢复对应档位。
+func test_autopilot_matches_held_key_until_cancelled() -> void:
+	var periods: Dictionary[int, float] = {0: 0.2, 5: 0.7, 10: 2.2}
 	for delay: int in [0, 5, 10]:
 		_setup(delay)
 		voyage.auto_navigation = true
-		await _check_pace("自动航行 海上速度 %d" % delay, view.step_duration())
+		await _check_pace("自动航行 海上速度 %d" % delay, 0.2)
 		voyage.auto_navigation = false
-		await _check_pace("取消目的地后 海上速度 %d" % delay, view.step_duration() + view.idle_seconds())
+		await _check_pace("取消目的地后 海上速度 %d" % delay, periods[delay])
 		await _close()
 	_setup(5)
 	_key(_direction_key(2), true)
@@ -288,7 +288,7 @@ func test_staircase_course_is_steady_and_wake_holds() -> void:
 	var lowest: float = 1.0
 	var longest_frame: float = 0.0
 	var start: int = Time.get_ticks_usec()
-	while (Time.get_ticks_usec() - start) / 1e6 < view.step_duration() * 6.0:
+	while (Time.get_ticks_usec() - start) / 1e6 < view._pace.tick * 6.0:
 		longest_frame = maxf(longest_frame, await _frame())
 		var facing: Vector2 = view.player.facing()
 		angles.append(rad_to_deg(atan2(facing.y, facing.x)))

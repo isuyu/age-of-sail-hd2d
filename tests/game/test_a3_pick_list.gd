@@ -185,17 +185,17 @@ func test_card_sits_right_of_the_list() -> void:
 	assert_almost_eq(card.position.y, list.position.y, 1.0, "顶边对齐")
 
 
-## 主导 11-15 评审：当前行整行金底（select.bar），焦点到卡内动作钮时变淡。
-func test_current_row_has_gold_bar_and_dims_on_card() -> void:
+## 当前行金边独立于动作钮焦点。
+func test_current_marker_survives_focus_on_card() -> void:
 	var answer: Array = []
 	var view: HdPickList = await _open(_spec(true), answer)
 	var row: Button = view.rows()[0]
-	var style: StyleBoxTexture = row.get_theme_stylebox(&"normal") as StyleBoxTexture
-	assert_not_null(style, "当前行整行金底")
-	assert_true(view.rows()[1].get_theme_stylebox(&"normal") is StyleBoxEmpty, "其余行无底")
+	var style := row.get_theme_stylebox(&"normal") as HdSurface
+	assert_gt(style.marker, 0)
+	assert_eq((view.rows()[1].get_theme_stylebox(&"normal") as HdSurface).marker, 0)
 	await _key(KEY_RIGHT)
-	var dim: StyleBoxTexture = row.get_theme_stylebox(&"normal") as StyleBoxTexture
-	assert_lt(dim.modulate_color.a, 1.0, "焦点在动作钮时金底略淡")
+	assert_true(view.action_buttons()[0].has_focus())
+	assert_gt((row.get_theme_stylebox(&"normal") as HdSurface).marker, 0)
 
 
 func test_hints_use_list_words_and_buttons_item() -> void:
@@ -284,6 +284,38 @@ func test_rc420_card_action_click_survives_scale_announce() -> void:
 	if not answer.is_empty():
 		var choice: Choice = answer[0]
 		assert_eq(PickListSpec.action_of(choice), 2)
+
+
+func _assert_figurehead_lock(view: HdPickList, index: int) -> void:
+	assert_eq(view.current(), index)
+	assert_eq(view._armed, index)
+	assert_true(view.rows()[index].has_focus())
+	assert_true(view.rows()[index].get_theme_stylebox(&"normal") is HdSurface)
+	var title := view.card().find_child("Title", true, false) as Label
+	assert_eq(title.text, host.label(view.spec().options[index].label))
+
+
+func test_figurehead_hover_keeps_card_and_click_lock() -> void:
+	get_window().size = Vector2i(1920, 1080)
+	UiScale.configure(1.0, 100, Vector2(1920, 1080))
+	var options: Array[MenuOption] = []
+	for kind: int in range(1, 11):
+		options.append(MenuOption.make(kind, TextRef.ui("shipyard.figurehead", [kind])))
+	var answers: Array[Choice] = []
+	var view := await _open(ShipyardRemodelFlow._figurehead_list(options, 1), answers)
+	var target: Button = view.rows()[3]
+	_assert_figurehead_lock(view, 1)
+	await RealInput.move(get_tree(), get_viewport(), target.get_global_rect().get_center())
+	_assert_figurehead_lock(view, 1)
+	assert_true(answers.is_empty())
+	await RealInput.press(self, target)
+	_assert_figurehead_lock(view, 3)
+	await RealInput.move(get_tree(), get_viewport(), view.rows()[5].get_global_rect().get_center())
+	_assert_figurehead_lock(view, 3)
+	assert_true(answers.is_empty())
+	await RealInput.press(self, target)
+	assert_eq(answers.size(), 1)
+	assert_eq(answers[0].value, 4)
 
 
 func test_hover_does_not_switch_pick_and_click_locks_card() -> void:

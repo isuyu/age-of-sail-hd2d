@@ -325,3 +325,68 @@ func test_incomplete_combat_projection_never_invents_details() -> void:
 		assert_false(sheet.has_node(^"Flagship"))
 		host.cancel()
 		_closed()
+
+
+func test_own_ship_figurehead_in_regular_and_combat_dossiers() -> void:
+	for id: StringName in [InfoDossierView.SHIP, HdDossierPages.SHIP]:
+		var spec := InfoPanelSpec.new()
+		spec.id = id
+		spec.title = TextRef.ui("archive.ship")
+		spec.picture = &"original:ship_type:9:card"
+		spec.fields.append(
+			InformationText.labeled(
+				&"figurehead", TextRef.ui("modern.figurehead"), TextRef.ui("trade.unequipped")
+			)
+		)
+		await _show(spec)
+		var words: Array[String] = []
+		for label: Label in host.info_dossier._board.find_children("*", "Label", true, false):
+			words.append(label.text)
+		assert_has(words, "船首像")
+		assert_has(words, "未装备")
+		host.cancel()
+		_closed()
+
+
+func test_compact_armed_ship_figurehead_clears_touch_back() -> void:
+	var mobile := UiScale.mobile_layout
+	var touch := UiScale.touch_probe
+	var source := DisplayLayout._safe_area_source
+	var pixels := Vector2i(1280, 720)
+	UiScale.mobile_layout = true
+	UiScale.touch_probe = func() -> bool: return true
+	DisplayLayout.set_safe_area_source(
+		func() -> Array: return [Rect2i(0, 0, 1280, 648), pixels, true]
+	)
+	HdKeyHints.last_device = &"touch"
+	await use_size(pixels)
+	UiScale.configure(2.25, 150, Vector2(pixels))
+	var spec := InfoPanelSpec.new()
+	spec.id = HdDossierPages.SHIP
+	spec.title = TextRef.ui("archive.ship")
+	spec.picture = &"original:ship_type:9:card"
+	for key: StringName in [
+		&"supply", &"supply", &"supply", &"supply", &"crew_roles", &"cannon_type", &"cannons"
+	]:
+		spec.fields.append(InformationText.row(key, TextRef.ui("common.yes")))
+	var goddess := InformationText.main(InformationText.FIGUREHEAD_NAMES[9])
+	var entries: Dictionary = host.text_service._packages["zh_Hans"]
+	entries[String(goddess.id)] = {"text": "女神", "controls": []}
+	spec.fields.append(
+		InformationText.labeled(&"figurehead", TextRef.ui("modern.figurehead"), goddess)
+	)
+	await _show(spec)
+	var sheet := host.info_dossier._board as HdDossierPages
+	var found := 0
+	for label: Label in sheet.find_children("*", "Label", false, false):
+		if label.text in ["船首像", "女神"]:
+			found += 1
+			assert_false(TextFit.overflows(label))
+			assert_true(sheet.paper.get_global_rect().encloses(label.get_global_rect()))
+			assert_false(sheet.back.get_global_rect().intersects(label.get_global_rect()))
+	assert_eq(found, 2)
+	host.cancel()
+	_closed()
+	UiScale.mobile_layout = mobile
+	UiScale.touch_probe = touch
+	DisplayLayout.set_safe_area_source(source)

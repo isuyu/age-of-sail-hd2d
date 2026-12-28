@@ -32,7 +32,15 @@ func content(ctx: FlowContext, label: Callable, event: GameEvent) -> Dictionary:
 	var card: Dictionary = {}
 	match event.type:
 		&"fleet.level_up":
+			if data.get("source") == &"port_mate_navigation":
+				return {}
 			card = _level(ctx, label, data)
+		&"fleet.port_nav_level_up_summary":
+			var title: String = label.call(TextRef.ui("notice.level.navigation"))
+			var counts: Array = [data["mate_count"], data["total_levels"]]
+			var line: String = label.call(TextRef.ui("notice.level.port_mates", counts))
+			card = NoteCardPainter.make(title, [[line, false]], "level_navigation")
+			card["merge"] = "port_mate_navigation"
 		&"world.fame_changed":
 			if str(data.get("source", "")) == "combat":
 				_battle_fame.append(data)
@@ -48,6 +56,14 @@ func content(ctx: FlowContext, label: Callable, event: GameEvent) -> Dictionary:
 			card = _battle(ctx, label, str(data.get("outcome", "")) == "victory")
 		&"world.port_owner_changed":
 			card = _port(ctx, label, data)
+		&"economy.permits_expired":
+			var names := PackedStringArray()
+			for nation: int in data["nations"]:
+				names.append(str(label.call(CombatText.nation(nation))))
+			var separator: String = label.call(TextRef.ui("notice.list_sep"))
+			var title: String = label.call(TextRef.ui("notice.permits_expired"))
+			card = NoteCardPainter.make(title, [[separator.join(names), true]], "report")
+			card["merge"] = "permits_expired"
 		&"economy.item_granted":
 			card = _granted(ctx, label, data)
 		&"economy.item_bought", &"economy.item_sold":
@@ -333,9 +349,7 @@ func _traded(ctx: FlowContext, label: Callable, data: Dictionary, sold: bool) ->
 	# 柜台还会重开（没卖空、没买满、钱没花光）：卡停柜台正中；否则柜台关了，停整屏正中（主导 11-26）。
 	var economy: EconomyService = ctx.services.economy
 	var closes: bool = (
-		economy.bag_items().is_empty()
-		if sold
-		else not ctx.state.party.item_ids.has(-1) or economy.get_money() == 0
+		economy.bag_items().is_empty() if sold else economy.bag_full() or economy.get_money() == 0
 	)
 	slip["desk"] = not closes
 	slip["screen"] = false

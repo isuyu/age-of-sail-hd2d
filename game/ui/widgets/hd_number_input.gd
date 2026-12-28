@@ -36,13 +36,32 @@ static var limit_text: String = ""
 
 
 ## UI-8：设施外（水手分配、酬金、战后货物等）也用 HD 数量面板。
+static func touch_side() -> float:
+	return ceilf(48 * UiScale.device_factor) if UiScale.mobile_layout else UiScale.target()
+
+
 static func art_for(view: FacilityView) -> ArtResolver:
 	return view._art if view.visible else HdMenuLayout.art
 
 
 ## 设施内按设施版式缩放，设施外按界面缩放。
-static func scale_for(view: FacilityView) -> float:
-	return view.layout_scale() if view.visible else UiScale.factor
+static func scale_for(view: FacilityView, active_rows: Array = []) -> float:
+	var scale: float = view.layout_scale() if view.visible else UiScale.factor
+	# 投资卡有已投／拟投进度行。按正文 12 点下限整体放大，保持标题、滑条和预演的层级。
+	# 建卡前从待显示行取，重排时从已建卡取（build 取走并清空 rows）。
+	if _investment(rows if active_rows.is_empty() else active_rows):
+		# 横屏触控卡按 12 点直接定正文，数字和按钮另保留物理热区。
+		if UiScale.mobile_layout:
+			return 12.0 * UiScale.device_factor / BODY_SIZE
+		return maxf(scale, 18.0 * UiScale.device_factor / BODY_SIZE)
+	return scale
+
+
+static func _investment(details: Array) -> bool:
+	for row: Array in details:
+		if row.size() > 2 and row[2] is Vector2i:
+			return true
+	return false
 
 
 ## 回车先交宿主消费，避免共享编辑器先提交脏文本、宿主再把这次纠偏当成第二次确认。
@@ -62,7 +81,9 @@ static func field(ui: GameUi, minimum: int, maximum: int) -> SpinBox:
 
 
 ## number 已在 list 中；在其位置换成“减 数字 加”一行，下方加滑条、上下限和步进键。scale 为 1280 设计单位倍率。
-static func build(list: VBoxContainer, number: SpinBox, art: ArtResolver, scale: float) -> void:
+static func build(
+	list: VBoxContainer, number: SpinBox, art: ArtResolver, scale: float, _prompt: StringName = &""
+) -> void:
 	var k: float = scale / 1.5
 	list.set_meta(&"heading", [heading, status])
 	list.set_meta(&"spoken", spoken)
@@ -81,15 +102,20 @@ static func build(list: VBoxContainer, number: SpinBox, art: ArtResolver, scale:
 	number.reparent(row)
 	row.add_child(step_button(art, "plus", number, 1, k))
 	number.custom_minimum_size = Vector2(330, 130) * k
+	if UiScale.mobile_layout:
+		number.custom_minimum_size.y = maxf(number.custom_minimum_size.y, touch_side())
 	_hide_spin_buttons(number)
 	_dress_field(number, art, k)
 	bind_editor(number)
 	var track: HSlider = slider(number, art, k)
+	track.name = "NumberSlider"
+	if UiScale.mobile_layout:
+		track.custom_minimum_size.y = maxf(track.custom_minimum_size.y, touch_side())
 	list.add_child(track)
-	list.move_child(track, row.get_index() + 1)
+	list.move_child(track, row.get_index())
 	var bounds: HBoxContainer = _bounds(number, k)
 	list.add_child(bounds)
-	list.move_child(bounds, track.get_index() + 1)
+	list.move_child(bounds, row.get_index() + 1)
 	var steps: HBoxContainer = _steps(number, art, k)
 	list.add_child(steps)
 	list.move_child(steps, bounds.get_index() + 1)
@@ -125,13 +151,44 @@ static func _live_line(
 	line.name = name
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ParchmentSkin.text(line, ParchmentSkin.INK, ceili(BODY_SIZE * k))
+	var details: Array = list.get_meta(&"rows", [])
+	var accent: Label
+	if name == "Result" and _investment(details):
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var padding: StyleBoxEmpty = StyleBoxEmpty.new()
+		padding.content_margin_bottom = 0 if UiScale.mobile_layout else roundi(8 * k)
+		line.add_theme_stylebox_override(&"normal", padding)
+		accent = Label.new()
+		accent.name = "Alliance"
+		accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ParchmentSkin.text(accent, InfoCardView.WARN_INK, ceili(BODY_SIZE * k), true)
+		line.add_child(accent)
 	var update: Callable = func(value: float) -> void:
 		var shown: String = text_of.call(roundi(value))
 		line.text = shown
+		if line.is_inside_tree():
+			TextFit.refresh(line)
+		if accent != null:
+			_mark_alliance(line, accent)
 	update.call(number.value)
 	number.value_changed.connect(update)
 	list.add_child(line)
 	list.move_child(line, bounds.get_index() + 1)
+
+
+## 投资预演末行的中点之后用朱墨。完整文案保留在主标签供排版，未带附注时不染色。
+static func _mark_alliance(line: Label, accent: Label) -> void:
+	var start: int = line.text.rfind("\n") + 1
+	var mark: int = line.text.find("·", start)
+	line.visible_characters = mark
+	accent.visible = mark >= 0
+	if accent.visible:
+		accent.text = line.text.substr(mark)
+		var font: Font = line.get_theme_font(&"font")
+		var size: int = line.get_theme_font_size(&"font_size")
+		var prefix: String = line.text.substr(start, mark - start)
+		accent.position.x = font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		accent.position.y = line.get_line_height(0) + line.get_theme_constant(&"line_spacing")
 
 
 ## 数字框：SpinBox 的字设成透明，上面叠一个带千分位的标签；键入时跟着框里的字走。
@@ -144,8 +201,8 @@ static func _dress_field(number: SpinBox, art: ArtResolver, k: float) -> void:
 	edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	edit.add_theme_font_override(&"font", UiSkinHd.font(true))
 	edit.add_theme_font_size_override(&"font_size", ceili(DIGIT_SIZE * k))
-	edit.add_theme_stylebox_override(&"normal", ParchmentSkin.box(art, "field"))
-	edit.add_theme_stylebox_override(&"focus", StyleBoxEmpty.new())
+	edit.add_theme_stylebox_override(&"normal", ParchmentSkin.well(art))
+	edit.add_theme_stylebox_override(&"focus", FocusStyle.ring(false))
 	var shown: Label = Label.new()
 	shown.name = "Shown"
 	shown.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -203,37 +260,18 @@ static func adjust(number: SpinBox, next: float) -> void:
 	)
 
 
-static func slider(number: SpinBox, art: ArtResolver, k: float) -> HSlider:
+static func slider(number: SpinBox, art: ArtResolver, _k: float) -> HSlider:
 	var slider: HSlider = HSlider.new()
 	slider.min_value = number.min_value
 	slider.max_value = number.max_value
 	slider.step = 1
 	slider.value = number.value
 	slider.focus_mode = Control.FOCUS_NONE
-	slider.custom_minimum_size = Vector2(530 * k, 46 * k)
-	slider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var track: StyleBoxTexture = ParchmentSkin.box(art, "slider.track")
-	slider.add_theme_stylebox_override(&"slider", track)
-	var fill: StyleBoxTexture = ParchmentSkin.box(art, "slider.fill")
-	for style: StyleBoxTexture in [track, fill]:
-		style.content_margin_top = 10 * k
-		style.content_margin_bottom = 10 * k
-	slider.add_theme_stylebox_override(&"grabber_area", fill)
-	slider.add_theme_stylebox_override(&"grabber_area_highlight", fill)
-	slider.add_theme_icon_override(&"grabber", ParchmentSkin.icon(art, "slider.knob", 44 * k))
-	var hover: Texture2D = ParchmentSkin.icon(art, "slider.knob.hover", 44 * k)
-	slider.add_theme_icon_override(&"grabber_highlight", hover)
+	HdWidgets.dress_slider(slider, art)
+	slider.custom_minimum_size = Vector2.ONE * touch_side()
 	slider.value_changed.connect(func(value: float) -> void: adjust(number, value))
 	slider.drag_started.connect(func() -> void: adjust(number, slider.value))
 	number.value_changed.connect(func(value: float) -> void: slider.set_value_no_signal(value))
-	# 刻度线画在轨道下沿，美术说明用代码画。
-	slider.draw.connect(
-		func() -> void:
-			var y: float = slider.size.y - 6 * k
-			for index: int in TICKS:
-				var x: float = slider.size.x * index / (TICKS - 1)
-				slider.draw_line(Vector2(x, y), Vector2(x, y + 6 * k), ParchmentSkin.MUTED, 1.0)
-	)
 	return slider
 
 
@@ -268,6 +306,14 @@ static func _steps(number: SpinBox, art: ArtResolver, k: float) -> HBoxContainer
 		step.text = ("+" if delta > 0 else "−") + DisplayFormat.money(absi(delta))
 		step.focus_mode = Control.FOCUS_NONE
 		step.custom_minimum_size = Vector2(130, 52) * k
+		if UiScale.touch_probe.call():
+			step.custom_minimum_size.y = maxf(step.custom_minimum_size.y, touch_side())
+		if UiScale.is_compact():
+			step.custom_minimum_size.x = maxf(step.custom_minimum_size.x, touch_side())
+		if UiScale.mobile_layout and absi(delta) >= 100:
+			step.custom_minimum_size = UiScale.pill_minimum(
+				step.custom_minimum_size.y, 1.85, step.custom_minimum_size.x
+			)
 		ParchmentSkin.button(step, art, "step", ceili(BODY_SIZE * k))
 		step.pressed.connect(func() -> void: adjust(number, number.value + delta))
 		row.add_child(step)
@@ -283,7 +329,11 @@ static func fit(ui: GameUi) -> void:
 	if ui._kind != &"number" or ui._list.get_node_or_null(^"NumberRow") == null:
 		return
 	var view: FacilityView = ui.facility_view
-	var k: float = scale_for(view) / 1.5
+	var offer_rows: Array = ui._list.get_meta(&"rows", [])
+	var k: float = scale_for(view, offer_rows) / 1.5
+	var supply: Rect2 = SupplyTableView.beside(ui)
+	if UiScale.mobile_layout and supply.size.x > 0:
+		k = A3Screens.of(ui).supply_table._k()
 	var art: ArtResolver = art_for(view)
 	if art == null:
 		return
@@ -293,56 +343,111 @@ static func fit(ui: GameUi) -> void:
 	if is_instance_valid(ui._hint):
 		ui._hint.hide()
 	_dress_head(ui, art, k)
-	# A3 ⑤ 银行（定稿帧 08）：输入区并在账本卡下方、与账本卡同宽，排版收紧。
-	var ledger: Rect2 = BankLedger.below(view)
-	# A3 码-04（定稿帧 15）：补给表在场时数量卡贴在表右侧，同银行紧凑排版。
-	var supply: Rect2 = SupplyTableView.beside(ui)
-	if ledger.size.x <= 0.0 and supply.size.x > 0.0:
-		ledger = supply
-	# A3 酒-14：赌桌在场时下注卡同银行紧凑排版，贴右（读数牌下注时还没出现，不会叠）。
-	var safe_rect: Rect2 = DisplayLayout.safe_rect(ui.get_viewport().get_visible_rect().size)
-	if ledger.size.x <= 0.0 and is_instance_valid(view.gamble) and view.gamble.on_table():
-		ledger = view.gamble.bet_rect(safe_rect)
+	var ledger := BankLedger.below(view)
+	var safe := DisplayLayout.control_safe_rect(ui.get_viewport().get_visible_rect().size)
+	var bet := is_instance_valid(view.gamble) and view.gamble.on_table()
+	var work := view.visible and not bet and supply.size.x <= 0
+	var mobile := UiScale.mobile_layout
+	var bank := ledger.size.x > 0 and UiScale.is_compact()
+	var offer := not offer_rows.is_empty()
 	var said: bool = ui._list.get_meta(&"spoken", false)
-	if ledger.size.x > 0.0:
-		BankAmountCard.compact(ui, art, k, ledger.size.x / k)
-		# A3 码-04（主导 11-20）：窄档标题行放不下时排成两行——船名与项一行，“现有／最多可补”另起一行。
-		if supply.size.x > 0.0 and ui._panel.get_combined_minimum_size().x > supply.size.x:
-			_status_below(ui)
-	elif said:
-		# A3 酒-04（样板 Q12，主导 11-19）：问句在对白框里时卡片同银行收紧——不画四个步进小钮、
-		# 卡里不写操作说明（交左下提示条），说明行另起一行放在标题下。
-		BankAmountCard.compact(ui, art, k, Q12_WIDTH)
-		_status_below(ui)
+	var width := (Q12_WIDTH if said else CARD_WIDTH) * k
+	if offer:
+		width = DealCard.WIDTH * k
+	if work:
+		if mobile:
+			HdNumberGhost.release(ui)
+		elif offer:
+			HdNumberGhost.restore_root(ui)
+		if mobile or ledger.size.x > 0 or said or _investment(offer_rows):
+			var voices: Array[Control] = [view.dialogue, view.line]
+			var co := ui.navigation.coordinator
+			if (
+				is_instance_valid(co)
+				and is_instance_valid(co.text_box)
+				and co.text_box.lingering
+				and is_instance_valid(co.text_box._panel)
+			):
+				voices.append(co.text_box._panel)
+			for item: Control in voices:
+				if ui.active and item.visible:
+					if not ui._panel.hidden.is_connected(item.show):
+						ui._panel.hidden.connect(item.show, CONNECT_ONE_SHOT)
+					item.hide()
+		if view.hd_bar.is_visible_in_tree():
+			var top := view.hd_bar.get_global_rect().end.y + UiScale.ui_px(4)
+			safe = safe.grow_side(SIDE_TOP, minf(0, safe.position.y - top))
+	if mobile:
+		width = minf(UiScale.ui_px(348 if not offer else 396), safe.size.x * 0.64)
+		if bank:
+			safe = BankLedger.stage(view)
+			width = minf(safe.size.x, UiScale.ui_px(348 if BankLedger.stacked(safe) else 288))
+	elif ledger.size.x > 0:
+		width = ledger.size.x
+	if supply.size.x > 0:
+		width = supply.size.x
+	elif bet:
+		width = view.gamble.bet_rect(safe).size.x
+	width = minf(width, safe.size.x - UiScale.ui_px(16))
+	BankAmountCard.compact(ui, art, k, width)
+	ui._scroll.remove_theme_stylebox_override(&"panel")
 	ui._scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	ui._scroll.custom_minimum_size.y = ui._list.get_combined_minimum_size().y
-	var safe: Rect2 = DisplayLayout.safe_rect(ui.get_viewport().get_visible_rect().size)
-	ui._panel.size = Vector2(minf((Q12_WIDTH if said else CARD_WIDTH) * k, safe.size.x), 0)
-	var offer_rows: Array = ui._list.get_meta(&"rows", [])
-	if not offer_rows.is_empty():
-		# A3 船-05（定稿帧 24）：开价卡与议价卡同宽，贴根菜单快照右侧（中间经过单件画面时放回快照）。
-		HdNumberGhost.restore_root(ui)
-		ui._panel.size = Vector2(minf(DealCard.WIDTH * k, safe.size.x), 0)
-		# 定稿帧 24：开价卡标题下有细线（银行紧凑卡把它藏了，这里放回）。
-		var rule: Control = ui._menu_column.get_node_or_null(^"ParchmentRule") as Control
-		if rule != null:
-			rule.show()
-	var at: Vector2 = safe.get_center() - ui._panel.size * 0.5
-	if view.get_node_or_null(HdNumberGhost.NAME) != null:
-		at = HdNumberGhost.beside(ui, at)
-	if ledger.size.x > 0.0:
-		ui._panel.size = Vector2(ledger.size.x, 0)
+	ui._panel.size = Vector2(width, 0)
+	if mobile and not bet:
+		var available := (
+			SupplyTableView.available(A3Screens.of(ui).supply_table).size.y
+			if supply.size.x > 0
+			else safe.size.y
+		)
+		var limit := mini(
+			UiScale.decision_height(ui._panel.size.y, safe.size.y),
+			floori(available - UiScale.ui_px(4))
+		)
+		if bank:
+			limit = (
+				floori(safe.size.y)
+				- (UiScale.ui_px(64) + UiScale.ui_px(8) if BankLedger.stacked(safe) else 0)
+			)
+		elif work:
+			limit = maxi(limit, floori(available - UiScale.ui_px(6)))
+		if ui._panel.size.y > limit:
+			var excess := ui._panel.size.y - limit
+			ui._scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+			FrameScrollController.dress_bar(ui._scroll.get_v_scroll_bar(), art)
+			var margin := StyleBoxEmpty.new()
+			margin.content_margin_right = UiScale.ui_px(8)
+			ui._scroll.add_theme_stylebox_override(&"panel", margin)
+			ui._scroll.custom_minimum_size.y = maxf(
+				touch_side(), ui._scroll.custom_minimum_size.y - excess
+			)
+			ui._panel.size = Vector2(width, 0)
+	var at := safe.get_center() - ui._panel.size * 0.5
+	if work:
+		if mobile:
+			at.x = (
+				safe.position.x
+				+ maxf(UiScale.ui_px(8), (safe.size.x * 0.68 - ui._panel.size.x) * 0.5)
+			)
+		else:
+			at = HdNumberGhost.beside(ui, at)
+	if bet:
+		at = (
+			view.gamble.place_bet(safe, ui._panel.size)
+			if mobile
+			else view.gamble.bet_rect(safe).position
+		)
+	if ledger.size.x > 0:
 		at = ledger.position
-	# A3 码-04：字号有下限，卡片可能比给定宽度宽；右缘离屏幕边至少 EDGE 像素（主导 11-20）。
-	var width: float = maxf(ui._panel.size.x, ui._panel.get_combined_minimum_size().x)
-	at.x = maxf(safe.position.x, minf(at.x, safe.end.x - width - EDGE))
-	ui._panel.position = Vector2(at.x, minf(at.y, safe.end.y - ui._panel.size.y))
-	# 补给表按卡的实际左缘收窄让位（卡不压表）。
-	if supply.size.x > 0.0:
+	ui._panel.global_position = at.clamp(safe.position, safe.end - ui._panel.size).round()
+	if ledger.size.x > 0:
+		BankLedger.arrange(ui, safe)
+	elif supply.size.x > 0:
 		SupplyTableView.make_room(ui, at.x)
+	elif not mobile or not work:
+		ui.clearance.place(ui._panel, safe)
 
 
-## 标题行（名称、现有量）与细线放在问句上面；没有标题时只写问句。
 static func _dress_head(ui: GameUi, art: ArtResolver, k: float) -> void:
 	var title: Label = ui._title
 	var plain: StyleBoxEmpty = StyleBoxEmpty.new()
@@ -354,6 +459,9 @@ static func _dress_head(ui: GameUi, art: ArtResolver, k: float) -> void:
 	title.visible = not said
 	var texts: Array = ui._list.get_meta(&"heading", ["", ""])
 	var name: String = texts[0]
+	# A3 船-05：标题就是问句时只写一次（开价卡标题“您开价多少？”）。
+	if not name.is_empty() and title.text == name:
+		title.visible = false
 	if name.is_empty() or ui._menu_column.get_node_or_null(^"ParchmentHead") != null:
 		return
 	var head: HBoxContainer = HBoxContainer.new()
@@ -373,12 +481,9 @@ static func _dress_head(ui: GameUi, art: ArtResolver, k: float) -> void:
 	var rule: Panel = Panel.new()
 	rule.name = "ParchmentRule"
 	rule.custom_minimum_size.y = 3 * k
-	rule.add_theme_stylebox_override(&"panel", ParchmentSkin.box(art, "rule"))
+	rule.add_theme_stylebox_override(&"panel", ParchmentSkin.rule(art))
 	ui._menu_column.add_child(rule)
 	ui._menu_column.move_child(rule, head.get_index() + 1)
-	# A3 船-05：标题就是问句时只写一次（开价卡标题“您开价多少？”）。
-	if title.text == name:
-		title.visible = false
 	var extra: Array = []
 	for row: Array in ui._list.get_meta(&"rows", []):
 		if row.size() > 2 and row[2] is Vector2i:
@@ -415,22 +520,28 @@ static func _progress_line(
 ) -> void:
 	if ui._menu_column.get_node_or_null(^"ParchmentProgress") != null:
 		return
-	var box: VBoxContainer = VBoxContainer.new()
+	var box: BoxContainer = HBoxContainer.new() if UiScale.is_compact() else VBoxContainer.new()
 	box.name = "ParchmentProgress"
-	box.add_theme_constant_override(&"separation", roundi(8 * k))
+	box.add_theme_constant_override(
+		&"separation", UiScale.ui_px(6) if UiScale.is_compact() else roundi(8 * k)
+	)
 	var caption: Label = Label.new()
 	caption.text = text
-	ParchmentSkin.text(caption, ParchmentSkin.INK, ceili(BODY_SIZE * k))
+	var size := ceili(BODY_SIZE * k)
+	if UiScale.mobile_layout:
+		size = maxi(size, ceili(12 * UiScale.device_factor))
+	ParchmentSkin.text(caption, ParchmentSkin.INK, size)
 	box.add_child(caption)
 	var bar: HdProgressBar = HdProgressBar.new()
 	bar.name = "Bar"
 	bar.set_art(art, "gold")
 	bar.fit(k)
-	bar.bar_height(22 * k)
+	bar.bar_height((12 if UiScale.mobile_layout else 22) * k)
 	bar.value_label.hide()
 	bar.warn_low = false
 	bar.set_value(progress.x, progress.y)
 	bar.set_pending(progress.x, progress.y)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(bar)
 	ui._menu_column.add_child(box)
 	ui._menu_column.move_child(box, rule.get_index() + 1)
@@ -452,6 +563,8 @@ static func _warn_line(ui: GameUi, text: String, k: float) -> void:
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ParchmentSkin.text(line, ConfirmCardView.SHORT_INK, ceili(BODY_SIZE * k))
 	ui._list.add_child(line)
+	# 首次排序后警告才有实际行宽，按真实折行数重新取高。
+	ui._layout.call_deferred()
 	var result: Label = ui._list.get_node_or_null(^"Result") as Label
 	if result != null:
 		# 主导 11-21：与“改装后”同一左沿（跟着那一行的对齐与横向排法走）。
@@ -485,6 +598,7 @@ static func restore(ui: GameUi) -> void:
 		title.remove_theme_font_override(&"font")
 		title.remove_theme_font_size_override(&"font_size")
 	for key: NodePath in [
+		^"NumberActions",
 		^"ParchmentHead",
 		^"ParchmentStatus",
 		^"ParchmentRule",
@@ -531,14 +645,12 @@ static func pair(list: VBoxContainer, confirm: Button, back: Button, scale: floa
 		confirm.disabled = true
 	UiSkinHd.footer_row(row, [confirm, back], k * 1.5)
 	var art: ArtResolver = HdMenuLayout.art if HdMenuLayout.art != null else ArtResolver.new()
-	ParchmentSkin.button(confirm, art, "primary", ceili(BUTTON_SIZE * k))
-	if is_instance_valid(back):
-		ParchmentSkin.button(back, art, "step", ceili(BUTTON_SIZE * k))
-		# 留着带框类型：整行滚动控制器按它跳过，否则会把“返回”当列表行改成靠左。
-		back.theme_type_variation = &"HdFramedButton"
+	row.name = "NumberActions"
+	confirm.set_meta(&"primary_action", true)
 	for button: Button in [confirm, back]:
 		if is_instance_valid(button):
-			button.custom_minimum_size = Vector2(165, 62) * k
+			button.theme_type_variation = &"HdFramedButton"
+	BankAmountCard.dress_actions(row, art, UiScale.ui_px(312), k)
 	var hint: Node = list.get_node_or_null(^"PadHint")
 	if hint != null:
 		list.move_child(hint, list.get_child_count() - 1)
@@ -576,9 +688,13 @@ static func _lock(
 static func disabled_texture(texture: Texture2D) -> Texture2D:
 	if texture == null:
 		return null
+	if texture.has_meta(&"_nk2_disabled"):
+		var cached: Texture2D = texture.get_meta(&"_nk2_disabled")
+		return cached
 	var image: Image = texture.get_image()
 	if image == null:
 		return texture
+	image = image.duplicate() as Image
 	if image.is_compressed():
 		image.decompress()
 	image.convert(Image.FORMAT_RGBA8)
@@ -596,15 +712,33 @@ static func disabled_texture(texture: Texture2D) -> Texture2D:
 			var tone: Color = UiSkinHd.DISABLED * (pixel.get_luminance() / brightest)
 			tone.a = pixel.a
 			image.set_pixel(x, y, tone)
-	return ImageTexture.create_from_image(image)
+	var result := ImageTexture.create_from_image(image)
+	texture.set_meta(&"_nk2_disabled", result)
+	return result
+
+
+static func inset(button: Button, hot: float, both: bool = true) -> void:
+	var amount := maxf(0, hot - UiScale.ui_px(44)) * 0.5
+	for pair: Array in ParchmentSkin.STATES:
+		var style_key: StringName = pair[0]
+		var plate := button.get_theme_stylebox(style_key) as HdSurface
+		if plate != null:
+			plate.inset_skin(Vector2(amount if both else 0.0, amount))
+
+
+static func square(button: Button, art: ArtResolver, side: float) -> void:
+	HdWidgets.dress_action(button, art, &"wood", ParchmentSkin.type_px(18))
+	button.custom_minimum_size = Vector2.ONE * side
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	inset(button, side)
 
 
 static func step_button(
-	art: ArtResolver, key: String, number: SpinBox, delta: int, k: float
+	art: ArtResolver, key: String, number: SpinBox, delta: int, _k: float
 ) -> BaseButton:
 	var button: Button = Button.new()
-	ParchmentSkin.button(button, art, "big", ceili(BODY_SIZE * k))
-	button.custom_minimum_size = Vector2(100, 100) * k
+	button.name = "Number" + key.capitalize()
+	square(button, art, touch_side())
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(func() -> void: adjust(number, number.value + delta))
@@ -615,7 +749,7 @@ static func step_button(
 	glyph.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	glyph.set_anchors_preset(Control.PRESET_FULL_RECT)
 	button.add_child(glyph)
-	var inset: float = 30 * k
+	var inset: float = touch_side() * 0.29
 	glyph.offset_left = inset
 	glyph.offset_top = inset
 	glyph.offset_right = -inset

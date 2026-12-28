@@ -7,6 +7,8 @@ extends RefCounted
 const LOW: int = 0
 const MEDIUM: int = 1
 const HIGH: int = 2
+## 高分屏航海约 100 万 3D 像素。Y700 为 1264×791，S22 Ultra 为 1464×682。
+const MOBILE_PIXELS: int = 1_000_000
 
 ## 树画出的比例（区块里每棵树带 32 档的随机抽稀序号，只解码序号小于比例 × 32 的树，不用重新烘焙）
 const TREE_KEEP: Array[float] = [0.35, 0.65, 1.0]
@@ -34,6 +36,35 @@ const PRELOAD: Array[float] = [50.0, 60.0, 70.0]
 const CANOPY_LIT: Array[bool] = [false, true, true]
 ## 树投影（阴影本身由 Hd2dStage 按档位开关）
 const TREE_SHADOW: Array[bool] = [false, false, true]
+
+## 渲染器在运行期间不切换。构造时一次选择，区块后台任务和逐帧航迹不再查询渲染服务器。
+var mobile: bool
+var tree_keep: Array[float] = TREE_KEEP
+var tree_radius: Array[float] = TREE_RADIUS
+var tree_shadow: Array[bool] = TREE_SHADOW
+var terrain_segments: Array[int] = TERRAIN_SEGMENTS
+var water_segments: Array[int] = WATER_SEGMENTS
+var water_detail: Array[int] = WATER_DETAIL
+var trail_points: Array[int] = TRAIL_POINTS
+
+
+func _init(use_mobile: bool = Hd2dStage.is_mobile_renderer()) -> void:
+	mobile = use_mobile
+	if mobile:
+		tree_keep = [0.25, 0.45, 0.65]
+		tree_radius = [28.0, 36.0, 44.0]
+		tree_shadow = [false, false, false]
+		terrain_segments = [2, 4, 4]
+		water_segments = [1, 2, 2]
+		water_detail = [0, 1, 1]
+		trail_points = [6, 8, 10]
+
+
+## 移动端提前十格上传，留给后台解码。拉远时所有档都需覆盖视野，不能按低档截断。
+func upload_radius(tier: int, half_width: float) -> float:
+	if not mobile:
+		return tree_radius[tier]
+	return clampf(half_width + 10.0, tree_radius[LOW], tree_radius[HIGH])
 
 
 static func clamp_tier(tier: int) -> int:

@@ -121,7 +121,8 @@ func update(mouse: Vector2, can_hover: bool = true, street: bool = true) -> void
 		_street_msec = now
 	elif now - _street_msec > STREET_GAP_MS:
 		can_hover = false
-	if not can_hover:
+	# 无鼠标时只跳过门的拾取，走近名签、目标指引和落点圈仍按街景状态更新。
+	if not can_hover or not mouse.is_finite():
 		_set_hover(NO_DOOR)
 	elif mouse != _last_mouse:
 		_last_mouse = mouse

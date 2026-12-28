@@ -39,7 +39,7 @@ def finalize(project: Path, repo: Path, reports: dict) -> dict:
             )
     # 版本只由产出内容决定（#176）：导入器源码的格式化或重构不改变产物时，
     # 版本不变，冻结场景与存档无需迁移。初态先去掉版本字段再哈希，避免自引用；
-    # music/sfx的index.json 含机器编译路径，不参与版本；OGG 使用编码前 PCM 指纹，
+    # music/sfx的index.json 含机器编译路径，不参与版本；现场合成的 FM 使用编码前 PCM 指纹，预制音乐库用实际 OGG 指纹，
     # 避免 Vorbis 浮点编码的平台差异改变版本（#240）。
     initial["meta"]["data_version"] = ""
     version = content_version(directory, initial, sources, sorted(reports))
@@ -104,7 +104,7 @@ def content_version(
             row
             for row in files
             if row["path"].startswith(f"{family}/")
-            and not row["path"].startswith("music/remaster/")
+            and (family != "music" or row["path"].count("/") == 1)
             and row["path"].endswith(".ogg")
         ]
         if audio_files:

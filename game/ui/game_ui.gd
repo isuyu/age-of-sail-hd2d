@@ -5,9 +5,7 @@ signal menu_requested(menu: MenuSpec)
 signal answered(choice: Choice)
 signal device_changed(device: StringName)
 signal ui_sound(kind: StringName)
-## #207：功能菜单里的“设置”入口；只打开现代偏好面板，不回答菜单、不进规则。
 signal preferences_requested
-## #220：标题菜单的“回想”入口；只打开回想画廊，不回答菜单、不改变原版选项编号。
 signal gallery_requested
 
 ## 附加“设置”入口的菜单：标题与海上功能菜单（中文267BD）。原版选项不变，入口追加在末尾。
@@ -15,6 +13,7 @@ const PREFERENCE_MENUS: Array[StringName] = [&"app.title", &"app.sea_options"]
 ## 附加“回想”入口的菜单：只有标题菜单（#220）。入口追加在原版选项之后。
 const GALLERY_MENUS: Array[StringName] = [&"app.title"]
 
+var clearance := PopupClearance.new()
 var facility_view: FacilityView
 var reference_resolver: Callable
 var text_service: TextService
@@ -30,7 +29,6 @@ var menu_id: StringName = &""
 ## HD 标题画面的齿轮（PreferenceGear），只在标题菜单时注入，可用上下键选到。
 var title_extra: Button
 var avoid_rect: Rect2
-## #209：组合根注入；移动端用它弹系统软键盘，桌面行为不变。
 var platform: PlatformServices
 ## APP-5：HD 选主角画面，宿主注入；没注入时选主角仍是文字菜单。
 var hero_select: HeroSelectView
@@ -59,7 +57,7 @@ var _edit: LineEdit
 var _number: SpinBox
 var _max_chars: int = 0
 var _kind: StringName
-var _device: StringName = &"keyboard"
+var _device: StringName = &"touch" if UiScale.mobile_layout else &"keyboard"
 var _pad_layout: StringName = &"xbox"
 var _settings_button: Button
 var _gallery_button: Button
@@ -119,6 +117,7 @@ func _ready() -> void:
 	_frame_scroll.set_process_input(false)
 	_rivet_up = _frame_scroll.up
 	_rivet_down = _frame_scroll.down
+	clearance.bind(self)
 	get_viewport().size_changed.connect(_layout)
 
 
@@ -193,7 +192,7 @@ func _button(
 	return button
 
 
-func _finish_build() -> void:
+func _finish_build(question_id: StringName = &"") -> void:
 	if _cancel and not HdConfirmLayout.applies(self):
 		var back: Button = Button.new()
 		back.text = label(TextRef.ui("common.back"))
@@ -210,18 +209,15 @@ func _finish_build() -> void:
 			or is_instance_valid(_slot_list)
 		):
 			_facility_back = back
-	if (
-		(facility_view.visible and _kind == &"menu")
-		or is_instance_valid(_table_panel)
-		or is_instance_valid(_slot_list)
-	):
+	var composite := is_instance_valid(_table_panel) or is_instance_valid(_slot_list)
+	if (facility_view.visible and _kind == &"menu") or composite:
 		if is_instance_valid(_facility_back):
 			_facility_back.reparent(_menu_column)
 	_hint = Label.new()
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_list.add_child(_hint)
 	_update_hint()
-	HdConfirmLayout.focus_default(self)
+	HdConfirmLayout.focus_default(self, question_id)
 	_layout.call_deferred()
 	_refresh_whole_rows.call_deferred()
 
@@ -231,6 +227,8 @@ func choose(menu: MenuSpec) -> Choice:
 	var kind: StringName = &"confirm" if menu is ConfirmCardSpec else HdPickList.kind_of(menu)
 	_begin(kind, label(menu.title) if menu.title != null else "", menu.cancellable)
 	menu_id = menu.id
+	if is_instance_valid(facility_view) and facility_view.visible:
+		facility_view.dialogue.route(menu)
 	for screen: UiScreen in _screens():
 		if screen.present(menu):
 			_panel.hide()
@@ -286,18 +284,18 @@ func confirm(question: TextRef) -> Choice:
 	var allowed: bool = HdConfirmLayout.answer_allowed(displayed)
 	_button(label(TextRef.ui("common.yes")), 1, allowed)
 	_button(label(TextRef.ui("common.no")), 0)
-	_finish_build()
+	_finish_build(question.id)
 	return await answered
 
 
-func input_number(prompt: TextRef, minimum: int, maximum: int) -> Choice:
-	_begin(&"number", label(prompt), true)
+func input_number(prompt: TextRef, minimum: int, maximum: int, cancellable: bool = true) -> Choice:
+	_begin(&"number", label(prompt), cancellable)
 	_number = HdNumberInput.field(self, minimum, maximum)
 	_list.add_child(_number)
 	var art: ArtResolver = HdNumberInput.art_for(facility_view)
 	var scale: float = HdNumberInput.scale_for(facility_view)
 	if art != null:
-		HdNumberInput.build(_list, _number, art, scale)
+		HdNumberInput.build(_list, _number, art, scale, prompt.id)
 	else:
 		HdNumberInput.plain_steps(self)
 	NumberCap.attach(_list, _number, label, _layout)
@@ -306,17 +304,22 @@ func input_number(prompt: TextRef, minimum: int, maximum: int) -> Choice:
 	_finish_build()
 	if art != null:
 		HdNumberInput.pair(_list, accept, _facility_back, scale)
-	NameText.focus(_number.get_line_edit(), true)
+		if not cancellable:
+			GambleTable.dress_bet(self, accept, art)
+	if not UiScale.mobile_layout:
+		NameText.focus(_number.get_line_edit(), true)
 	return await answered
 
 
-## DEC-NAME-INPUT（10-23）：系统文本输入代替原版选字格，上限照旧、缺字拦下；新游戏引导（10-24）预填当前名字并全选，“恢复默认”填回，“返回”回上一步，手柄焦点在“确认”。
 func input_name(prompt: TextRef, capacity: int, initial: TextRef = null) -> Choice:
 	_begin(&"name", label(prompt), false)
 	if is_instance_valid(hero_select) and hero_select.answer_name():
 		return await answered
 	_max_chars = capacity
 	_name_default = "" if initial == null else NameText.trim(label(initial)).left(capacity)
+	if UiScale.mobile_layout or (is_instance_valid(facility_view) and facility_view.visible):
+		MobileTextInput.request(self)
+		return await answered
 	_build_name_edit(_name_default)
 	if platform != null and platform.supports_text_input():
 		_use_soft_keyboard.call_deferred()
@@ -331,7 +334,6 @@ func _build_name_edit(initial: String) -> void:
 	_edit.text_changed.connect(_filter_name)
 	_edit.text_submitted.connect(
 		func(_value: String) -> void:
-			# 提交会同步打开下一菜单；先吃掉当前Enter，避免穿透成第二次回答。
 			get_viewport().set_input_as_handled()
 			_accept_edit()
 	)
@@ -358,7 +360,6 @@ func _restore_name() -> void:
 	NameText.focus(_edit, true)
 
 
-## #209：系统软键盘输入姓名（CONTRACT 19异步）；取消或空串时留在界面内输入框。
 func _use_soft_keyboard() -> void:
 	if _text_input_open or _edit == null:
 		return
@@ -371,7 +372,6 @@ func _use_soft_keyboard() -> void:
 	]
 	var text: String = await platform.show_text_input(edit.text, _max_chars, captions)
 	_text_input_open = false
-	# 等待期间可能已退出或换成别的输入；旧结果不得回答新请求。
 	if not active or _kind != &"name" or _edit != edit:
 		return
 	var trimmed: String = NameText.trim(NameText.printable(text).left(_max_chars))
@@ -432,11 +432,17 @@ func submit(choice: Choice) -> void:
 	ui_sound.emit(&"cancel" if choice.cancelled else &"confirm")
 	if not choice.cancelled:
 		HdNumberGhost.capture(self, choice.value)
+	_finish_choice(choice, false)
+
+
+func _finish_choice(choice: Choice, quitting: bool) -> void:
 	active = false
-	_panel.hide()
-	SeaSubPanel.leaf_closed(self)  # RC-337
+	if is_instance_valid(_panel):
+		_panel.hide()
+	if not quitting:
+		SeaSubPanel.leaf_closed(self)  # RC-337
 	for screen: UiScreen in _screens():
-		screen.visible = screen.visible and screen.lingers(choice)
+		screen.visible = not quitting and screen.visible and screen.lingers(choice)
 	_rivet_up.hide()
 	_rivet_down.hide()
 	answered.emit(choice)
@@ -465,6 +471,9 @@ func _right_click_back(event: InputEvent) -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if _text_input_open:
+		# 软键盘覆盖层持有焦点，菜单不能抢走姓名输入。
+		return
 	_track_device(event)
 	if _mapped_menu_key(event):
 		# 映射键在转发整行事件前就被消费，静止鼠标不能立刻抢回焦点。
@@ -497,9 +506,6 @@ func _input(event: InputEvent) -> void:
 	):
 		get_viewport().set_input_as_handled()
 		return
-	if _text_input_open:
-		# 软键盘覆盖层持有焦点；界面快捷键不得截走输入。
-		return
 	if active and _kind == &"number" and NumberPadInput.handle_card(self, event):
 		get_viewport().set_input_as_handled()
 	# ACC-M13-INPUT-C04：表格与存档列表的上下移动先于引擎焦点导航，越过页首/页末时翻页跟随焦点。
@@ -530,6 +536,8 @@ func _track_device(event: InputEvent) -> void:
 		device = &"touch"
 	elif event is InputEventMouse:
 		device = &"mouse"
+	if UiScale.mobile_layout and device != &"controller":
+		device = &"touch"
 	if _device != device:
 		_device = device
 		device_changed.emit(device)
@@ -562,6 +570,8 @@ func _screens() -> Array[UiScreen]:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _text_input_open:
+		return
 	if not active:
 		return
 	for screen: UiScreen in _screens():
@@ -599,6 +609,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		for button: Button in _buttons:
 			if not button.disabled or button.has_meta(&"lock_hint"):
 				available.append(button)
+		TitleMenu.order_focus(self, available)
 		for extra: Button in [_facility_back if facility_view.visible else null, title_extra]:
 			if is_instance_valid(extra):
 				available.append(extra)
@@ -606,6 +617,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			var index: int = available.find(get_viewport().gui_get_focus_owner())
 			index = posmod(index + (-1 if back else 1), available.size())
 			available[index].grab_focus()
+		get_viewport().set_input_as_handled()
+	elif _frame_scroll.prefer_touch_bar and _frame_scroll.page_key(event):
 		get_viewport().set_input_as_handled()
 
 
@@ -616,7 +629,7 @@ func _update_hint() -> void:
 		if _kind == &"number" and _device == &"controller":
 			pad = label(TextRef.ui("input.number_" + String(_pad_layout), [number_big_step()]))
 			_hint.text += "\n" + pad
-		elif _kind == &"number":
+		elif _kind == &"number" and not UiScale.mobile_layout:
 			pad = label(TextRef.ui("number.hint", [number_big_step()]))
 		HdNumberInput.pad_hint(_list, pad)
 
@@ -641,8 +654,9 @@ func current_device() -> StringName:
 
 
 func _layout() -> void:
-	if not is_instance_valid(_panel):
+	if not is_instance_valid(_panel) or _text_input_open:
 		return
+	_frame_scroll.prefer_touch_bar = false
 	PanelFit.reset(_panel)  # RC-452：先撤销上次的等比缩小，各版式按原倍率重排。
 	if HdConfirmLayout.fit(self):
 		return
@@ -683,7 +697,7 @@ func _layout() -> void:
 			if back:
 				# F2：先经海上版式布局时返回会被 hide_back 收起，设施里始终显示。
 				_facility_back.visible = true
-			_fit_facility_rows(area)
+			FacilityChrome.fit_commands(self, area)
 			return
 		_panel.size = Vector2(
 			area.size.x,
@@ -778,7 +792,7 @@ func _fit_facility_density(_area: Rect2) -> void:
 			button.custom_minimum_size.y = (
 				maxf(
 					FrameScrollController.row_pitch(_facility_pitch(), scale),
-					44 * UiScale.device_factor if composite else 0.0
+					44 * UiScale.device_factor if composite or UiScale.is_tablet() else 0.0
 				)
 				if facility_view.visible
 				else ceilf(maxf(44 * scale, 44 * UiScale.device_factor))
@@ -802,7 +816,7 @@ func _fit_facility_density(_area: Rect2) -> void:
 	if is_instance_valid(_facility_back) and _facility_back.get_parent() != _list:
 		_facility_back.custom_minimum_size.y = maxf(
 			FrameScrollController.row_pitch(_facility_pitch(), scale),
-			44 * UiScale.device_factor if composite else 0.0
+			44 * UiScale.device_factor if composite or UiScale.is_tablet() else 0.0
 		)
 		_facility_back.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_facility_back.add_theme_font_size_override(
@@ -812,7 +826,7 @@ func _fit_facility_density(_area: Rect2) -> void:
 
 
 func _facility_pitch() -> float:
-	return UiSkinHd.menu_pitch(menu_id, facility_view.facility)
+	return FacilityChrome.command_pitch(self)
 
 
 ## #125：组合根注入舰队屏幕矩形；确认框布局不读取规则状态。
@@ -839,14 +853,12 @@ func _refresh_whole_rows(_value: float = 0.0) -> void:
 	var scale_factor: float = (
 		facility_view.layout_scale() if facility_view.visible else UiScale.factor
 	)
-	_frame_scroll.layout(
-		scale_factor,
-		(
-			FrameScrollController.row_pitch(_facility_pitch(), scale_factor)
-			if facility_view.visible
-			else 0
-		)
+	var pitch: int = (
+		FrameScrollController.row_pitch(_facility_pitch(), scale_factor)
+		if facility_view.visible
+		else 0
 	)
+	_frame_scroll.layout(scale_factor, pitch)
 	_frame_scroll.refresh()
 
 
@@ -980,12 +992,7 @@ func release_for_quit() -> void:
 	var mobile: MobilePlatformServices = platform as MobilePlatformServices
 	if mobile != null and mobile.active_text_input() != null:
 		mobile.active_text_input().cancel()
-	active = false
-	if is_instance_valid(_panel):
-		_panel.hide()
-	_rivet_up.hide()
-	_rivet_down.hide()
-	answered.emit(Choice.cancel())
+	_finish_choice(Choice.cancel(), true)
 
 
 ## 只读表现主题，宿主不访问内部布局节点。

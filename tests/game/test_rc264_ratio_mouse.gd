@@ -1,17 +1,21 @@
 # 验收：无（RC-264：水手比例页没有加减控件，只用鼠标调不了比例；交付门槛 2“只用鼠标能玩通”）
-# 比例面板三行都带 minus / plus（答案值同原来的六个选项），HD 信息窗画成“标签 ◁ 数值 ▷”，
-# 鼠标点箭头即回答对应的选项值；六个同名选项不再另列一排按钮。
+# 比例面板三行都带 minus / plus（答案值同原来的六个选项），HD 信息窗画成“标签 − 滑轨 +”，
+# 鼠标点步进钮即回答对应的选项值；六个同名选项不再另列一排按钮。
 extends HdReleaseTest
 
 var original_size: Vector2i
+var old_art: ArtResolver
 
 
 func before_each() -> void:
 	await super.before_each()
 	original_size = get_window().size
+	old_art = HdMenuLayout.art
+	HdMenuLayout.art = ArtResolver.new()
 
 
 func after_each() -> void:
+	HdMenuLayout.art = old_art
 	get_window().size = original_size
 	UiScale.configure(1.0, 100)
 	await get_tree().process_frame
@@ -70,18 +74,18 @@ func test_hd_window_draws_arrows_and_mouse_answers() -> void:
 		for value: int in 6:
 			var key: String = "plus" if value % 2 == 0 else "minus"
 			var button: Button = host.find_child("%s_%d" % [key, value], true, false) as Button
-			assert_not_null(button, "%s：第 %d 项有箭头" % [size, value])
+			assert_not_null(button, "%s：第 %d 项有步进钮" % [size, value])
 			if button == null:
 				continue
-			assert_true(button.is_visible_in_tree(), "%s：箭头可见" % size)
-			assert_eq(button.text, "▷" if key == "plus" else "◁", "用左右箭头")
+			assert_true(button.is_visible_in_tree(), "%s：步进钮可见" % size)
+			assert_eq(button.text, "+" if key == "plus" else "−", "加减步进")
 			var rect: Rect2 = button.get_global_rect()
 			var screen: Rect2 = Rect2(Vector2.ZERO, Vector2(size))
-			assert_true(screen.encloses(rect), "%s：箭头在画面内 %s" % [size, rect])
+			assert_true(screen.encloses(rect), "%s：步进钮在画面内 %s" % [size, rect])
 		var lookout_up: Button = host.find_child("plus_2", true, false) as Button
 		if lookout_up != null:
 			await RealInput.press(self, lookout_up)
 		await wait_process_frames(2)
-		assert_eq(got, [2], "%s：点“瞭望”的 ▷ 回答增加" % size)
+		assert_eq(got, [2], "%s：点“瞭望”的 + 回答增加" % size)
 		host.queue_free()
 		await wait_process_frames(2)

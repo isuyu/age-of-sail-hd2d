@@ -6,8 +6,8 @@ extends Control
 const RAIL: Color = Color("9e2b25")
 ## 设计坐标：现状细木条；定稿 B/05 粗木板（ui:hd2d.duel_top.tug.bar，两端大块红皮护角，1920 尺度）
 ## 与方形铜扣（.tug.buckle，41×72）。
-const BAR_RECT: Rect2 = Rect2(660, 50, 600, 56)
-const PLANK_RECT: Rect2 = Rect2(587, 67, 701, 92)
+const BAR_RECT: Rect2 = Rect2(810, 46, 568, 56)
+const PLANK_RECT: Rect2 = Rect2(810, 28, 568, 92)
 const PLANK_ART: String = "ui/duel_top/tug_bar"
 const BUCKLE_ART: String = "ui/duel_top/tug_buckle"
 

@@ -10,7 +10,8 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 	for index: int in 4:
 		options.append(MenuOption.make(index, TextRef.ui("shipyard.remodel", [index])))
 	var cursor: MenuSpec.Cursor = MenuSpec.Cursor.new()
-	while true:
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
 		var choice: Choice = await cursor.choose(ctx, MenuSpec.make(&"shipyard.remodel", options))
 		if choice.cancelled:
 			return FlowResult.make(FlowResult.Kind.CANCELLED)
@@ -21,12 +22,13 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 				await _guns(ctx, port_id)
 			2, 3:
 				await _simple(ctx, choice.value)
-	return FlowResult.make()
+	return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 
 
 static func _simple(ctx: FlowContext, action: int) -> void:
 	var cursor: MenuSpec.Cursor = MenuSpec.Cursor.new()
-	while true:
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
 		var choice: Choice = await ShipyardUi.pick_ship(
 			ctx, &"shipyard.remodel.ship", -1, {}, -1, cursor
 		)
@@ -47,13 +49,17 @@ static func _current_name(ship: Ship) -> TextRef:
 
 static func _guns(ctx: FlowContext, port_id: int) -> void:
 	var count: int = ShipyardRules.gun_count(
-		ctx.state.port(port_id), ctx.services.economy.hero().luck, ctx.rng.main
+		ctx.state.port(port_id),
+		ctx.services.economy.hero().luck,
+		ctx.rng.main,
+		ctx.extended.shipyard_rare
 	)
 	var prices: Dictionary[int, int] = {}
 	for kind: int in count:
 		prices[kind + 1] = ShipyardRules.GUN_PRICES[kind]
 	var cursor: MenuSpec.Cursor = MenuSpec.Cursor.new()
-	while true:
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
 		var choice: Choice = await ShipyardUi.pick_ship(
 			ctx, &"shipyard.remodel.ship", -1, {}, -1, cursor
 		)
@@ -70,7 +76,10 @@ static func _guns(ctx: FlowContext, port_id: int) -> void:
 
 static func _figurehead(ctx: FlowContext, port_id: int) -> void:
 	var count: int = ShipyardRules.figurehead_count(
-		ctx.state.port(port_id), ctx.services.economy.hero().luck, ctx.rng.main
+		ctx.state.port(port_id),
+		ctx.services.economy.hero().luck,
+		ctx.rng.main,
+		ctx.extended.shipyard_rare
 	)
 	var options: Array[MenuOption] = []
 	for kind: int in range(1, count + 1):
@@ -80,7 +89,8 @@ static func _figurehead(ctx: FlowContext, port_id: int) -> void:
 			label = InformationText.main(InformationText.FIGUREHEAD_NAMES[kind - 1])
 		options.append(MenuOption.make(kind, label))
 	var cursor: MenuSpec.Cursor = MenuSpec.Cursor.new()
-	while true:
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
 		var choice: Choice = await ShipyardUi.pick_ship(
 			ctx, &"shipyard.remodel.ship", -1, {}, -1, cursor
 		)
@@ -95,7 +105,8 @@ static func _figurehead_types(
 	ctx: FlowContext, uid: int, options: Array[MenuOption], count: int
 ) -> void:
 	var cursor: MenuSpec.Cursor = MenuSpec.Cursor.new()
-	while true:
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
 		var installed: int = _installed_figurehead(ctx, uid)
 		await ctx.ui.append_text(TextRef.ui("shipyard.figurehead.ask"))
 		var choice: Choice = await cursor.choose(ctx, _figurehead_list(options, installed))

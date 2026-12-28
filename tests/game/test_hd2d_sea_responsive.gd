@@ -45,6 +45,7 @@ func before_each() -> void:
 	view.configure(session, null, SLOW_ANIMATION)
 	view.enter(session.ctx.state)
 	_flow()
+	view.controls.submit(&"move", fleet.heading)  # 先起航，再测补间中的连续输入与漂航。
 
 
 func after_each() -> void:

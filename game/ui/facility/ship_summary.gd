@@ -16,13 +16,12 @@ static func of(ui: GameUi, ctx: FlowContext, uid: int, menu_id: StringName) -> D
 	if menu_id == &"shipyard.repair.ship" and definition != null:
 		var cost: int = ShipyardRules.repair_cost(desc, definition)
 		if cost > 0:
-			var separator: String = ui.label(TextRef.ui("facility.status.money_separator"))
 			(
 				rows
 				. append(
 					[
 						ui.label(TextRef.ui("shipyard.info.repair_cost")),
-						FacilityView.money_caption(cost, separator),
+						ui.label(DisplayFormat.purse(cost)),
 						"status.gold",
 					]
 				)

@@ -10,10 +10,16 @@ const HOT: float = 44.0
 
 var scroll: ScrollContainer
 var horizontal: bool = false
+## 宿主为更大热区预留的像素高度。默认沿用通用铆扣尺寸。
+var minimum_touch: float = 0.0
 ## 每次翻多少像素；0 为一屏减一点重叠。
 var step: float = 0.0
 ## 铆扣中心从滚动区边沿再往外推多少像素（滚动区上下另留了铆扣带时用，铆扣落在带里、不压行内控件）。
 var outset: float = 0.0
+## 宿主已留出独立翻页带时，用带高作为真实热区，居中放大方向标，不侵入正文。
+var band_height: float = 0.0
+## 矮屏将上下翻页键并排放在正文下方，中央留给页码。
+var paired_footer: bool = false
 var up: FacilityScrollHint
 var down: FacilityScrollHint
 var _art: ArtResolver
@@ -30,6 +36,9 @@ static func attach(
 	rivets.horizontal = sideways
 	rivets.step = page
 	rivets._art = art
+	if UiScale.mobile_layout:
+		# 容忍轻点时约 6 个物理点的指尖抖动，保留各列表已有的更大阈值。
+		target.scroll_deadzone = maxi(target.scroll_deadzone, ceili(6.0 * UiScale.device_factor))
 	if sideways:
 		target.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 		target.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -98,23 +107,72 @@ func _view() -> float:
 	return scroll.size.x if horizontal else scroll.size.y
 
 
+# 移动端整行最小高逐行向上取整，和滚动区总高可能只差 1 像素。
+func _overflows(bar: ScrollBar) -> bool:
+	return bar.max_value - bar.min_value > bar.page + (1.0 if UiScale.mobile_layout else 0.5)
+
+
 func can_back() -> bool:
-	return _bar().value > _bar().min_value + 0.5
+	var bar: ScrollBar = _bar()
+	return _overflows(bar) and bar.value > bar.min_value + 0.5
 
 
 func can_on() -> bool:
 	var bar: ScrollBar = _bar()
-	return bar.value + bar.page < bar.max_value - 0.5
+	return _overflows(bar) and bar.value + bar.page < bar.max_value - 0.5
+
+
+## 单独预留铆扣带的页面也按此值分配高度，避免触点跨入相邻按钮。
+static func touch_size() -> float:
+	return maxf(HOT * UiScale.factor / 1.5, UiScale.target())
+
+
+# top_level 按画布坐标摆放。贴图仍钉在原处，触点只向列表外展开，遇到安全区就截短。
+func _mobile_area(rect: Rect2, center: Vector2, forward: bool, wide: float, safe: Rect2) -> Rect2:
+	var hot: float = maxf(touch_size(), minimum_touch)
+	var span: float = maxf(wide, hot)
+	var side: Vector2 = Vector2(hot, span) if horizontal else Vector2(span, hot)
+	var area: Rect2 = Rect2(center - side * 0.5, side)
+	var axis: int = Vector2.AXIS_X if horizontal else Vector2.AXIS_Y
+	# 优先对齐物理像素，列表本身有小数坐标时仍以不侵入行区为准。
+	area.position[axis] = roundf(area.position[axis])
+	if forward:
+		area.position[axis] = maxf(area.position[axis], ceilf(rect.end[axis]))
+	else:
+		area.position[axis] = minf(area.position[axis], floorf(rect.position[axis] - hot))
+	# 账簿返回钮、战利品完成钮可能紧邻列表，不让透明触点截走它们的点击。
+	for sibling: Node in scroll.get_parent().get_children():
+		var button: BaseButton = sibling as BaseButton
+		if button == null or not button.visible:
+			continue
+		var other: Rect2 = button.get_global_rect()
+		if not area.intersects(other):
+			continue
+		if forward:
+			area.size[axis] = other.position[axis] - area.position[axis]
+		else:
+			area.size[axis] = area.end[axis] - other.end[axis]
+			area.position[axis] = other.end[axis]
+		if not area.has_area():
+			return Rect2()
+	return area if safe.encloses(area) else area.intersection(safe)
 
 
 func refresh() -> void:
 	if not is_instance_valid(up) or not is_instance_valid(down) or not up.is_inside_tree():
 		return
 	var bar: ScrollBar = _bar()
-	var overflowing: bool = bar.max_value - bar.min_value > bar.page + 0.5
+	var overflowing: bool = _overflows(bar)
 	var factor: float = UiScale.factor if UiScale.factor > 0.0 else 1.5
-	var hot: float = HOT * factor / 1.5
+	var hot: float = band_height if band_height > 0.0 else HOT * factor / 1.5
 	var rect: Rect2 = scroll.get_global_rect()
+	var safe: Rect2
+	if UiScale.mobile_layout and overflowing:
+		var viewport: Vector2 = scroll.get_viewport_rect().size
+		safe = (
+			scroll.get_canvas_transform().affine_inverse()
+			* DisplayLayout.control_safe_rect(viewport)
+		)
 	# 美术解析器：挂的时候给的优先，没给就取当前 HD 皮肤的；都没有（经典皮肤、无头用例）不画铆扣。
 	var art: ArtResolver = _art if _art != null else HdMenuLayout.art
 	for hint: FacilityScrollHint in [up, down]:
@@ -132,7 +190,23 @@ func refresh() -> void:
 		# 绕各自中心转 90 度，箭头朝左右。
 		var side: Vector2 = Vector2(hot, hot * 4.0) if horizontal else Vector2(hot * 4.0, hot)
 		var area: Rect2 = Rect2(center - side * 0.5, side)
-		hint.project(art, area, factor, can_on() if forward else can_back(), center)
+		var scale: float = factor
+		if band_height > 0.0:
+			area.size.x = minf(rect.size.x, hot * 4.0)
+			area.position.x = center.x - area.size.x * 0.5
+			if paired_footer:
+				area.position.y = rect.end.y
+				area.position.x = rect.end.x - area.size.x if forward else rect.position.x
+				center = area.get_center()
+			scale = maxf(factor, band_height / 48.0)
+		elif UiScale.mobile_layout and overflowing:
+			area = _mobile_area(rect, center, forward, hot * 4.0, safe)
+			if not area.has_area():
+				hint.hide()
+				continue
+		hint.project(art, area, scale, can_on() if forward else can_back(), center)
+		if band_height > 0.0:
+			hint.modulate.a = 0.42 if hint.disabled else 1.0
 		for picture: Node in hint.get_children():
 			if picture is TextureRect:
 				var rect_picture: TextureRect = picture as TextureRect

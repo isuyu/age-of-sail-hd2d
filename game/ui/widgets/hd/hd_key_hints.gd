@@ -28,8 +28,8 @@ const BACK_HOVER: Color = Color("a8761c")
 ## 跟随输入的提示条进树、变可见时按它起步：用键盘打开的页面第 0 帧就是键盘键帽，不再先画一帧鼠标版。
 static var last_device: StringName = &""
 
-## 当前设备：&"mouse"、&"keyboard"、&"controller"（触屏按鼠标显示）。
-var device: StringName = &"mouse"
+## 移动端首帧及模拟鼠标事件都走触屏提示。
+var device: StringName = &"touch" if UiScale.mobile_layout else &"mouse"
 ## 最窄宽度（1920 设计值）；设施左下角的短提示条（A3 通-02）设得更窄。
 var min_width: float = MIN_WIDTH
 ## 常亮不淡出（标题、选主角这类停留画面）。
@@ -77,7 +77,7 @@ func _init() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_ENTER_TREE and follows_input and not last_device.is_empty():
-		device = last_device
+		device = _display_device(last_device)
 	# 进树后才知道在不在 GameUi 之下：重排一次让“返回”格按实际挂载决定可不可点。
 	if what == NOTIFICATION_ENTER_TREE and not _sets.is_empty():
 		_key = ""
@@ -109,10 +109,16 @@ func show_hints(sets: Dictionary) -> void:
 ## 一律按 RC-420 的公共做法推迟到松开后那一帧；含可点“返回”格且切向鼠标时再统一延后到下一帧，
 ## 确保同一帧的鼠标按下一定先到达原“返回”格的 gui_input，不依赖系统按键态轮询时机。
 func set_device(value: StringName) -> void:
-	_pending = &"mouse" if value == &"touch" else value
+	_pending = _display_device(value)
 	if _pending == &"mouse" and device != &"mouse" and _defer_mouse():
 		return
 	_settle_device()
+
+
+static func _display_device(value: StringName) -> StringName:
+	if UiScale.mobile_layout and value != &"controller":
+		return &"touch"
+	return &"mouse" if value == &"touch" else value
 
 
 func _defer_mouse() -> bool:
@@ -169,7 +175,10 @@ func fit(safe: Rect2, k: float) -> void:
 	_fit_left = NAN
 	_fitted = true
 	reset_size()
-	var width: float = minf(maxf(get_combined_minimum_size().x, min_width * k), safe.size.x)
+	var width: float = minf(
+		maxf(get_combined_minimum_size().x, 0.0 if device == &"touch" else min_width * k),
+		safe.size.x
+	)
 	size = Vector2(width, get_combined_minimum_size().y)
 	position = Vector2(
 		roundf(safe.get_center().x - width * 0.5), roundf(safe.end.y - size.y - 20.0 * k)
@@ -183,9 +192,76 @@ func fit_left(safe: Rect2, k: float, left: float) -> void:
 	position.x = roundf(left)
 
 
-## 当前设备的那组；没有就退回鼠标那组。
+## 触屏不回退到键鼠。保留纯文字的选格任务，只有靠底条返回的页面才显示文字返回键。
 func items() -> Array:
+	if UiScale.mobile_layout and device != &"controller":
+		if _sets.has(&"touch"):
+			return _sets[&"touch"]
+		var mobile: Array = []
+		for item: Array in _sets.get(&"mouse", []):
+			if item.size() < 3:
+				continue
+			if item[0] == "" and item[1] == "":
+				mobile.append(["", "", item[2]])
+			elif item[0] == "mouse_right" and _needs_touch_back():
+				mobile.append(["touch_back", "", item[2]])
+		return mobile
 	return _sets.get(device, _sets.get(&"mouse", []))
+
+
+func _needs_touch_back() -> bool:
+	var ui: GameUi = BackClick.owner_ui(self)
+	if ui == null or not ui.active or not ui._cancel:
+		return false
+	if is_instance_valid(ui._facility_back) and ui._facility_back.is_visible_in_tree():
+		return false
+	# 设施提示条与整屏视图是兄弟节点。只认当前可操作的出口，保留无按钮的详情页。
+	for screen: UiScreen in ui._screens():
+		if not screen.is_visible_in_tree():
+			continue
+		if screen is SupplyTableView and not (screen as SupplyTableView)._live:
+			continue
+		if _has_exit(screen):
+			return false
+	var parent: Node = get_parent()
+	while parent != null and parent != ui:
+		if parent is StoryGallery or parent is PreferencesPanel or parent is HdHelpPage:
+			return not _has_exit(parent)
+		if parent is UiScreen:
+			break
+		parent = parent.get_parent()
+	return not (
+		parent is HeroSelectView
+		or parent is HdChoiceView
+		or parent is HdArchiveSheet
+		or parent is ConfirmCardView
+		or parent is HdLedgerView
+	)
+
+
+static func _has_exit(page: Node) -> bool:
+	for node: Node in page.find_children("*", "Button", true, false):
+		var button := node as Button
+		if not button.is_visible_in_tree() or button.disabled or button.is_queued_for_deletion():
+			continue
+		if (
+			button.name
+			in [
+				&"Back",
+				&"Close",
+				&"CloseHelp",
+				&"Done",
+				&"Cancel",
+				&"DealDismiss",
+				&"TradeBack",
+				&"LootFinish",
+				&"LootCaptureFinish",
+				&"LootCaptureCancel",
+				&"LootNo"
+			]
+		):
+			return true
+	return false
 
 
 func _rebuild() -> void:
@@ -211,11 +287,15 @@ func _rebuild() -> void:
 		if item.size() >= 5:
 			group.add_child(_cap(str(item[3]), str(item[4])))
 		# 键帽键名与文字都空：只写一句话（海上选格提示条开头的“选择登陆位置”）。
-		if not (str(item[0]).is_empty() and str(item[1]).is_empty()):
+		if item[0] != "touch_back" and not (str(item[0]).is_empty() and str(item[1]).is_empty()):
 			group.add_child(_cap(str(item[0]), str(item[1])))
 		var words: Label = HdWidgets.line(group, str(item[2]), SIZE, ParchmentSkin.INK, _k)
 		words.name = "Words"
-		if str(item[0]) in BACK_CAPS:
+		if item[0] == "touch_back":
+			group.custom_minimum_size = UiScale.pill_minimum()
+			group.alignment = BoxContainer.ALIGNMENT_CENTER
+			_back_cell(group, words)
+		elif str(item[0]) in BACK_CAPS:
 			_back_cell(group, words)
 	visible = not blocked
 	modulate.a = 1.0
@@ -274,8 +354,23 @@ func _input(event: InputEvent) -> void:
 		wake()
 	var seen: StringName = _device_of(event)
 	if not seen.is_empty():
+		seen = _display_device(seen)
 		last_device = seen
-	if not follows_input or not is_visible_in_tree() or seen.is_empty():
+	if not follows_input or seen.is_empty():
+		return
+	# 无触屏提示的页面会隐藏整条，手柄接管时仍须恢复键位。
+	if (
+		not is_visible_in_tree()
+		and not (
+			UiScale.mobile_layout
+			and device == &"touch"
+			and seen == &"controller"
+			and not _sets.is_empty()
+			and items().is_empty()
+			and get_parent() is CanvasItem
+			and (get_parent() as CanvasItem).is_visible_in_tree()
+		)
+	):
 		return
 	set_device(seen)
 
@@ -291,7 +386,7 @@ static func _device_of(event: InputEvent) -> StringName:
 
 
 func _process(delta: float) -> void:
-	if steady:
+	if steady or device == &"touch":
 		return
 	_shown += delta
 	if _shown <= HOLD:
@@ -305,8 +400,9 @@ func _style() -> void:
 	for key: String in STRIPS:
 		if HdWidgets.has_cut(_art, key):
 			var style: StyleBoxTexture = UiSkin.box(_art, StringName("hd2d." + key))
-			style.content_margin_left = PAD.x * _k
-			style.content_margin_right = PAD.x * _k
+			var margin: float = 0 if device == &"touch" else PAD.x * _k
+			style.content_margin_left = margin
+			style.content_margin_right = margin
 			style.content_margin_top = PAD.y * _k
 			style.content_margin_bottom = PAD.y * _k
 			add_theme_stylebox_override(&"panel", style)
@@ -383,6 +479,8 @@ static func _paper_text(
 	device_id: StringName, ui: GameUi, line: Label, verb: String, paged: bool, arrows: String
 ) -> void:
 	var back: String = ui.label(TextRef.ui("common.back"))
+	if UiScale.mobile_layout and device_id != &"controller":
+		device_id = &"touch"
 	if device_id == &"mouse":
 		line.text = (
 			"%s %s　%s %s"

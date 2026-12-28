@@ -153,8 +153,7 @@ func test_port_rations_on_parchment() -> void:
 	assert_true(rect.encloses(info.back.get_global_rect()), "纸面返回常驻")
 
 
-# A2 城市 09：从子菜单再往下的选船菜单是叶子，摆在子菜单左侧、底边对齐；确认稿的选船表不放卷轴标题。
-func test_leaf_menu_sits_left_of_submenu_with_own_title() -> void:
+func test_scrap_ship_leaf_is_centered() -> void:
 	var options: Array[MenuOption] = []
 	for index: int in 3:
 		options.append(MenuOption.make(index, TextRef.ui("common.yes")))
@@ -163,17 +162,16 @@ func test_leaf_menu_sits_left_of_submenu_with_own_title() -> void:
 	var task: Callable = func() -> void: await host.choose(menu)
 	task.call()
 	await wait_process_frames(3)
-	assert_false(host._title.visible, "选船表不放卷轴标题（表头条在最上面）")
-	var footer: Label = host._menu_column.get_node_or_null(^"HdSubFooter") as Label
-	assert_not_null(footer, "底边说明")
-	assert_eq(footer.text, host.label(TextRef.ui("fleet.scrap_footer")))
-	var rect: Rect2 = host._panel.get_global_rect()
-	assert_lte(rect.end.x, 1200.0 - HdSubPanel.GAP + 1.0, "在子菜单左侧")
-	assert_almost_eq(rect.end.y, 928.0, 2.0, "底边对齐")
-	assert_true(host._panel.get_theme_stylebox(&"panel") is StyleBoxTexture)
+	var leaf := A3Screens.of(host).info_card.leaf
+	assert_eq(leaf.depth(), 1)
+	assert_not_null(leaf.top().close_button)
+	assert_false(host._panel.visible)
+	assert_null(HdNumberGhost.port_ghost(host))
+	assert_almost_eq(
+		leaf.top().get_global_rect().get_center(), leaf._area().get_center(), Vector2.ONE
+	)
 
 
-# A2 城市 09：选船表船名后分列船型、耐久、水手，列表上方有表头。
 func test_scrap_ship_leaf_has_columns_and_header() -> void:
 	var option: MenuOption = MenuOption.make(1, TextRef.ui("common.yes"))
 	option.cells = [
@@ -185,25 +183,15 @@ func test_scrap_ship_leaf_has_columns_and_header() -> void:
 	var task: Callable = func() -> void: await host.choose(menu)
 	task.call()
 	await wait_process_frames(3)
-	var cells: Node = host._buttons[0].get_node_or_null(^"Cells")
-	assert_not_null(cells, "名字后分列")
-	assert_eq(cells.get_child_count(), 3)
-	assert_eq((cells.get_child(1) as Label).text, "70/80")
-	var header: Control = host._menu_column.get_node_or_null(^"HdCellHeader") as Control
-	assert_not_null(header, "表头")
-	assert_not_null(header.get_node_or_null(^"Bar"), "表头条")
-	# 主导 11-12：列距照确认稿（船型、耐久、水手各列左缘相对名字 185、365、475）。
-	var k: float = UiScale.factor / 1.5
-	var name_x: float = host._buttons[0].global_position.x + HdRowCells.name_left()
-	var fixed: Array = HdRowCells.COLUMNS["city.sidebar.scrap.ship"]
-	for index: int in 3:
-		var at: float = (cells.get_child(index) as Control).global_position.x - name_x
-		var want: float = fixed[index]
-		assert_almost_eq(at, want * k, 2.0, "第 %d 列左缘" % (index + 1))
-	# 选中行是浅底金线框（同悬停），不是菜单的实心金底。
-	assert_eq(
-		host._buttons[0].get_theme_stylebox(&"focus"), host._buttons[0].get_theme_stylebox(&"hover")
-	)
+	var row := host._buttons[0]
+	var condition := row.find_child("Durability", true, false) as Label
+	var crew := row.find_child("Crew", true, false) as Label
+	assert_string_contains(condition.text, "70/80")
+	assert_string_contains(crew.text, "18")
+	assert_true(row.get_global_rect().encloses(condition.get_global_rect()))
+	assert_true(row.get_global_rect().encloses(crew.get_global_rect()))
+	assert_false(crew.get_global_rect().intersects(condition.get_global_rect()))
+	assert_not_null(row.find_child("Name", true, false))
 
 
 # A2 城市 16：港内存档列表换羊皮纸，不压暗、不画页签，摆在子菜单左侧、底边对齐。

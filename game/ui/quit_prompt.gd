@@ -15,6 +15,10 @@ var _yes: Button
 var _no: Button
 var _area: Rect2 = Rect2()
 var _blocker: Control
+var _paper: StyleBoxTexture
+var _seal: Texture2D
+var _art: ArtResolver
+var _paper_scale: float = -1.0
 ## 问句打开前正文框底是否显示（cover_text 记下，uncover_text 还原）。
 var _text_panel_shown: bool = false
 var _text_waited: bool = false
@@ -28,9 +32,6 @@ func _ready() -> void:
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_title)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# 丙级系统框（用户 2026-11-03“甲 金线深底”）：问句下一道金细线；焦点钮金底深棕字。
-	_title.add_theme_font_override(&"font", UiSkinHd.font(true))
-	_title.add_theme_color_override(&"font_color", UiSkinHd.CREAM)
 	column.add_child(HdConfirmLayout.rule(UiScale.factor / 1.5))
 	UiScale.control_constant(column, &"separation", 16)
 	var row: HBoxContainer = HBoxContainer.new()
@@ -46,9 +47,6 @@ func _ready() -> void:
 		UiScale.touch_minimum(button, Vector2(120, 44))
 		button.focus_entered.connect(func() -> void: ui_sound.emit(&"cursor"))
 		row.add_child(button)
-	# 焦点在哪个钮哪个金底（用户 11-19 定），默认焦点在“否”。
-	var pair: Array[Button] = [_yes, _no]
-	UiSkinHd.style_choices_by_focus(pair, UiScale.factor)
 	_yes.pressed.connect(_answer.bind(true))
 	_no.pressed.connect(_answer.bind(false))
 	minimum_size_changed.connect(_hug)
@@ -61,6 +59,7 @@ func open(text: TextService, question: TextRef = null) -> void:
 	_title.text = text.plain(question if question != null else TextRef.ui("app.quit_prompt"))
 	_yes.text = text.plain(TextRef.ui("common.yes"))
 	_no.text = text.plain(TextRef.ui("common.no"))
+	_refresh_targets()
 	_block_below()
 	stolen_focus = null
 	show()
@@ -69,7 +68,7 @@ func open(text: TextService, question: TextRef = null) -> void:
 
 
 ## RC-299：小窗是模态的。宿主重建后挂到小窗后面的选项区会先接到点击、悬停还会抢走焦点。
-## 打开时把自己挪到同级最后，身后垫一层全屏透明挡板吃掉小窗外的点击；挡板上右键等于“否”。
+## 打开时把自己挪到同级最后，身后垫一层全屏挡板吃掉小窗外的点击；挡板上右键等于“否”。
 func _block_below() -> void:
 	var host: Node = get_parent()
 	if host == null:
@@ -86,12 +85,32 @@ func _block_below() -> void:
 	# 鼠标拾取时 top_level 控件先于普通控件：挡板与小窗同为或同不为 top_level，才按节点顺序让小窗在上
 	# （#1305 复验：协调器的退出小窗不是 top_level，被 top_level 挡板盖住，触屏点“否”落空）。
 	_blocker.top_level = top_level
-	var screen: Rect2 = get_viewport().get_visible_rect()
-	_blocker.global_position = screen.position
-	_blocker.size = screen.size
+	_fit_blocker()
 	_blocker.show()
 	host.move_child(_blocker, -1)
 	host.move_child(self, -1)
+
+
+func _fit_blocker() -> void:
+	var screen: Rect2 = get_viewport().get_visible_rect()
+	_blocker.global_position = screen.position
+	_blocker.size = screen.size
+	# 桌面与手机的问句统一压暗背景，设置页复用同一层 Veil。平板保留原遮罩。
+	if not UiScale.is_tablet() and not _blocker.has_node(^"Veil"):
+		var veil: ColorRect = ColorRect.new()
+		veil.name = "Veil"
+		veil.color = Color(0, 0, 0, 0.5)
+		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_blocker.add_child(veil)
+		veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+# 挡板与问句同级，单独销毁问句时不能留下仍在吃触摸的控件。换父节点不触发销毁。
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_blocker):
+		_blocker.hide()
+		_blocker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_blocker.queue_free()
 
 
 func _blocker_input(event: InputEvent) -> void:
@@ -101,7 +120,60 @@ func _blocker_input(event: InputEvent) -> void:
 	_blocker.accept_event()
 
 
+func _refresh_targets() -> void:
+	for button: Button in [_yes, _no]:
+		if UiScale.mobile_layout:
+			button.remove_meta(&"ui_logical_minimum")
+			button.custom_minimum_size = UiScale.pill_minimum(-1, 2.2, UiScale.px(120))
+		else:
+			UiScale.touch_minimum(button, Vector2(120, 44))
+	if not is_equal_approx(_paper_scale, UiScale.factor):
+		_dress_paper()
+
+
+func _dress_paper() -> void:
+	_paper_scale = UiScale.factor
+	if _art == null:
+		_art = HdMenuLayout.art if HdMenuLayout.art != null else ArtResolver.new()
+	var k := UiScale.factor / 1.5
+	# 纸边和火漆切图带透明度，整块底色始终不透出标题字样。
+	var base := StyleBoxFlat.new()
+	base.bg_color = Color("e8d8b6")
+	base.border_color = ParchmentSkin.MUTED
+	base.set_border_width_all(ceili(UiScale.px(2)))
+	base.set_content_margin_all(UiScale.px(24))
+	add_theme_stylebox_override(&"panel", base)
+	if HdWidgets.has_cut(_art, "panel.s"):
+		_paper = HdPaper.panel(_art, k, Vector2.ZERO)
+	if HdWidgets.has_cut(_art, "commission.seal.story"):
+		_seal = UiSkinHd.texture(_art, "commission.seal.story")
+		var inset := StyleBoxEmpty.new()
+		inset.content_margin_left = UiScale.px(44)
+		inset.content_margin_right = inset.content_margin_left
+		_title.add_theme_stylebox_override(&"normal", inset)
+	ParchmentSkin.text(_title, ParchmentSkin.INK, TextFit.font_size(34, k), true)
+	HdConfirmLayout.style_choice(_yes, _art)
+	HdConfirmLayout.style_choice(_no, _art)
+	queue_redraw()
+
+
+func _draw() -> void:
+	if _paper != null:
+		draw_style_box(_paper, Rect2(Vector2.ZERO, size))
+	else:
+		draw_rect(
+			Rect2(Vector2.ZERO, size).grow(-UiScale.px(7)), Color("886537"), false, UiScale.px(1)
+		)
+	if _seal != null:
+		draw_texture_rect(_seal, Rect2(UiScale.size(20, 20), UiScale.size(40, 40)), false)
+
+
 func fit_area(area: Rect2) -> void:
+	_refresh_targets()
+	if is_instance_valid(_blocker):
+		_fit_blocker()
+	if UiScale.is_compact():
+		area = DisplayLayout.control_safe_rect(get_viewport_rect().size)
 	var width: float = minf(UiScale.px(480), area.size.x - UiScale.px(32))
 	# 自动换行的问句在首次打开时还没有宽度，会按逐字换行算出很高的最小尺寸；先给定换行宽度。
 	_title.custom_minimum_size = Vector2(width - UiScale.px(48), 0)

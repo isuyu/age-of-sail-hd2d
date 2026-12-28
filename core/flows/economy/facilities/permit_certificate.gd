@@ -8,6 +8,13 @@ extends RefCounted
 const CREST: StringName = &"commission.crest.royal"
 
 
+## 日历按显示月份计算。换季当天购入的新证有效至下一次换季。
+static func description(ctx: FlowContext, item: ItemDef) -> TextRef:
+	var month: int = GameDate.for_display(ctx.state.calendar).month
+	var expiry: int = 10 if month >= 4 and month < 10 else 4
+	return TextRef.ui("item.tax_permit", [CombatText.nation(item.permit_nation_id), expiry])
+
+
 static func spec(ctx: FlowContext, item_id: int, nation: int, tax: bool = false) -> InfoCardSpec:
 	var card: InfoCardSpec = InfoCardSpec.card(
 		TaskUi.item(ctx, item_id), CREST, InfoCardSpec.PLACE_CENTER

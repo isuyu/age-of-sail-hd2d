@@ -1,6 +1,6 @@
 # 验收：无（A2 城市 14 定稿帧；主导 2026-11-11 转达用户批准还原计划）
-# 港内随身物：羊皮纸面板上实物小卡三列，右栏大卡与名称；选中后右栏有说明和动作钮，返回是取消。
-# 海上按库存槽位逐行显示，点选后保留大图和动作。
+# 港内随身物：羊皮纸面板上实物小卡，右栏大卡与名称；选中后右栏有说明和动作钮，返回是取消。
+# 海上按物品编号合并显示，点选后保留大图和动作。
 extends HdReleaseTest
 
 var host: GameUi
@@ -79,7 +79,7 @@ func test_port_items_show_cards_and_answer_slot() -> void:
 	assert_eq(host.item_bag._cards.size(), 2)
 	var paper: Control = host.item_bag.get_node(^"Paper") as Control
 	assert_lte(paper.get_global_rect().end.x, 1576.0, "在命令列左侧")
-	assert_almost_eq(paper.get_global_rect().end.y, 928.0, 2.0, "底边对齐命令列")
+	assert_lte(paper.get_global_rect().end.y, 1000.0, "纸面避开窗口底边")
 	await RealInput.press(self, host.item_bag._cards[1])
 	await wait_process_frames(1)
 	assert_eq(answers.size(), 1)
@@ -101,7 +101,7 @@ func test_action_step_shows_buttons_and_back_cancels() -> void:
 	assert_false(host.item_bag._body.text.is_empty(), "右栏写说明")
 	assert_false(host.item_bag._cards[1].disabled, "动作步骤允许用鼠标直接改选道具")
 	# 主导 11-12：不放深色“返回”钮，返回靠取消键／右键，底边写操作说明。
-	assert_null(host.item_bag.find_child("Back", true, false), "不放返回钮")
+	assert_eq(host.item_bag._back.text, "", "返回改为方叉")
 	assert_not_null(host.item_bag.find_child("Footer", true, false), "底边说明")
 	var cancel: InputEventAction = InputEventAction.new()
 	cancel.action = &"ui_cancel"
@@ -152,30 +152,65 @@ func test_hovered_card_lifts_without_layout_change() -> void:
 	await wait_process_frames(3)
 	var card: Button = host.item_bag._cards[1]
 	var resting: Rect2 = card.get_global_rect()
+	var icon := card.get_node(^"ItemIcon") as TextureRect
+	var y := icon.position.y
 	await RealInput.move(get_tree(), get_viewport(), resting.get_center())
 	assert_true(card.is_hovered(), "指针在卡上")
-	assert_true(card.has_focus(), "上移的卡也是确认目标")
+	assert_false(card.has_focus(), "悬停只抬图，不抢走确认目标")
 	assert_eq(card.get_global_rect(), resting, "不动布局")
-	var lifted: StyleBoxTexture = card.get_theme_stylebox(&"hover") as StyleBoxTexture
-	var k: float = UiScale.factor / 1.5
-	if lifted != null:
-		assert_almost_eq(lifted.expand_margin_top, ItemBagView.LIFT * k, 0.01, "底框上移")
-		assert_almost_eq(lifted.expand_margin_bottom, -ItemBagView.LIFT * k, 0.01)
-	var normal: StyleBox = card.get_theme_stylebox(&"focus")
-	assert_almost_eq(
-		card.get_theme_stylebox(&"hover").content_margin_top,
-		normal.content_margin_top - ItemBagView.LIFT * k,
-		0.01,
-		"图标随底框上移"
-	)
+	assert_lt(icon.position.y, y)
+	assert_gt(icon.position.y, 0.0)
+	assert_false((card.get_node(^"Highlight") as Panel).visible)
 	await RealInput.move(get_tree(), get_viewport(), Vector2(4, 4))
 	assert_false(card.is_hovered())
+	assert_eq(icon.position.y, y)
 
 
-func _sea() -> HdLedgerView:
+func test_crossing_enabled_and_disabled_cards_keeps_clicked_slot_and_action() -> void:
+	var data := GameData.load_from(SyntheticData.write_package())
+	data.rows_for_test(&"items")[0]["category"] = 9
+	data.rows_for_test(&"items")[1]["category"] = 0
+	var coordinator := GameUiCoordinator.new()
+	autofree(coordinator)
+	coordinator.session = GameSession.new(data, null, EventBus.new())
+	assert_true(coordinator.session.adopt(GameState.from_dict(SyntheticData.state_dict())))
+	host.navigation.coordinator = coordinator
+	var menu := _pick()
+	menu.options[0].value = 17
+	menu.row_metadata[0].slot = 17
+	menu.options[1].label = TextRef.ui("common.no")
+	menu.options.append(MenuOption.make(2, TextRef.ui("common.back"), false))
+	menu.row_metadata.append({"item_id": 2, "slot": 2, "image_selector": 0})
+	menu.initial_focus = 1
+	var answers: Array[int] = []
+	var run := func() -> void:
+		var item := await host.choose(menu)
+		answers.append(item.value)
+		var action := await host.choose(_action())
+		answers.append(action.value)
+	run.call()
+	await wait_process_frames(4)
+	var bag := host.item_bag
+	await RealInput.press(self, bag._cards[0])
+	assert_eq(bag._direct, 1)
+	var title := bag._name.text
+	for card: Button in [bag._cards[1], bag._cards[2], bag._select]:
+		await RealInput.move(get_tree(), get_viewport(), card.get_global_rect().get_center())
+		assert_eq(bag._slot, 17)
+		assert_eq(bag._name.text, title)
+		assert_eq(bag._direct, 1)
+	bag._select.grab_focus()
+	assert_true(bag._select.has_focus())
+	for i: int in 3:
+		assert_eq((bag._cards[i].get_node(^"Highlight") as Panel).visible, i == 0)
+	await RealInput.press(self, bag._select)
+	assert_eq(answers, [17, 1], "提交原槽和使用动作")
+
+
+func _sea() -> ItemBagView:
 	HdMenuLayout.bottom_align = false
 	HdMenuLayout.hide_back = true
-	return A3Screens.of(host).ledger
+	return host.item_bag
 
 
 func _pad(button: JoyButton) -> void:
@@ -189,21 +224,21 @@ func _pad(button: JoyButton) -> void:
 
 func test_sea_items_keep_distinct_slots_and_explain_disabled_action() -> void:
 	await use_size(Vector2i(1280, 720))
-	var view: HdLedgerView = _sea()
+	var view: ItemBagView = _sea()
 	var answers: Array[Choice] = []
 	host.answered.connect(func(reply: Choice) -> void: answers.append(reply))
 	var menu: ItemMenuSpec = _pick()
 	menu.options[1].value = 17
 	menu.row_metadata[1] = {
-		"item_id": 0, "slot": 17, "image_selector": 0, "desc_key": "common.back"
+		"item_id": 1, "slot": 17, "image_selector": 0, "desc_key": "common.back"
 	}
 	host.choose(menu)
 	await wait_process_frames(3)
 	assert_true(view.visible)
-	assert_false(host.item_bag.visible)
+	assert_false(A3Screens.of(host).ledger.visible)
 	assert_false(host._panel.visible)
-	assert_eq(view.rows().size(), 2)
-	await RealInput.press(self, view.rows()[1])
+	assert_eq(view._cards.size(), 2)
+	await RealInput.press(self, view._cards[1])
 	assert_eq(answers[0].value, 17)
 	var actions: ItemMenuSpec = _action()
 	actions.options[0].enabled = false
@@ -215,27 +250,29 @@ func test_sea_items_keep_distinct_slots_and_explain_disabled_action() -> void:
 	await wait_process_frames(3)
 	var big: TextureRect = view.find_child("BigCard", true, false) as TextureRect
 	assert_not_null(big.texture)
-	assert_true(view.rows()[0].disabled)
-	assert_lt(view.rows()[1].global_position.x, view.rows()[0].global_position.x)
-	assert_eq(view.current(), 1)
-	var text: Label = view.find_child("Description", true, false) as Label
-	assert_string_contains(text.text, host.label(TextRef.ui("common.back")))
+	assert_true((view.find_child("Action_0", true, false) as Button).disabled)
+	assert_lt(
+		(view.find_child("Action_0", true, false) as Button).global_position.x,
+		(view.find_child("Action_1", true, false) as Button).global_position.x
+	)
+	assert_true((view.find_child("Action_1", true, false) as Button).has_focus())
+	assert_string_contains(view._body.text, host.label(TextRef.ui("item.description_unverified")))
 	var reason: Label = view.find_child("DisabledReason", true, false) as Label
 	assert_eq(reason.text, host.label(actions.options[0].hint[0]))
-	var body: Control = view.find_child("LedgerPaper", true, false) as Control
+	var body: Control = view.find_child("Paper", true, false) as Control
 	assert_true(body.get_global_rect().encloses(reason.get_global_rect()))
-	assert_true(body.get_global_rect().encloses(view.rows()[1].get_global_rect()))
+	assert_true(body.get_global_rect().encloses(view._buttons.get_global_rect()))
 	await _pad(JOY_BUTTON_A)
 	assert_eq(answers[1].value, 1)
 	host.choose(menu)
 	await wait_process_frames(3)
-	assert_eq(view.current(), 1)
-	await RealInput.press(self, view.back_button())
+	assert_eq(view._group_of(view._slot), 1)
+	await RealInput.press(self, view.find_child("Back", true, false) as Button)
 	assert_true(answers[2].cancelled)
 
 
 func test_sea_empty_inventory_and_unavailable_actions_can_be_closed() -> void:
-	var view: HdLedgerView = _sea()
+	var view: ItemBagView = _sea()
 	var answers: Array[Choice] = []
 	host.answered.connect(func(reply: Choice) -> void: answers.append(reply))
 	var empty: ItemMenuSpec = _pick()
@@ -243,7 +280,7 @@ func test_sea_empty_inventory_and_unavailable_actions_can_be_closed() -> void:
 	host.choose(empty)
 	await wait_process_frames(3)
 	assert_true(view.visible)
-	assert_true(view.rows().is_empty())
+	assert_true(view._cards.is_empty())
 	var words: Array[String] = []
 	for node: Node in view.find_children("*", "Label", true, false):
 		words.append((node as Label).text)
@@ -260,7 +297,7 @@ func test_sea_empty_inventory_and_unavailable_actions_can_be_closed() -> void:
 		option.enabled = false
 	host.choose(actions)
 	await wait_process_frames(3)
-	assert_eq(view.current(), -1)
+	assert_true((view.find_child("Action_1", true, false) as Button).disabled)
 	await _pad(JOY_BUTTON_A)
 	assert_true(answers[2].cancelled)
 
@@ -311,11 +348,8 @@ func test_pub_gift_uses_cards_and_answers_on_click() -> void:
 	var paper: Control = view.get_node(^"Paper") as Control
 	var footer: Label = view.find_child("Footer", true, false) as Label
 	assert_string_contains(footer.text, host.label(TextRef.ui("pub.waitress.gift_give")))
-	assert_lte(
-		footer.get_global_rect().end.y,
-		paper.get_global_rect().end.y - ItemBagView.PAD.y * UiScale.factor / 1.5 * 0.5,
-		"说明在面板留白里"
-	)
+	assert_gt(footer.get_global_rect().position.y, paper.get_global_rect().end.y, "键位带悬于纸外")
+	assert_true(get_viewport().get_visible_rect().encloses(footer.get_global_rect()))
 	var title: Control = paper.get_node(^"Title") as Control
 	assert_almost_eq(
 		title.get_global_rect().get_center().x, paper.get_global_rect().get_center().x, 1.0
@@ -396,7 +430,7 @@ func test_ux012_equipped_badge_and_grade_show_in_port_and_sea() -> void:
 	var badge0: Label = host.item_bag._cards[0].find_child("EquippedLabel", true, false) as Label
 	var badge1: Label = host.item_bag._cards[1].find_child("EquippedLabel", true, false) as Label
 	assert_not_null(badge0, "合并组里任一槽已佩戴即在卡片显示佩戴中角标")
-	assert_eq(badge0.text, host.label(TextRef.ui("trade.equipped")))
+	assert_eq(badge0.text, host.label(TextRef.ui("item.equipped")).left(1))
 	assert_null(badge1, "未佩戴的道具不显示佩戴中角标")
 	assert_true(
 		host.item_bag._kind.text.contains(host.label(TextRef.ui("trade.equipped"))), "详情栏写出佩戴中"
@@ -406,15 +440,48 @@ func test_ux012_equipped_badge_and_grade_show_in_port_and_sea() -> void:
 	)
 	host.cancel()
 	await wait_process_frames(2)
-	var sea: HdLedgerView = _sea()
+	var sea: ItemBagView = _sea()
 	var sea_spec: ItemMenuSpec = _pick()
 	sea_spec.row_metadata[0]["equipped"] = true
 	sea_spec.row_metadata[1]["equipped"] = false
 	host.choose(sea_spec)
 	await wait_process_frames(3)
-	var sea_tag0: Label = sea.rows()[0].find_child("Equipped", true, false) as Label
-	var sea_tag1: Label = sea.rows()[1].find_child("Equipped", true, false) as Label
+	var sea_tag0: Label = sea._cards[0].find_child("EquippedLabel", true, false) as Label
+	var sea_tag1: Label = sea._cards[1].find_child("EquippedLabel", true, false) as Label
 	assert_not_null(sea_tag0, "海上随身物列表同行显示佩戴中")
-	assert_eq(sea_tag0.text, host.label(TextRef.ui("trade.equipped")))
+	assert_eq(sea_tag0.text, host.label(TextRef.ui("item.equipped")).left(1))
 	assert_null(sea_tag1, "未佩戴行不标佩戴中")
 	host.cancel()
+
+
+func test_sea_stack_recounts_and_tracks_next_slot() -> void:
+	var view: ItemBagView = _sea()
+	var answers: Array[Choice] = []
+	host.answered.connect(func(reply: Choice) -> void: answers.append(reply))
+	var menu: ItemMenuSpec = _pick()
+	for slot: int in range(2, 200):
+		menu.options.append(MenuOption.make(slot, TextRef.ui("common.yes")))
+		menu.row_metadata.append({"item_id": 0, "slot": slot, "image_selector": 0})
+		menu.cells.append(menu.cells[0])
+	host.choose(menu)
+	await wait_process_frames(3)
+	assert_eq(view._cards.size(), 2)
+	assert_eq(menu.options.size(), 200)
+	var first: Label = view._cards[0].get_node(^"Quantity")
+	assert_string_ends_with(first.text, "×199")
+	await RealInput.press(self, view._cards[0])
+	assert_eq(answers[0].value, 0)
+	host.choose(_action())
+	await wait_process_frames(3)
+	await RealInput.press(self, view.find_child("Action_1", true, false) as Button)
+	assert_eq(answers[1].value, 1)
+	menu.options.pop_front()
+	menu.row_metadata.pop_front()
+	menu.cells.pop_front()
+	host.choose(menu)
+	await wait_process_frames(3)
+	assert_eq(view._group_of(view._slot), 1)
+	var next: Label = view._cards[1].get_node(^"Quantity")
+	assert_string_ends_with(next.text, "×198")
+	await _pad(JOY_BUTTON_A)
+	assert_eq(answers[2].value, 2)

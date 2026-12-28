@@ -18,7 +18,8 @@ static func run(ctx: FlowContext, _port_id: int) -> FlowResult:
 		MenuOption.make(0, TextRef.ui("pub.blackjack")), MenuOption.make(1, TextRef.ui("pub.dice"))
 	]
 	var cursor: MenuSpec.Cursor = MenuSpec.Cursor.new()
-	while true:
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
 		var choice: Choice = await cursor.choose(ctx, MenuSpec.make(&"pub.gamble", options))
 		if choice.cancelled:
 			return FlowResult.make(FlowResult.Kind.CANCELLED)
@@ -26,16 +27,19 @@ static func run(ctx: FlowContext, _port_id: int) -> FlowResult:
 			await BlackjackFlow.run(ctx)
 		elif choice.value == 1:
 			await DiceFlow.run(ctx)
-	return FlowResult.make()
+	return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 
 
 static func bet(ctx: FlowContext, maximum: int) -> int:
-	while true:
-		var choice: Choice = await ctx.ui.input_number(TextRef.ui("pub.bet"), 10, maximum)
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
+		var choice: Choice = await ctx.ui.input_number(
+			TextRef.ui("pub.bet"), 10, maximum, 0, -1, null, null, null, Callable(), [], false
+		)
 		# 42CF00不提供取消下注；边界适配层重问非法返回，不解释成退款。
 		if not choice.cancelled and choice.value >= 10 and choice.value <= maximum:
 			return choice.value
-	return 10
+	return 0
 
 
 ## A3 酒-14：赌桌上的是／否改用羊皮纸问句卡（作答仍只有是 1／否 0；默认焦点照旧落在“否”）。

@@ -5,7 +5,7 @@
 #   rc270：海盗与援军都在主动攻击范围内；原地等半天海盗不来袭；玩家攻海盗时援军选中葡萄牙舰队、站攻方。
 # 来袭判定把战斗服务置空，靠 world.encounter_skipped 事件记下第一次遭遇的时刻，不真打。
 # 存档字节写到 user://rc27_probe_saves/<种类>/slot_10.json（服务器作业另写进 _logs），并打印绝对路径与
-# SHA-256，供拷到 D:\nk2-rc。
+# SHA-256，供本地核对。
 extends GutTest
 
 const SLOT: String = "slot_10"

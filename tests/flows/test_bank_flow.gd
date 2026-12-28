@@ -139,8 +139,8 @@ func test_noncanonical_debt_survives_save_and_still_blocks_borrow() -> void:
 	assert_eq((ctx.ui._interaction as ScriptedInteraction).remaining(), 0)
 
 
-## A3 问题 12（用户定 B，对白去数字清单 §1）：存款时对白不报数；输入卡上限照原版 105 的
-## min(现金, 1000000-余额)，卡标题是命令名，随数额变化的一行写存后存款与每月利息。
+## A3 问题 12（用户定 B，对白去数字清单 §1）：存款时对白不报数；输入卡上限为
+## min(现金, 10000000-余额)，卡标题是命令名，随数额变化的一行写存后存款与每月利息。
 func test_deposit_dialogue_has_no_numbers_and_card_previews() -> void:
 	var ctx: FlowContext = context(
 		[
@@ -248,3 +248,36 @@ func test_repay_interest_only_while_debt_remains() -> void:
 	await EconomyCommands.run(ctx, &"bank", &"repay", 0)
 	assert_eq(log.texts.size(), 3)
 	assert_eq(log.texts[2].args, [120])
+
+
+func test_large_balances_save_reload_byte_for_byte_and_settle() -> void:
+	var data: GameData = GameData.load_from(SyntheticData.write_package())
+	var backend: MemorySaveBackend = MemorySaveBackend.new()
+	var store: SaveStore = SaveStore.new(backend, data)
+	for pair: Array in [
+		[-32768, 255], [32767, 255], [32768, 0], [50000, 0], [99999, 99], [100000, 0]
+	]:
+		var state: GameState = GameState.template_state(data)
+		state.player.bank_hundreds = pair[0]
+		state.player.bank_remainder = pair[1]
+		assert_eq(store.save("slot_01", SaveData.capture(state, 1)), OK)
+		var loaded: SaveLoadResult = store.load("slot_01")
+		assert_eq(loaded.error, OK, str(pair))
+		if loaded.error != OK:
+			continue
+		assert_eq(store.save("slot_02", SaveData.capture(loaded.state, 1)), OK)
+		assert_true(backend.read("slot_01") == backend.read("slot_02"), str(pair))
+		var events: EventBus = EventBus.new()
+		var ctx: FlowContext = FlowContext.new(
+			loaded.state,
+			data,
+			ScriptedInteraction.new([], fail_test),
+			events,
+			Services.for_state(loaded.state, data, events)
+		)
+		var expected: Vector2i = NationCalendarRules.bank(
+			state.player.bank_hundreds, state.player.bank_remainder
+		)
+		(ctx.services.world as WorldService).bank_monthly(ctx)
+		var player: PlayerState = loaded.state.player
+		assert_eq(Vector2i(player.bank_hundreds, player.bank_remainder), expected, str(pair))

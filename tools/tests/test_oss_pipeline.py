@@ -13,6 +13,9 @@ from tools.oss import audit, policy
 def test_policy_classifies_forbidden_and_release_assets():
     banned_cd = "content/music/remaster/" + "orig_empty_" + "eyes.ogg"
     assert policy.is_forbidden_path(banned_cd)
+    for path in ("index.json", "track_01.ogg", "licenses/notice.md"):
+        assert policy.is_forbidden_path("content/music/neon_remix/" + path)
+    assert policy.is_forbidden_path("docs/mobile/phase0.md")
     assert policy.is_forbidden_path("content/music/remaster/track_00.ogg")
     assert policy.is_forbidden_path("content/music/remaster/story_joao_opening.ogg")
     assert policy.is_forbidden_path("content/art/shared/title/opening_music.ogg")
@@ -99,7 +102,7 @@ def test_safe_extract_blocks_path_traversal(tmp_path):
 def test_audit_catches_forbidden_files_and_personal_paths(tmp_path):
     banned_id = "ORIG:" + "empty_" + "eyes"
     banned_file = "orig_empty_" + "eyes.ogg"
-    banned_path = "/Users/" + "zhangqi" + "/secret"
+    banned_path = "/Users/" + "sample" + "/secret"
     (tmp_path / "content/music/remaster").mkdir(parents=True)
     (tmp_path / "content/music/remaster/index.json").write_text(
         json.dumps({"tracks": [{"id": banned_id, "file": banned_file}]}),
@@ -112,6 +115,23 @@ def test_audit_catches_forbidden_files_and_personal_paths(tmp_path):
     assert any(banned_file in e for e in errors)
     assert any(banned_id in e for e in errors)
     assert any("/Users/" in e for e in errors)
+
+
+@pytest.mark.parametrize("public_mode", [False, True])
+def test_audit_rejects_private_signing_references(tmp_path, public_mode):
+    # 使用合成样本，公开测试本身不写入维护者的配置或账号。
+    references = {
+        "profile.py": "nk" + "2" + "-notary",
+        "identity.md": "e57a" + "0000",
+        "profile.cfg": "f4d5" + "0000",
+        "account.txt": "qia" * 2 + "01",
+    }
+    for filename, value in references.items():
+        (tmp_path / filename).write_text(value, encoding="utf-8")
+    (tmp_path / "public.py").write_text("example-notary", encoding="utf-8")
+    errors = audit.audit(tmp_path, public_mode=public_mode)
+    flagged = {e.split()[1] for e in errors if e.startswith("[敏感/违禁引用]")}
+    assert flagged == set(references)
 
 
 def test_clean_room_specs_have_no_original_text():
@@ -193,3 +213,59 @@ def test_decode_dos_raw_and_refresh_manifest(tmp_path):
     assert refreshed["files"] == 1
     updated = json.loads((data_dir / "manifest.json").read_text(encoding="utf-8"))
     assert [f["path"] for f in updated["files"]] == ["sfx/index.json"]
+
+
+def test_public_gate_rejects_internal_notes_and_broken_links(tmp_path):
+    assert policy.is_private_only("docs/release/rc-bugs.md")
+    assert not policy.is_private_only("docs/release/build.md")
+    (tmp_path / "README.md").write_text(
+        '[ok](#test) [lost](gone.md) <img src="gone.png">\n## Test\n'
+    )
+    errors = audit.check_document_links(tmp_path, ["README.md"])
+    assert len(errors) == 2
+    assert any("gone.png" in error for error in errors)
+    assert any("gone.md" in error for error in errors)
+
+
+def test_public_gate_rejects_remix_and_lfs_pointers(tmp_path):
+    from tools.oss.pack_assets import collect_pack_files
+
+    asset = tmp_path / "content/art/shared/picture.png"
+    asset.parent.mkdir(parents=True)
+    asset.write_bytes(b"version https://git-lfs.github.com/spec/v1\n")
+    with pytest.raises(ValueError, match="LFS"):
+        collect_pack_files(tmp_path)
+    source = tmp_path / "content/music/neon_remix"
+    source.mkdir(parents=True)
+    (source / "index.json").write_text("{}")
+    errors = audit.audit(tmp_path, public_mode=True)
+    assert any("neon_remix" in error for error in errors)
+    assert any("LFS" in error and "picture.png" in error for error in errors)
+
+
+def test_rscc_scrub_preserves_payload_and_offsets(tmp_path):
+    import struct
+    import sys
+
+    if sys.version_info < (3, 14):
+        pytest.importorskip("zstandard")
+    from tools.oss import resource_paths
+
+    path = tmp_path / resource_paths.CHUNKS / "c00_00.res"
+    path.parent.mkdir(parents=True)
+    rel = path.relative_to(tmp_path).as_posix().encode()
+    old = b"/Volumes/" + b"temporary/project/" + rel
+    before = bytes(4075) + struct.pack("<I", len(old) + 1)
+    after = b"\x00mesh-data"
+    body = before + old + after
+    chunks = [resource_paths._codec().compress(body[i : i + 4096]) for i in (0, 4096)]
+    path.write_bytes(
+        struct.pack("<4sIIIII", b"RSCC", 2, 4096, len(body), *map(len, chunks))
+        + b"".join(chunks)
+        + b"RSCC"
+    )
+    assert any("区块内嵌路径" in e for e in audit.audit(tmp_path))
+    assert resource_paths.clean(tmp_path) == 1
+    assert resource_paths.clean(tmp_path) == 0
+    restored = b"".join(resource_paths.unpack(path.read_bytes())[1])
+    assert restored == before + (b"res://" + rel).ljust(len(old), b"\x00") + after

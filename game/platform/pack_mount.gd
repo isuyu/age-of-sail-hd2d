@@ -8,6 +8,7 @@ extends Node
 
 ## 导出预设的自定义特性：带上它的导出把美术、音频拆成独立包（导出插件与 tools/pack 同用）。
 const FEATURE: String = "split_packs"
+const MOBILE_MODELS: String = "res://content/art/mobile_models.nkp"
 const REQUIRED: Array[String] = ["art.pck", "audio.pck"]
 const SIGNED_PREFIXES: Array[String] = ["ext_", "patch_"]
 
@@ -19,6 +20,10 @@ static var rejected: Array[String] = []
 func _init() -> void:
 	if OS.has_feature("template") and OS.has_feature(FEATURE):
 		mount_all(pack_dir())
+	# 移动主包内的模型按原路径逐个解压，避免把几百 MiB 整体读入。
+	elif OS.has_feature("mobile_webp") and FileAccess.file_exists(MOBILE_MODELS):
+		if not PackFiles.mount(MOBILE_MODELS, "res://content/art"):
+			push_error("移动端模型包挂载失败")
 
 
 ## 各包所在目录：Windows 在 exe 旁边；macOS 在 .app 的 Contents/Resources（与基础包同处）。

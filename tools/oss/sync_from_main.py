@@ -13,6 +13,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from tools.oss.resource_paths import clean, clean_ship_metadata  # noqa: E402
 from tools.oss.audit import audit  # noqa: E402
 from tools.oss.policy import FORBIDDEN_FILES, FORBIDDEN_PREFIXES  # noqa: E402
 
@@ -69,6 +70,8 @@ def sync(root: Path) -> None:
             json.dumps(pool, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
 
+    print(f"清理海图内嵌本机路径：{clean(root)}")
+    print(f"移除船卡本地元数据：{clean_ship_metadata(root)}")
     # 重建美术导出清单以反映移除项
     subprocess.run(
         [sys.executable, str(root / "tools/art/art_manifest.py")],

@@ -14,10 +14,15 @@ extends Node3D
 
 signal chunk_ready(chunk: Vector2i)
 
+const Clipmap = preload("hd2d_sea_clipmap.gd")
+
 ## 一块载入超过这么久（毫秒）仍没完成，就当卡住：丢开那个后台任务（完成后再释放），重新排队载入
 const LOAD_STALL_MS: int = 8000
-## 读不到或读坏（拼节点返回空）时最多重试几次，之后才记为缺块
+## 连续失败两次后再失败就冷却，只有文件确实不存在才记缺块。
 const LOAD_RETRIES: int = 2
+const RETRY_DELAY_MS: int = 1000
+## 通常只派一个预取。为当前块和接缝伙伴保留通道，连同无法取消的过期任务最多四份。
+const MAX_IN_FLIGHT: int = 4
 ## 已载入的邻块在预载排序里的加分：大过相邻方位之间的分差（约 0.5），航向真的掉头才换块
 const KEEP_BONUS: float = 0.6
 ## 显示中的区块四边有 40 格边距：点离它的边至少这么多格（镜头半宽约 17 格再留余量）就算画得出来
@@ -29,11 +34,14 @@ static var threaded_builds: int = 0
 var source: Hd2dSeaChunkSource = null
 var shared: Hd2dSeaShared = null
 var tier: int = Hd2dSeaQuality.HIGH
-var focus: Vector2 = Vector2.ZERO
+var focus: Vector2 = Vector2.INF
 var heading: Vector2 = Vector2(1, 0)
 ## 当前镜头可视半宽（格）：拉远缩放时同步扩大接缝并排与预载半径（不超过 40 格区块边距）。
 var view_half_width: float = READY_MARGIN:
 	set(value):
+		if shared != null and shared.quality.mobile and value > _tree_half_width:
+			_tree_t = 0.0
+		_tree_half_width = value  # 接缝下限为 24 格，树按实际镜头半宽预载。
 		view_half_width = clampf(value, READY_MARGIN, 39.0)
 ## 本帧做过的重活（挂载、切换、卸载），供性能统计打印
 var last_event: String = ""
@@ -48,11 +56,15 @@ var suspended: bool = false
 ## 正式渲染器（Windows、macOS 的 Forward+，都是 RenderingDevice 后端）的着色器与网格存储用线程安全的 RID 表，
 ## 引擎的 load_threaded_request 本就是为这种用法设计的；旧版在后台任务里拼区块网格、长跑也一直在正式渲染器下进行。
 var _chunks: Dictionary = {}
+var _clipmap: Clipmap
 var _cur: Vector2i = Vector2i(-1, -1)
 var _mutex: Mutex = Mutex.new()
 var _shared_task: int = -1
 ## shared.res 已由主线程发起载入、还没取回
 var _shared_requested: bool = false
+var _shared_started: int = 0
+var _shared_retry_at: int = -1
+var _tree_half_width: float = 17.0
 var _tree_task: int = -1
 var _tree_job: Dictionary = {}  # {"chunk": Vector2i, "sector": Vector2i, "bufs": Array}
 var _tree_t: float = 0.0
@@ -60,6 +72,9 @@ var _tree_t: float = 0.0
 var _stale: Array[Dictionary] = []
 ## Vector2i → 本轮已失败（读不到、卡住）的次数；resume() 时清零
 var _failures: Dictionary = {}
+var _retry_at: Dictionary = {}
+## 引擎不支持取消的文件请求，晚到时只取回并释放，不再派构建。
+var _retired: Array[Array] = []
 
 
 ## desc 可带 "tier"（画质档位，缺省高档）与 "focus"（起点世界格）。cell_meters 预留，目前只支持 1。
@@ -79,6 +94,12 @@ func configure(desc: Dictionary, src: Hd2dSeaChunkSource, cell_meters: float = 1
 		if shared.load_all(res):
 			Hd2dSeaShared.remember(shared)
 		return
+	_request_shared()
+
+
+func _request_shared() -> void:
+	_shared_started = Time.get_ticks_msec()
+	_shared_retry_at = -1
 	_shared_requested = (
 		ResourceLoader.load_threaded_request(
 			source.shared_path(), "", false, ResourceLoader.CACHE_MODE_REUSE
@@ -86,7 +107,7 @@ func configure(desc: Dictionary, src: Hd2dSeaChunkSource, cell_meters: float = 1
 		== OK
 	)
 	if not _shared_requested:
-		_shared_task = _dispatch_build(shared.load_all)
+		_retry_shared("request")
 
 
 ## 无头时在主线程同步载入（见 _chunks 的说明）。
@@ -110,11 +131,57 @@ static func _built() -> void:
 	pass
 
 
-## 取回 shared.res（还在载时阻塞），交给后台任务建共用贴图与网格。
-func _take_shared() -> void:
-	_shared_requested = false
-	var res: Resource = ResourceLoader.load_threaded_get(source.shared_path())
-	_shared_task = _dispatch_build(shared.load_all.bind(res))
+## 共用资源也受分阶段时限约束。过期构建可能继续写旧对象，重试必须另建一份。
+func _retry_shared(phase: String) -> void:
+	if _shared_requested:
+		_retire_paths([source.shared_path()])
+		_shared_requested = false
+	if _shared_task >= 0:
+		_stale.append({"task": _shared_task, "node": null, "shared": shared})
+		_shared_task = -1
+		shared = Hd2dSeaShared.new(source)
+	_shared_retry_at = Time.get_ticks_msec() + RETRY_DELAY_MS
+	print("NK2_SEA_SHARED_RETRY phase=%s" % phase)
+
+
+func _shared_ready() -> bool:
+	var now := Time.get_ticks_msec()
+	if _shared_retry_at >= 0:
+		if (
+			now >= _shared_retry_at
+			and _stale.size() + _retired.size() < MAX_IN_FLIGHT
+			and not _read_pending(source.shared_path())
+		):
+			_request_shared()
+		return false
+	if _shared_requested:
+		var path := source.shared_path()
+		var status := ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			if now - _shared_started >= LOAD_STALL_MS:
+				_retry_shared("file")
+			return false
+		_shared_requested = false
+		var res: Resource
+		if status != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			res = ResourceLoader.load_threaded_get(path)
+		if res == null:
+			_retry_shared("read")
+			return false
+		_shared_started = now
+		_shared_task = _dispatch_build(shared.load_all.bind(res))
+	if _shared_task >= 0:
+		if not WorkerThreadPool.is_task_completed(_shared_task):
+			if now - _shared_started >= LOAD_STALL_MS:
+				_retry_shared("build")
+			return false
+		WorkerThreadPool.wait_for_task_completion(_shared_task)
+		_shared_task = -1
+		if shared.ground_layers == null:
+			_retry_shared("format")
+			return false
+		Hd2dSeaShared.remember(shared)
+	return true
 
 
 func set_focus(cell: Vector2i) -> void:
@@ -123,6 +190,10 @@ func set_focus(cell: Vector2i) -> void:
 
 func set_focus_point(p: Vector2) -> void:
 	focus = p
+	# 补间发生在 _process 之后。跨界当帧就切已就绪的块，否则透视镜头远角会越出旧块。
+	var target := Hd2dSeaChunkSource.chunk_of(p)
+	if target != _cur and chunk_node(target) != null:
+		_sync_visible(target)
 
 
 func set_heading(dir: Vector2) -> void:
@@ -144,6 +215,7 @@ func set_tier(t: int) -> void:
 		if _chunks[k]["state"] == "ready" and _chunk(k).tex_half != Hd2dSeaQuality.TEX_HALF[tier]:
 			reload = true
 	if reload:
+		_release_clipmap()
 		wait_idle()
 		for k: Vector2i in _chunks.keys():
 			if _chunks[k]["state"] == "ready":
@@ -157,7 +229,7 @@ func set_tier(t: int) -> void:
 			var c: Hd2dSeaChunk = _chunks[k]["node"]
 			c.set_tier(tier)
 			if c.visible:
-				c.upload_trees_near(focus)
+				c.upload_trees_near(focus, _tree_half_width)
 
 
 ## 释放全部区块（贴图、网格、树）并暂停载入：海战、单挑叠层整屏盖住海上舞台时调用，省下区块贴图显存
@@ -166,6 +238,7 @@ func suspend() -> void:
 	if suspended:
 		return
 	suspended = true
+	_release_clipmap()
 	wait_idle()
 	for k: Vector2i in _chunks.keys():
 		if _chunks[k]["state"] == "ready":
@@ -179,6 +252,7 @@ func suspend() -> void:
 func resume() -> void:
 	suspended = false
 	_failures.clear()
+	_retry_at.clear()
 
 
 func loaded_chunks() -> int:
@@ -189,25 +263,34 @@ func loaded_chunks() -> int:
 	return n
 
 
-## 该格画得出来（镜头可以放过去、不用盖载入遮罩）：所在区块已载好并在显示，或者显示中的区块（含四边边距）
-## 离该格的边还有 READY_MARGIN 格。RC-078：旗舰格在块边上一格时（如 y = 404，下一行从 405 起），焦点取的是
-## 船 2×2 占地的中心、已换到下一块，原来只认旗舰格所在的块（已隐藏）就一直盖着遮罩，航行中整屏深蓝 20 秒。
+## 镜头跟着四拍平滑后的船中心，半宽只从这个点量。规则格只需落在可见地形里，
+## 不能把它再当第二个镜头，否则拉远后在块界会等待一次已被遮罩暂停的移动。
 func is_ready_at(cell: Vector2i) -> bool:
-	var k: Vector2i = Hd2dSeaChunkSource.chunk_of(Vector2(cell))
-	var p: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)
-	if _chunks.has(k) and _chunks[k]["state"] == "ready" and _chunk(k).visible:
-		if _seam_covered(k, p):
-			return true
-		if seam_partner(k, p, view_half_width).x >= 0:
-			return false
+	var p := Vector2(cell) + Vector2(0.5, 0.5)
+	var center := focus if focus.is_finite() else p
+	# 与 chunk_of 一致，南北越界时投到最外一行（含首帧尚未落位的舰队）。
+	p.y = clampf(p.y, 0.0, Hd2dSeaChunkSource.WORLD_H - 0.5)
+	center.y = clampf(center.y, 0.0, Hd2dSeaChunkSource.WORLD_H - 0.5)
+	var world: float = Hd2dSeaChunkSource.WORLD_W
+	p.x += roundf((center.x - p.x) / world) * world
+	var ship: bool = false
+	var camera: bool = false
 	for c: Hd2dSeaChunk in visible_chunks():
-		if not _seam_covered(c.chunk, p):
-			continue
-		var inner: Rect2 = c.rect.grow(-view_half_width)
-		for shift: float in [0.0, Hd2dSeaChunkSource.WORLD_W, -Hd2dSeaChunkSource.WORLD_W]:
-			if inner.has_point(p + Vector2(shift, 0.0)):
-				return true
-	return false
+		# 与 _place_for 一样按离焦点最近的一份判断，兼顾跨缝后尚未重新摆放的这一帧。
+		var shift := Vector2(roundf((center.x - c.core.get_center().x) / world) * world, 0)
+		if c.rect.has_point(p - shift) and _seam_covered(c.chunk, p):
+			ship = true
+		# 世界南北裁边不要求界外数据。东西裁边必须等接缝另一侧也显示。
+		var margin := view_half_width
+		var inner := c.rect.grow_individual(
+			0.0 if c.chunk.x == 0 else -margin,
+			0.0 if c.chunk.y == 0 else -margin,
+			0.0 if c.chunk.x == Hd2dSeaChunkSource.COLS - 1 else -margin,
+			0.0 if c.chunk.y == Hd2dSeaChunkSource.ROWS - 1 else -margin
+		)
+		if inner.has_point(center - shift) and _seam_covered(c.chunk, center):
+			camera = true
+	return ship and camera
 
 
 ## RC-145：第 0 列、第 8 列在大西洋接缝一侧没有边距，点离接缝不到 READY_MARGIN 格时，接缝另一侧的同行区块也要
@@ -224,7 +307,7 @@ func _seam_covered(k: Vector2i, p: Vector2) -> bool:
 
 ## 点 p（世界格）离区块 k 的大西洋接缝一侧不到 margin 格时，返回接缝另一侧的同行区块，否则 (-1, -1)。
 static func seam_partner(k: Vector2i, p: Vector2, margin: float = READY_MARGIN) -> Vector2i:
-	var local: float = posmod(p.x, Hd2dSeaChunkSource.WORLD_W) - k.x * Hd2dSeaChunkSource.CHUNK_W
+	var local: float = fposmod(p.x, Hd2dSeaChunkSource.WORLD_W) - k.x * Hd2dSeaChunkSource.CHUNK_W
 	if k.x == 0 and local < margin:
 		return Vector2i(Hd2dSeaChunkSource.COLS - 1, k.y)
 	if k.x == Hd2dSeaChunkSource.COLS - 1 and local > Hd2dSeaChunkSource.CHUNK_W - margin:
@@ -250,15 +333,37 @@ func show_nearest() -> String:
 	return str(best)
 
 
-## 各区块的状态（日志用）：块号:状态[:显示]，加上当前块与焦点。
+## 强制切换前的快照。保留分数焦点和每个请求所在阶段。
 func describe() -> String:
-	var parts: PackedStringArray = PackedStringArray()
+	var parts := PackedStringArray()
 	for k: Vector2i in _chunks:
-		var state: String = _chunks[k]["state"]
+		var info := _entry(k)
+		var state: String = info["state"]
 		if state == "ready" and _chunk(k).visible:
 			state += ":shown"
+		if state == "loading":
+			var start: int = info.get("t0", 0)
+			state += ":%s:%dms" % [_phase(info), Time.get_ticks_msec() - start]
 		parts.append("%s:%s" % [k, state])
-	return "cur=%s focus=%s %s" % [_cur, focus.floor(), " ".join(parts)]
+	var stale := PackedStringArray()
+	for info: Dictionary in _stale:
+		stale.append(str(info.get("key", "shared")))
+	var target := Hd2dSeaChunkSource.chunk_of(focus) if focus.is_finite() else _cur
+	return (
+		"cur=%s target=%s focus=%s half_width=%.4f stale=%s retired=%s shared=%s/%s retry=%s chunks=[%s]"
+		% [
+			_cur,
+			target,
+			focus,
+			view_half_width,
+			" ".join(stale),
+			_retired,
+			_shared_requested,
+			_shared_task,
+			_retry_at,
+			" ".join(parts)
+		]
+	)
 
 
 ## 焦点所在、正在显示的区块号（还没有载好任何块时为 (-1, -1)）
@@ -275,7 +380,7 @@ func chunk_node(k: Vector2i) -> Hd2dSeaChunk:
 
 ## 已载入区块占的显存估计（字节，见 Hd2dSeaChunk.vram_bytes）
 func vram_bytes() -> int:
-	var n: int = 0
+	var n: int = Clipmap.BYTES if _clipmap != null else 0
 	for k: Vector2i in _chunks:
 		if _chunks[k]["state"] == "ready":
 			n += _chunk(k).vram_bytes()
@@ -299,11 +404,14 @@ func shore_distance(point: Vector2) -> float:
 	return 6.0
 
 
-## 所有已载入区块的海面材质（显示中的在前）：Hd2dSeaSurface 每帧给它们设浪与航迹
+## 补间可能在海面参数更新后、提交绘制前跨界。把两格内即将切入的块也同步，
+## 避免换块首帧浪的时刻与航迹跳回上次显示时的值。普通重叠区仍然只绘制一块。
 func water_materials() -> Array[ShaderMaterial]:
 	var out: Array[ShaderMaterial] = []
-	for c: Hd2dSeaChunk in visible_chunks():
-		out.append(c.water_mat)
+	for k: Vector2i in _chunks:
+		var c := chunk_node(k)
+		if c != null and (c.visible or c.core.grow(2.0).has_point(focus)):
+			out.append(c.water_mat)
 	return out
 
 
@@ -330,9 +438,16 @@ func _exit_tree() -> void:
 ## 等后台任务结束（退出、切场景、整批重载前调用）；还没挂上场景树的区块直接释放
 func wait_idle() -> void:
 	if _shared_requested:
-		_take_shared()
+		_retire_paths([source.shared_path()])
+		_shared_requested = false
+		_shared_retry_at = 0
 	if _shared_task >= 0:
-		Hd2dTaskWait.join(_shared_task, "海上共用资源", Callable(), [shared])
+		if (
+			not Hd2dTaskWait.join(_shared_task, "海上共用资源", Callable(), [shared])
+			or shared.ground_layers == null
+		):
+			shared = Hd2dSeaShared.new(source)
+			_shared_retry_at = 0
 		_shared_task = -1
 	for k: Vector2i in _chunks.keys():
 		if _chunks[k]["state"] == "loading":
@@ -361,25 +476,25 @@ func _step(delta: float) -> void:
 	last_event = ""
 	if suspended:
 		return
-	if _shared_requested:
-		var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(
-			source.shared_path()
-		)
-		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			return
-		_take_shared()
-	if _shared_task >= 0:
-		if not WorkerThreadPool.is_task_completed(_shared_task):
-			return
-		WorkerThreadPool.wait_for_task_completion(_shared_task)
-		_shared_task = -1
-		Hd2dSeaShared.remember(shared)
 	_poll()
+	if not _shared_ready():
+		return
 	_schedule()
+	if shared.quality.mobile and not _sync_loads() and _cur.x >= 0:
+		if _clipmap == null:
+			_clipmap = Clipmap.new()
+			add_child(_clipmap)
+		_clipmap.update_window(focus, _tree_half_width, visible_chunks())
 	_tree_t -= delta
-	if _tree_t <= 0.0:
+	if _tree_t <= 0.0 or (_tree_task >= 0 and shared.quality.mobile):
 		_tree_t = 0.25
 		_trees_step()
+
+
+func _release_clipmap() -> void:
+	if _clipmap != null:
+		_clipmap.queue_free()
+		_clipmap = null
 
 
 func _place_for(k: Vector2i) -> float:
@@ -394,6 +509,7 @@ func _place_for(k: Vector2i) -> float:
 func _request(k: Vector2i) -> void:
 	if not source.has(k):
 		_chunks[k] = {"state": "missing"}
+		print("NK2_SEA_CHUNK_MISSING chunk=%s path=%s" % [k, source.path(k)])
 		push_warning("缺少海上区块 %s" % source.path(k))
 		return
 	# 字典的键要在派任务前全部建好：后台线程写 "node" 的同时主线程若插入新键（原来先派任务再插 "task"），
@@ -402,6 +518,7 @@ func _request(k: Vector2i) -> void:
 	var none: Array[String] = []
 	var info: Dictionary = {
 		"state": "loading",
+		"key": k,
 		"node": null,
 		"place": place,
 		"t0": Time.get_ticks_msec(),
@@ -425,19 +542,27 @@ func _request(k: Vector2i) -> void:
 		_note_failure(k, "发起载入失败")
 
 
+func _file_status(path: String) -> ResourceLoader.ThreadLoadStatus:
+	return ResourceLoader.load_threaded_get_status(path)
+
+
 ## 主线程：区块文件取回后再发起它的树模型，全部取回才派后台任务拼节点。
 func _advance_request(k: Vector2i, info: Dictionary) -> void:
 	if info["res"] == null:
 		var path: String = source.path(k)
-		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		var status := _file_status(path)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			return
-		var res: Resource = ResourceLoader.load_threaded_get(path)
+		var res: Resource
+		if status != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			res = ResourceLoader.load_threaded_get(path)
 		if res == null:
 			_chunks.erase(k)
 			_note_failure(k, "读不到或格式不符")
 			return
 		info["res"] = res
 		info["trees"] = shared.request_trees(res)
+		info["t0"] = Time.get_ticks_msec()
 	var trees: Array[String] = info["trees"]
 	for tree_name: String in trees.duplicate():
 		if shared.collect_tree(tree_name):
@@ -448,7 +573,7 @@ func _advance_request(k: Vector2i, info: Dictionary) -> void:
 	var loaded: Resource = info["res"]
 	info["t0"] = Time.get_ticks_msec()
 	var job: Callable = Hd2dSeaTerrain._load_job.bind(
-		shared, _mutex, source.path(k), info, loaded, place, focus, tier
+		shared, _mutex, source.path(k), info, loaded, place, focus, tier, _tree_half_width
 	)
 	var task: int = _dispatch_build(job)
 	_mutex.lock()
@@ -456,19 +581,47 @@ func _advance_request(k: Vector2i, info: Dictionary) -> void:
 	_mutex.unlock()
 
 
-## 还没派后台任务就撤（退出、暂停、换档重载）：把发起了的载入取回丢掉，不留在引擎的载入表里。
+## 每次成功发起的异步请求都要取回一次。绝不在主线程 get 仍在读取的文件。
+## 用静态回调持有路径表，即使切场释放地形也能收尾。
 func _abandon_request(k: Vector2i, info: Dictionary) -> void:
+	var paths: Array[String] = []
 	if info["res"] == null:
-		var path: String = source.path(k)
-		if (
-			ResourceLoader.load_threaded_get_status(path)
-			!= ResourceLoader.THREAD_LOAD_INVALID_RESOURCE
-		):
-			ResourceLoader.load_threaded_get(path)
-	var trees: Array[String] = info["trees"]
-	for tree_name: String in trees:
-		shared.collect_tree(tree_name, true)
+		paths.append(source.path(k))
+	for tree_name: String in info["trees"]:
+		paths.append(source.tree_path(tree_name))
 	info["res"] = null
+	_retire_paths(paths)
+
+
+func _read_pending(path: String) -> bool:
+	for paths: Array in _retired:
+		if paths.has(path):
+			return true
+	return false
+
+
+func _retire_paths(paths: Array[String]) -> void:
+	if not paths.is_empty():
+		_retired.append(paths)
+		if _retired.size() == 1:
+			_drain_reads(_retired)
+
+
+static func _drain_reads(batches: Array[Array]) -> void:
+	for i: int in range(batches.size() - 1, -1, -1):
+		var paths: Array = batches[i]
+		for path: String in paths.duplicate():
+			var status := ResourceLoader.load_threaded_get_status(path)
+			if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				continue
+			if status != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+				ResourceLoader.load_threaded_get(path)
+			paths.erase(path)
+		if paths.is_empty():
+			batches.remove_at(i)
+	if not batches.is_empty():
+		var tree := Engine.get_main_loop() as SceneTree
+		tree.process_frame.connect(Hd2dSeaTerrain._drain_reads.bind(batches), CONNECT_ONE_SHOT)
 
 
 ## 后台线程：按主线程载好的区块文件拼节点（place 为核心块左上角的摆放位置）。info 只写已有的 "node" 键，并且加锁。
@@ -481,12 +634,19 @@ static func _load_job(
 	res: Resource,
 	place: float,
 	f: Vector2,
-	t: int
+	t: int,
+	half_width: float
 ) -> void:
-	var c: Hd2dSeaChunk = Hd2dSeaChunk.build_at_core(common, res, path, place, f, t)
+	var c: Hd2dSeaChunk = Hd2dSeaChunk.build_at_core(common, res, path, place, f, t, half_width)
 	lock.lock()
 	info["node"] = c
 	lock.unlock()
+
+
+func _phase(info: Dictionary) -> String:
+	if info.get("task", -1) >= 0:
+		return "build"
+	return "file" if info.get("res") == null else "trees"
 
 
 func _poll() -> void:
@@ -500,16 +660,19 @@ func _poll() -> void:
 		var info: Dictionary = _chunks[k]
 		if info["state"] != "loading":
 			continue
-		if _task_of(info) < 0:
-			_advance_request(k, info)
-			continue
-		if not WorkerThreadPool.is_task_completed(_task_of(info)):
+		var task := _task_of(info)
+		if task < 0 or not WorkerThreadPool.is_task_completed(task):
 			var started: int = info["t0"]
-			if now - started > LOAD_STALL_MS:
-				# 卡住：任务没法取消，先丢开（完成后释放），本块从登记里去掉，下一帧按焦点重新排队
-				_stale.append(info)
+			if now - started >= LOAD_STALL_MS:
+				var stage := _phase(info)
+				if task < 0:
+					_abandon_request(k, info)
+				else:
+					_stale.append(info)
 				_chunks.erase(k)
-				_note_failure(k, "卡住 %d 毫秒" % (now - started))
+				_note_failure(k, "%s 卡住 %d 毫秒" % [stage, now - started])
+			elif task < 0:
+				_advance_request(k, info)
 			continue
 		WorkerThreadPool.wait_for_task_completion(_task_of(info))
 		# RC-369：拼好后仍留着区块文件的引用（只留当前块与刚预载的块，换块时放掉别的），开海战时同一块
@@ -520,6 +683,8 @@ func _poll() -> void:
 			_chunks.erase(k)
 			_note_failure(k, "读不到或格式不符")
 			continue
+		_failures.erase(k)
+		_retry_at.erase(k)
 		info["state"] = "ready"
 		var c: Hd2dSeaChunk = info["node"]
 		c.visible = false
@@ -537,18 +702,22 @@ func _wanted() -> Array[Vector2i]:
 	var cw: float = Hd2dSeaChunkSource.CHUNK_W
 	var ch: float = Hd2dSeaChunkSource.CHUNK_H
 	var tt: Vector2i = Hd2dSeaChunkSource.chunk_of(focus)
-	var lx: float = posmod(focus.x, Hd2dSeaChunkSource.WORLD_W) - tt.x * cw
+	var lx: float = fposmod(focus.x, Hd2dSeaChunkSource.WORLD_W) - tt.x * cw
 	var ly: float = focus.y - tt.y * ch
+	# 移动端普通区块有 40 格重叠，提前 32 格请求即可。大西洋接缝没有重叠，仍按原距离预载。
 	var pre: float = maxf(Hd2dSeaQuality.PRELOAD[tier], view_half_width + 4.0)
+	var margin: float = pre
+	if shared != null and shared.quality.mobile:
+		margin = maxf(32.0, view_half_width + 4.0)
 	var dxs: Array[int] = [0]
 	var dys: Array[int] = [0]
-	if lx < pre:
+	if lx < (pre if tt.x == 0 else margin):
 		dxs.append(-1)
-	if lx > cw - pre:
+	if lx > cw - (pre if tt.x == Hd2dSeaChunkSource.COLS - 1 else margin):
 		dxs.append(1)
-	if ly < pre and tt.y > 0:
+	if ly < margin and tt.y > 0:
 		dys.append(-1)
-	if ly > ch - pre and tt.y < Hd2dSeaChunkSource.ROWS - 1:
+	if ly > ch - margin and tt.y < Hd2dSeaChunkSource.ROWS - 1:
 		dys.append(1)
 	var cand: Array = []
 	for dx: int in dxs:
@@ -573,18 +742,7 @@ func _wanted() -> Array[Vector2i]:
 	return want.slice(0, Hd2dSeaQuality.RESIDENT[tier])
 
 
-func _schedule() -> void:
-	var tt: Vector2i = Hd2dSeaChunkSource.chunk_of(focus)
-	var resident: int = Hd2dSeaQuality.RESIDENT[tier]
-	var want: Array[Vector2i] = _wanted()
-	var loading: bool = false
-	for k: Vector2i in _chunks:
-		if _chunks[k]["state"] == "loading":
-			loading = true
-	for w: Vector2i in want:
-		if not _chunks.has(w) and not loading:
-			_request(w)
-			loading = true
+func _sync_visible(tt: Vector2i) -> void:
 	# 东西向环绕：已载入的块按焦点重新摆放（只在块离焦点超过半个地球时才会真的挪动）
 	for k: Vector2i in _chunks:
 		if _chunks[k]["state"] == "ready":
@@ -594,6 +752,36 @@ func _schedule() -> void:
 		_show(tt)
 	else:
 		_update_visibility()
+
+
+func _schedule() -> void:
+	var tt: Vector2i = Hd2dSeaChunkSource.chunk_of(focus)
+	var resident: int = Hd2dSeaQuality.RESIDENT[tier]
+	var want: Array[Vector2i] = _wanted()
+	# 常规航行只留当前块和一块回程缓存。拐角与接缝仍保留请求的第三块。
+	if shared != null and shared.quality.mobile:
+		resident = maxi(2, want.size())
+	var active: int = 0
+	for k: Vector2i in _chunks:
+		if _chunks[k]["state"] == "loading":
+			active += 1
+	var pending := active + _stale.size() + _retired.size()
+	var partner := seam_partner(tt, focus, view_half_width)
+	for w: Vector2i in want:
+		if _chunks.has(w) or Time.get_ticks_msec() < _retry_at.get(w, 0):
+			continue
+		# 引擎会合并同一路径的在途读取，重复申请只会占满余下的槽位。
+		if not _retired.is_empty() and _read_pending(source.path(w)):
+			continue
+		var required := w == tt or w == partner
+		if (
+			pending >= MAX_IN_FLIGHT
+			or (not required and (active > 0 or pending >= MAX_IN_FLIGHT - 2))
+		):
+			break
+		_request(w)
+		break
+	_sync_visible(tt)
 	# 淘汰：多于常驻块数时卸掉不在需要列表里、离焦点最远的块
 	var ready: Array[Vector2i] = []
 	for k: Vector2i in _chunks:
@@ -613,16 +801,13 @@ func _schedule() -> void:
 			_unload(far)
 
 
-## 载入失败记一次：没超过重试次数就留空让 _schedule 重新排队，超过了记为缺块。都打 NK2 日志
+## 暂态错误只影响本块；连续失败进入冷却，成功挂载后清零。
 func _note_failure(k: Vector2i, why: String) -> void:
 	var n: int = _failures.get(k, 0) + 1
 	_failures[k] = n
-	if n <= LOAD_RETRIES:
-		print("NK2_SEA_CHUNK_RETRY chunk=%s try=%d reason=%s" % [k, n, why])
-		return
-	_chunks[k] = {"state": "missing"}
-	print("NK2_SEA_CHUNK_MISSING chunk=%s tries=%d reason=%s" % [k, n, why])
-	push_warning("海上区块 %s 载入 %d 次失败（%s），按缺块处理" % [k, n, why])
+	var delay := RETRY_DELAY_MS if n > LOAD_RETRIES else 0
+	_retry_at[k] = Time.get_ticks_msec() + delay
+	print("NK2_SEA_CHUNK_RETRY chunk=%s try=%d delay_ms=%d reason=%s" % [k, n, delay, why])
 
 
 ## 释放后台任务拼出、还没挂上场景树的区块节点。静态：地形节点自己可能已经释放（超时放手后才结束的任务）。
@@ -702,8 +887,8 @@ func _trees_step() -> void:
 		if _chunks[k]["state"] != "ready":
 			continue
 		var c: Hd2dSeaChunk = _chunks[k]["node"]
-		c.release_far_trees(focus)
-		var want: Array[Vector2i] = c.tree_sectors_wanted(focus)
+		c.release_far_trees(focus, _tree_half_width)
+		var want: Array[Vector2i] = c.tree_sectors_wanted(focus, _tree_half_width)
 		if not want.is_empty():
 			_tree_job = {"chunk": k, "sector": want[0], "bufs": []}
 			_tree_task = WorkerThreadPool.add_task(

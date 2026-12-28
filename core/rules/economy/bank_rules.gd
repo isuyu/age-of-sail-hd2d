@@ -8,29 +8,31 @@ const WITHDRAW: int = 1
 const BORROW: int = 2
 const REPAY: int = 3
 const CASH_CAP: int = 600000000
+const DEPOSIT_CAP: int = 10000000
+const LOAN_CAP: int = 1000000
 
 
 static func balance(hundreds: int, remainder: int) -> int:
-	return 100 * IntOps.s16(hundreds) + IntOps.u8(remainder)
+	return 100 * IntOps.s32(hundreds) + IntOps.u8(remainder)
 
 
 static func offer(command: int, cash: int, hundreds: int, remainder: int, rank: int) -> Dictionary:
 	var value: int = balance(hundreds, remainder)
 	var money: int = IntOps.s32(cash)
-	var high: int = IntOps.s16(hundreds)
+	var high: int = IntOps.s32(hundreds)
 	var messages: Array[int] = []
 	var limit: int = -1
 	match command:
 		DEPOSIT:
 			if money <= 1000:
 				messages = [100]
-			elif high >= 10000:
+			elif high >= IntOps.div_trunc(DEPOSIT_CAP, 100):
 				messages = [101]
 			elif high < 0:
 				messages = [102]
 			else:
 				messages = [103 if value != 0 else 104, 105]
-				limit = mini(money, 1000000 - value)
+				limit = mini(money, DEPOSIT_CAP - value)
 		WITHDRAW:
 			if value < 1:
 				messages = [104]
@@ -44,13 +46,13 @@ static func offer(command: int, cash: int, hundreds: int, remainder: int, rank: 
 			var gate: int = IntOps.s16(-100 * r * r - 10)
 			if value > 0:
 				messages = [111]
-			elif high <= gate:
+			elif high <= gate or value <= -LOAN_CAP:
 				messages = [113]
 			else:
 				if money >= 1000000:
 					messages.append(112)
 				messages.append_array([114, 115])
-				limit = 10000 * r * r + value + 1000
+				limit = mini(10000 * r * r + 1000, LOAN_CAP) + value
 		REPAY:
 			if value >= 0:
 				messages = [118]
@@ -119,4 +121,4 @@ static func encode(value: int, debt_encoding: bool) -> Array[int]:
 	var high: int = IntOps.div_trunc(value, 100)
 	if debt_encoding and value < 0:
 		high -= 1
-	return [IntOps.s16(high), IntOps.u8(value - 100 * high)]
+	return [IntOps.s32(high), IntOps.u8(value - 100 * high)]

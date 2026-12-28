@@ -23,6 +23,7 @@ var panel: PanelContainer
 var back: Button
 var load_latest: Button
 var texts: Array[String] = []
+var _safe: Rect2
 
 
 ## card 为 EndingFlow.career_card；closing 为末句（已格式化）；labels 为 TextRef → 文字。
@@ -30,9 +31,21 @@ func build(
 	art: ArtResolver, labels: Callable, card: Dictionary, closing: String, k: float
 ) -> PanelContainer:
 	texts.clear()
+	load_latest = null
+	if UiScale.mobile_layout:
+		# 与演出同样按窗口等比，扣除异形屏和手势区。控件保留物理热区。
+		k = minf(k, UiScale.viewport_factor / 1.5)
 	panel = HdWidgets.panel(art, &"l", k, true) if art != null else PanelContainer.new()
 	panel.name = "CareerCard"
 	panel.custom_minimum_size = RECT.size * k
+	if UiScale.mobile_layout:
+		var border: StyleBox = panel.get_theme_stylebox(&"panel").duplicate()
+		border.content_margin_top = 54 * k
+		border.content_margin_bottom = 60 * k
+		border.content_margin_left = 68 * k
+		border.content_margin_right = 68 * k
+		panel.add_theme_stylebox_override(&"panel", border)
+		panel.minimum_size_changed.connect(_center, CONNECT_DEFERRED)
 	var stack: VBoxContainer = VBoxContainer.new()
 	stack.add_theme_constant_override(&"separation", roundi(12 * k))
 	panel.add_child(stack)
@@ -58,11 +71,13 @@ func build(
 			right, _text(labels, date), BODY_SIZE, ParchmentSkin.INK, k
 		)
 		line.name = "CardDate"
-		line.custom_minimum_size.y = ROW_HEIGHT * k
+		_wrap(line, RIGHT_WIDTH * k)
+		line.custom_minimum_size.y = _row_height(k)
 		texts.append(line.text)
 	if card.has("reason"):
 		var reason: String = _value(labels, card["reason"])
-		HdWidgets.line(right, reason, BODY_SIZE, Color("821c12"), k, true)
+		var message: Label = HdWidgets.line(right, reason, BODY_SIZE, Color("821c12"), k, true)
+		_wrap(message, RIGHT_WIDTH * k)
 		texts.append(reason)
 	var rows: Array = card.get("rows", [])
 	for index: int in rows.size():
@@ -93,6 +108,9 @@ func build(
 		var summary: String = _value(labels, card.get("summary"))
 		var detail: Label = HdWidgets.line(stack, summary, 22, ParchmentSkin.MUTED, k)
 		detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if UiScale.mobile_layout:
+			stack.move_child(detail, footer.get_index())
+			_wrap(detail, RIGHT_WIDTH * k)
 		texts.append(summary)
 	var label: String = _text(labels, TextRef.ui("ending.card.back"))
 	back = (
@@ -112,9 +130,27 @@ func build(
 func place(viewport: Vector2, k: float) -> void:
 	if not is_instance_valid(panel):
 		return
+	if UiScale.mobile_layout:
+		_safe = DisplayLayout.control_safe_rect(viewport)
+		_center()
+		return
 	panel.reset_size()
 	panel.size = Vector2(maxf(panel.size.x, RECT.size.x * k), maxf(panel.size.y, RECT.size.y * k))
 	panel.position = ((viewport - panel.size) * 0.5).round()
+
+
+## 折行后的最小高度在容器分配列宽后才确定，随最终内容重新居中。
+func _center() -> void:
+	if not is_instance_valid(panel) or not _safe.has_area():
+		return
+	panel.reset_size()
+	panel.position = (_safe.get_center() - panel.size * 0.5).round()
+
+
+func _wrap(label: Label, width: float) -> void:
+	if UiScale.mobile_layout:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = width
 
 
 func _hero_column(art: ArtResolver, labels: Callable, card: Dictionary, k: float) -> Control:
@@ -147,14 +183,20 @@ func _hero_column(art: ArtResolver, labels: Callable, card: Dictionary, k: float
 	var name_text: String = _value(labels, card.get("name"))
 	var name_label: Label = HdWidgets.line(column, name_text, NAME_SIZE, ParchmentSkin.INK, k, true)
 	name_label.name = "CardName"
+	_wrap(name_label, column.custom_minimum_size.x)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if card.has("rank"):
 		var rank: Label = HdWidgets.line(
 			column, _value(labels, card["rank"]), RANK_SIZE, ParchmentSkin.MUTED, k
 		)
 		rank.name = "CardRank"
+		_wrap(rank, column.custom_minimum_size.x)
 		rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return column
+
+
+func _row_height(k: float) -> float:
+	return (48.0 if UiScale.is_compact() else ROW_HEIGHT) * k
 
 
 func _row(labels: Callable, row: Dictionary, k: float, rule: bool) -> Control:
@@ -162,7 +204,7 @@ func _row(labels: Callable, row: Dictionary, k: float, rule: bool) -> Control:
 	box.add_theme_constant_override(&"separation", 0)
 	var line: HBoxContainer = HBoxContainer.new()
 	line.name = "CardRow_" + str(row.get("key", ""))
-	line.custom_minimum_size.y = ROW_HEIGHT * k
+	line.custom_minimum_size.y = _row_height(k)
 	box.add_child(line)
 	var label_ref: TextRef = row["label"]
 	var label: Label = HdWidgets.line(
@@ -175,8 +217,12 @@ func _row(labels: Callable, row: Dictionary, k: float, rule: bool) -> Control:
 	)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	value.custom_minimum_size.x = 80 * k
-	line.add_child(Control.new())
-	(line.get_child(2) as Control).custom_minimum_size.x = 48 * k
+	if UiScale.mobile_layout:
+		line.add_theme_constant_override(&"separation", ceili(24 * k))
+		_wrap(label, 0)
+	else:
+		line.add_child(Control.new())
+		(line.get_child(2) as Control).custom_minimum_size.x = 48 * k
 	texts.append(label.text)
 	texts.append(value.text)
 	if rule:

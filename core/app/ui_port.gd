@@ -213,6 +213,8 @@ func confirm_cancellable(question: TextRef, card: ConfirmCardSpec = null) -> Cho
 ## result_line：数量 → 随数量变化的一行 TextRef（RC-228 改装后的炮），只影响表现。
 ## rows：标题下的两栏行 [TextRef 标签, TextRef 数值]（A3 船-05 要价、旧船折价），只影响表现；
 ## 第三项为 true 时是警示行，数值写成红字放在“改装后”下面（A3 船-14 换型替换）。
+## 保持既有位置参数兼容。赌桌只禁用取消，不修改上限、等待计时或随机调用。
+# gdlint: disable=function-arguments-number
 func input_number(
 	prompt: TextRef,
 	min_v: int,
@@ -223,12 +225,14 @@ func input_number(
 	heading: TextRef = null,
 	status: TextRef = null,
 	result_line: Callable = Callable(),
-	rows: Array[Array] = []
+	rows: Array[Array] = [],
+	cancellable: bool = true
 ) -> Choice:
 	presented += 1
 	_page.clear()
 	_interaction.set_number_heading(heading, status, result_line)
 	_interaction.set_number_rows(rows)
+	_interaction.set_number_cancellable(cancellable)
 	_interaction.set_number_unit(unit)
 	_interaction.set_number_initial(initial)
 	_interaction.set_number_limit_note(limit_note)
@@ -239,6 +243,9 @@ func input_number(
 		result.cancelled = true
 	_consume(&"input_number", result.wait_units)
 	return result
+
+
+# gdlint: enable=function-arguments-number
 
 
 ## RC-155/156：画一块只读面板（行数不定，可带图），不等待、不抽随机。面板立即出现，中间的 show_text

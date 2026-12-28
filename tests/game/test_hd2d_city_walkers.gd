@@ -390,6 +390,10 @@ func test_night_round_trip_across_walker_in_real_ports_035_and_098_stays_put() -
 		view.refresh()
 		var sprite: Hd2dCharacter = view.actors.get_node("Actor2")
 		var before_world: Vector3 = sprite.position
+		for node: Node3D in view.actors.get_children():
+			assert_false(node.visible, "夜间普通漫步、站位行人都不可见")
+		var body: Vector2 = view.stage.camera().unproject_position(before_world + Vector3.UP)
+		assert_eq(Hd2dCityClick._actor_at(view, body), Vector2i(-1, -1))
 		var seed_before: int = ctx.rng.main.seed_state
 		var flow: CityWalkFlow = CityWalkFlow.new()
 		for step_dir: int in [forward_dir, back_dir, forward_dir, back_dir]:
@@ -397,6 +401,7 @@ func test_night_round_trip_across_walker_in_real_ports_035_and_098_stays_put() -
 			assert_null(exit, "城 %s 夜间往返不误进门" % map_id)
 			view.refresh()
 			assert_eq(walk.actors[2].position, walker_cell, "城 %s 2 号路人不随主角往返瞬移" % map_id)
+			assert_false(sprite.visible)
 			assert_eq(sprite.position, before_world, "城 %s 2 号路人画面位置保持不动" % map_id)
 		assert_eq(ctx.rng.main.seed_state, seed_before, "城 %s 夜间往返零随机" % map_id)
 		# 夜间读档落在 walker_cell：clear_hero_overlap 分离后，连跑 3 拍夜间空闲零跳位，转昼后仍不重叠。
@@ -411,9 +416,33 @@ func test_night_round_trip_across_walker_in_real_ports_035_and_098_stays_put() -
 			flow._idle(ctx, walk)
 			assert_eq(walk.actors[2].position, separated, "城 %s 夜间读档连拍不跳位" % map_id)
 		assert_eq(ctx.rng.main.seed_state, seed_night, "城 %s 夜间读档空闲零随机" % map_id)
-		ctx.state.calendar.tick = 16
+		view.leave()
+		view.enter(port_id, walk)
+		assert_false((view.actors.get_node("Actor2") as Node3D).visible, "夜间出设施回街")
+		ctx.state.calendar.tick = 12
 		flow._sync_daylight(ctx, walk)
 		assert_true(walk.daylight)
+		view.refresh()
+		assert_true((view.actors.get_node("Actor2") as Node3D).visible, "04:00 路人重现")
+		assert_true((view.actors.get_node("Actor4") as Node3D).visible, "站位人物重现")
 		assert_eq(CityActorRules.occupied(walk, walker_cell), 0, "城 %s 跨拂晓不与主角同格" % map_id)
 		assert_eq(walk.actors[2].position, separated, "城 %s 跨拂晓落点稳定不跳" % map_id)
 		view.leave()
+
+
+func test_harbor_guards_remain_visible_until_withdrawn() -> void:
+	var map: CityMapDef = _lisbon()
+	if map == null:
+		return
+	var view: Hd2dCityView = _view(map, ArtResolver.new("user://missing-data"), 1.0)
+	view.walk.actors = CityActorRules.initial_actors(map, true)
+	view.walk.daylight = false
+	view.refresh()
+	for slot: int in [4, 5, 6]:
+		var guard: Node3D = view._actor_nodes[slot]
+		assert_true(guard.visible)
+	CityActorRules.withdraw_harbor_guards(map, view.walk.actors)
+	view.refresh()
+	for node: Node3D in view._actor_nodes.values():
+		assert_false(node.visible)
+	view.leave()

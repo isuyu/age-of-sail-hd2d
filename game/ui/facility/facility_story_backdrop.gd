@@ -188,3 +188,7 @@ static func _time(ctx: FlowContext) -> StringName:
 	return FacilityView.lighting_for(
 		ctx.services.city.get_palette_selection(ctx.services.calendar.get_clock())
 	)
+
+
+func covers_stage() -> bool:
+	return visible and FacilityChrome.opaque(picture)

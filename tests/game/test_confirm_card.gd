@@ -99,7 +99,7 @@ func test_amount_card_layout() -> void:
 	assert_not_null(title)
 	assert_not_null(after)
 	if title != null and after != null:
-		assert_true(title.text.contains("20,000"), title.text)
+		assert_string_contains(title.text, ui.label(DisplayFormat.purse(20000)))
 		assert_eq(
 			after.text,
 			ui.label(TextRef.ui("confirm.after_pay", [DisplayFormat.purse(4580)])),
@@ -195,3 +195,27 @@ func test_facility_notice_owns_close_hints() -> void:
 	assert_string_contains(str(hints.items()), "返回")
 	assert_false(str(hints.items()).contains("选择"))
 	await RealInput.press(self, host.confirm_card._yes)
+
+
+func test_dock_owner_and_question_fit_above_stable_actions() -> void:
+	var ui := host
+	var spec := ConfirmCardSpec.question(TextRef.ui("sea.dock.ask", ["圣多明各"]))
+	spec.caption = TextRef.ui("port_info.ally", ["葡萄牙"])
+	var ask: Callable = func() -> void: await ui.choose(spec)
+	ask.call()
+	await wait_process_frames(3)
+	var view := ui.confirm_card
+	var remark := view.find_child("Remark", true, false) as Label
+	var question := view.find_child("Question", true, false) as Label
+	assert_eq(remark.text, "葡萄牙同盟港")
+	assert_lte(remark.get_global_rect().end.y, question.global_position.y)
+	assert_lte(question.get_global_rect().end.y, view._yes.global_position.y)
+	assert_eq(view._yes.size, view._no.size)
+	assert_eq(get_viewport().gui_get_focus_owner(), view._yes)
+	var original := view._yes.get_global_rect()
+	view._no.grab_focus()
+	await wait_process_frames(2)
+	assert_eq(view._yes.get_global_rect(), original)
+	assert_false(view._yes.get_global_rect().intersects(view._no.get_global_rect()))
+	ui.cancel()
+	await wait_process_frames(2)

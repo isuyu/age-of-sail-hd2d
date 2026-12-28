@@ -3,7 +3,7 @@
 用法：
     python3 tools/oss/pack_assets.py \
         --out-dir /path/to/releases \
-        --tag v0.9.0-oss \
+        --tag v0.9.7-oss \
         --repo zhangqi84/age-of-sail-hd2d \
         --write-manifest
 """
@@ -45,10 +45,17 @@ def collect_pack_files(root: Path) -> dict[str, list[str]]:
         if not path.is_file():
             continue
         rel = path.relative_to(root).as_posix()
+        if path.is_symlink():
+            raise ValueError(f"资产不允许链接：{rel}")
         if is_forbidden_path(rel):
             raise ValueError(f"打包前检测到违禁文件：{rel}")
         pack_name = classify_release_asset(rel)
         if pack_name is not None:
+            with path.open("rb") as source:
+                if source.read(64).startswith(
+                    b"version https://git-lfs.github.com/spec/"
+                ):
+                    raise ValueError(f"资产仍为 LFS 指针：{rel}")
             buckets[pack_name].append(rel)
     return buckets
 
@@ -130,7 +137,7 @@ def main() -> int:
     parser.add_argument(
         "--out-dir", type=Path, required=True, help="Release 包输出目录"
     )
-    parser.add_argument("--tag", default="v0.9.0-oss", help="GitHub Release 标签名")
+    parser.add_argument("--tag", default="v0.9.7-oss", help="GitHub Release 标签名")
     parser.add_argument(
         "--repo",
         default=f"zhangqi84/{PUBLIC_REPO_SLUG}",

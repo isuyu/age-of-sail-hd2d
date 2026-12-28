@@ -1,6 +1,216 @@
 {
   "locale": "zh_Hans",
   "entries": {
+    "ui:preferences.haptics": {
+      "text": "触感反馈：{0:s}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触感反馈设置"
+    },
+    "ui:preferences.name.haptics": {
+      "text": "触感反馈",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触感反馈设置"
+    },
+    "ui:preferences.desc.haptics": {
+      "text": "点按或选牌时轻震，成交、命中或重投时稍强。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触感反馈设置"
+    },
+    "ui:preferences.touch_mode": {
+      "text": "触屏操控：{0:s}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:preferences.name.touch_mode": {
+      "text": "触屏操控",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:preferences.desc.touch_mode": {
+      "text": "轻点寻路，或拖动罗盘走跑、转舵。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:preferences.touch_mode.both": {
+      "text": "点按与摇杆",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:preferences.touch_mode.tap": {
+      "text": "仅点按",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:preferences.touch_mode.stick": {
+      "text": "仅摇杆",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:city_guide.drag.touch": {
+      "text": "按住空地拖动，推远跑步，松手停止。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:preferences.desc.sea_steering.touch": {
+      "text": "轻点海面设定目的地。拖动舵盘可调整航向。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:help.travel_both.touch": {
+      "text": "轻点地面自动前往目标位置。拖动罗盘时，轻推慢走，推远奔跑，松手即可停下。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:help.travel_stick.touch": {
+      "text": "拖动空地唤出罗盘，轻推走路，推远跑步，松手停止。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:hud.menu_button.touch": {
+      "text": "菜单",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:harbor_map.footer.desktop": {
+      "text": "点击建筑前往 · 右键或点图外关闭",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "桌面海港图建筑寻路与关闭提示"
+    },
+    "ui:harbor_map.footer.touch": {
+      "text": "轻点建筑前往 · 点右上角或地图外关闭",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:fleet.scrap_footer.touch": {
+      "text": "点选要销毁的船",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:bindings.note.cell.touch": {
+      "text": "点选要更改的按键，按下新的键位。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:battle.pick.strip.touch": {
+      "text": "点选敌船{0:s}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:battle.ship_card.strip.touch": {
+      "text": "点按关闭",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:battle.fleets.strip.touch": {
+      "text": "点选舰队查看详情　　关闭",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:help.device.touch": {
+      "text": "触屏",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:help.menu.touch": {
+      "text": "选择与返回",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:help.menu_body.touch": {
+      "text": "轻点选项，点按“返回”回到上一层。上下滑动可浏览长列表。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:help.travel.touch": {
+      "text": "城内移动",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:help.travel_body.touch": {
+      "text": "轻点地面自动前往目标位置。途中轻点别处可更改目的地。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:help.number.touch": {
+      "text": "调整数量",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:help.number_body.touch": {
+      "text": "拖动滑条或点按加减。点数字可直接输入，填好后再确认。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:help.city.touch": {
+      "text": "打开菜单",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
+    "ui:help.city_body.touch": {
+      "text": "在城内点按右下角的船锚，查看舰队、人物和系统选项。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
     "ui:harbor.quick.open": {
       "text": "一键补给",
       "controls": [],
@@ -98,6 +308,13 @@
       "review": "machine",
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；码头全舰队一键补给（#1899）"
+    },
+    "ui:harbor.quick.affordable": {
+      "text": "按现金补满",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端编队与补给提示"
     },
     "ui:harbor.quick.max": {
       "text": "最大",
@@ -905,11 +1122,11 @@
       "source_note": "现代新增，非原版；改造舱室确认时说明会拆掉几门炮（DEC-REMODEL-PREFILL，RC-083）"
     },
     "ui:preferences.return_title": {
-      "text": "返回标题画面",
+      "text": "返回标题",
       "controls": [],
       "review": "machine",
       "origin": "modern_ui_not_original",
-      "source_note": "现代新增，非原版；齿轮菜单“返回标题画面”（主导 10-27，用户“进了游戏就退不出来”）"
+      "source_note": "现代新增，非原版；齿轮菜单返回标题，底栏保留文字两侧留白"
     },
     "ui:preferences.quit_game": {
       "text": "退出游戏",
@@ -1187,6 +1404,13 @@
       "text": "载入此存档？当前未保存的进度将被替换。",
       "controls": [],
       "review": "machine"
+    },
+    "ui:save.load_title_confirm": {
+      "text": "载入此存档？",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "Sprint 2A 标题页读取普通存档"
     },
     "ui:save.write_confirm": {
       "text": "覆盖此存档？{0:s}",
@@ -1848,6 +2072,13 @@
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；海上自动航行停船原因与停港舰队提示"
     },
+    "ui:voyage.route_uncharted": {
+      "text": "航路尚未探明，无法委任前往该港。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "群友反馈首批修复，2026-12-25"
+    },
     "ui:voyage.route_not_found": {
       "text": "找不到通往目的地的航路。",
       "controls": [],
@@ -2441,7 +2672,7 @@
       "source_note": "现代新增，非原版；A3 ⑩ 舰队人事四帧（用户 11-20 批准定稿帧 20 酬金设定）"
     },
     "ui:fleet.wage.change": {
-      "text": "现薪　{0:,d}　→　新薪　{1:,d}",
+      "text": "原　{0:,d}　→　新　{1:,d}",
       "controls": [],
       "review": "machine",
       "origin": "modern_ui_not_original",
@@ -2462,11 +2693,11 @@
       "source_note": "现代新增，非原版；A3 ⑩ 舰队人事四帧（用户 11-20 批准定稿帧 20 酬金设定）；下限为现薪（主导 11-20：低于现薪规则层照原版拒），上限 2000"
     },
     "ui:fleet.wage.total": {
-      "text": "每月工资合计　{0:,d}　→　{1:,d}",
+      "text": "每月酬金合计：{0:s}",
       "controls": [],
       "review": "machine",
       "origin": "modern_ui_not_original",
-      "source_note": "现代新增，非原版；A3 ⑩ 舰队人事四帧（用户 11-20 批准定稿帧 20 酬金设定）；页脚，{0} 现在合计，{1} 改后合计"
+      "source_note": "现代新增，非原版；人事酬金设定，{0} 每月酬金总额（含单位）"
     },
     "ui:notice.wage": {
       "text": "酬金已调整",
@@ -2476,7 +2707,7 @@
       "source_note": "现代新增，非原版；A3 舰-06 酬金（用户 11-20 批准分镜：成交说一句，再出短讯）"
     },
     "ui:notice.wage.detail": {
-      "text": "月薪 {0:,d} 金币",
+      "text": "每月酬金 {0:,d} 金币",
       "controls": [],
       "review": "machine",
       "origin": "modern_ui_not_original",
@@ -2582,7 +2813,7 @@
       "source_note": "现代新增，非原版；A3 ④ 旅-07 海港支持度信息卡（分镜 4.2，RC-134）"
     },
     "ui:lodge.support.note": {
-      "text": "支持度最高的国家控制这个港口。",
+      "text": "支持度达到 75% 即成为该国同盟港。",
       "controls": [],
       "review": "machine",
       "origin": "modern_ui_not_original",
@@ -3167,6 +3398,7 @@
         "206": "dos-zh:MESSAGE.DAT:byte:00001D52",
         "207": "dos-zh:MESSAGE.DAT:byte:00001D63",
         "208": "dos-zh:MESSAGE.DAT:byte:00001D6E",
+        "210": "dos-zh:MESSAGE.DAT:byte:00001D8E",
         "239": "dos-zh:MESSAGE.DAT:byte:00001FE6",
         "249": "dos-zh:MESSAGE.DAT:byte:00002069",
         "251": "dos-zh:MESSAGE.DAT:byte:000020A1",
@@ -3426,7 +3658,7 @@
       "controls": []
     },
     "ui:save.suspend_continue": {
-      "text": "继续上次的游戏？选择否将永久放弃此恢复存档。",
+      "text": "继续上次的游戏？\n选“否”将永久删除恢复存档。",
       "review": "machine",
       "controls": []
     },
@@ -3641,6 +3873,13 @@
       "text": "",
       "controls": [],
       "review": "machine"
+    },
+    "ui:item.tax_permit": {
+      "text": "在{0:s}控制港免买入税。每年 4 月 1 日、10 月 1 日统一失效。本证将于 {1:d} 月 1 日失效。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "群友反馈首批修复，2026-12-25"
     },
     "ui:item.concat": {
       "text": "{0:s}{1:s}",
@@ -3902,7 +4141,7 @@
       "review": "machine"
     },
     "ui:help.credits": {
-      "text": "致谢\n引擎：Godot Engine（MIT 许可）。\n字库：Fusion Pixel Font（SIL Open Font License 1.1），含来源字库 Ark Pixel Font、俐方体11号（Cubic 11）、Galmuri。\n高清界面字库：思源黑体（Source Han Sans，SIL Open Font License 1.1，© Adobe），子集按许可改名为 NK2 Han Sans。\n交响改编音乐用 MuseScore_General 音色库（MIT 许可）渲染，原样保留其致谢与版权声明：\nFluidR3 (original version) by Frank Wen, Copyright (c) 2000-02\nMono conversion (FluidR3Mono) by Michael Cowgill, Copyright (c) 2014-17\nAdaptation for MuseScore_General.sf2 by S. Christian Collins, Copyright (c) 2018-19\nTemple Blocks instrument provided by Ethan Winer, Copyright (c) 2002\nDrumline Cymbals provided by Michael Schorsch, Copyright (c) 2016\n海上地图的河道走向参考 Natural Earth 地理数据（公有领域，Made with Natural Earth）。\n各项许可全文见下一页“许可证”。",
+      "text": "致谢\n引擎：Godot Engine（MIT 许可）。\n字库：Fusion Pixel Font（SIL Open Font License 1.1），含来源字库 Ark Pixel Font、俐方体11号（Cubic 11）、Galmuri。\n高清界面字库：思源黑体（Source Han Sans，SIL Open Font License 1.1，© Adobe），子集按许可改名为 NK2 Han Sans。\n交响改编音乐用 MuseScore_General 音色库（MIT 许可）渲染，原样保留其致谢与版权声明：\nFluidR3 (original version) by Frank Wen, Copyright (c) 2000-02\nMono conversion (FluidR3Mono) by Michael Cowgill, Copyright (c) 2014-17\nAdaptation for MuseScore_General.sf2 by S. Christian Collins, Copyright (c) 2018-19\nTemple Blocks instrument provided by Ethan Winer, Copyright (c) 2002\nDrumline Cymbals provided by Michael Schorsch, Copyright (c) 2016\n备选重编背景音乐由 B站 UP 主“霓虹回路”创作并授权使用。\n海上地图的河道走向参考 Natural Earth 地理数据（公有领域，Made with Natural Earth）。\n各项许可全文见下一页“许可证”。",
       "controls": [],
       "review": "machine"
     },
@@ -4502,6 +4741,41 @@
       "controls": [],
       "review": "machine",
       "source_note": "现代新增，非原版；回想画廊（#220，DEC-STORY-MODERN）"
+    },
+    "ui:preferences.name.music_pack": {
+      "text": "配乐风格",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "声音设置中的配乐风格选择"
+    },
+    "ui:preferences.music_pack": {
+      "text": "配乐风格：{0:s}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "声音设置中的配乐风格选择"
+    },
+    "ui:preferences.music_pack.remaster": {
+      "text": "交响重编",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "声音设置中的配乐风格选择"
+    },
+    "ui:preferences.music_pack.neon_remix": {
+      "text": "霓虹回路 Remix",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "声音设置中的配乐风格选择"
+    },
+    "ui:preferences.desc.music_pack": {
+      "text": "切换背景音乐库，未收录曲目自动回退交响版。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "声音设置中的配乐风格选择"
     },
     "ui:preferences.original_sfx": {
       "text": "原版音效：{0:s}",
@@ -8330,6 +8604,13 @@
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；新游戏出航确认与开局引导（用户 10-26 选方案 A）"
     },
+    "ui:new_game.depart.hint_touch": {
+      "text": "轻点姓名可改名，名和姓各限 {0:d} 个字。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端触屏提示"
+    },
     "ui:new_game.chapter.heading": {
       "text": "{0:d}年 · {1:s}",
       "controls": [],
@@ -9349,7 +9630,7 @@
       "source_note": "现代新增，非原版；环境设定三项并入设置面板（RC-260，用户 11-09 定方案 B 与项名）"
     },
     "ui:preferences.desc.sea_speed": {
-      "text": "自动航行快慢：不按方向键时船自己走的快慢。",
+      "text": "自动航行或松手时生效，越往右越慢。",
       "controls": [],
       "review": "machine",
       "origin": "modern_ui_not_original",
@@ -9559,8 +9840,29 @@
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；出航被拒时店员在原台词后一句说明原因（DEC-DEPART-REASON，RC-035）；多艘缺水手的船名用顿号连接"
     },
+    "ui:harbor.depart_no_driver": {
+      "text": "{0:s}有水手，但未分配到驾驶岗位。请调整水手比例或增加人手。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "群友反馈首批修复，2026-12-25"
+    },
+    "ui:harbor.check.no_driver": {
+      "text": "{0:s}未分配驾驶水手，请调整水手比例或增加人手",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "群友反馈首批修复，2026-12-25"
+    },
+    "ui:harbor.restore_empty": {
+      "text": "该船目前无水手，出航前请编组调配或招募水手。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "群友反馈首批修复，2026-12-25"
+    },
     "ui:harbor.depart_no_crew": {
-      "text": "{0:s}没有水手。",
+      "text": "{0:s}没有水手，请先编组调配或前往酒馆招募。",
       "controls": [],
       "review": "machine",
       "origin": "modern_ui_not_original",
@@ -9602,7 +9904,7 @@
       "source_note": "现代新增，非原版；A3 码-03 出航检查卡水手行（通过）"
     },
     "ui:harbor.check.no_crew": {
-      "text": "水手：{0:s}没有水手",
+      "text": "{0:s}没有水手，请编组调配或去酒馆招募",
       "controls": [],
       "review": "machine",
       "origin": "modern_ui_not_original",
@@ -10481,6 +10783,13 @@
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；乙级短讯卡（通知卡片，甲 羊皮纸短笺，用户 2026-11-03）"
     },
+    "ui:notice.level.port_mates": {
+      "text": "本航次 {0:ld} 名伙伴共升 {1:ld} 级",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "进港航海升级短讯，按本航次实际升级的伙伴人数与总级数汇总"
+    },
     "ui:notice.level.battle": {
       "text": "战斗等级提升",
       "controls": [],
@@ -10536,6 +10845,13 @@
       "review": "machine",
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；乙级短讯卡（通知卡片，甲 羊皮纸短笺，用户 2026-11-03）"
+    },
+    "ui:notice.permits_expired": {
+      "text": "换季到期，免税证已失效",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "群友反馈首批修复，2026-12-25"
     },
     "ui:notice.list_sep": {
       "text": "、",
@@ -10767,6 +11083,13 @@
       "review": "machine",
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；甲级大事卡（通知卡片，甲 羊皮纸文书，用户 2026-11-03）"
+    },
+    "ui:notice.major.continue.touch": {
+      "text": "轻点继续",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；甲级大事卡的触屏继续提示"
     },
     "ui:notice.major.headline.decree": {
       "text": "授爵",
@@ -11336,7 +11659,7 @@
       "source_note": "现代新增，非原版；账册清单确认卡（用户 2026-11-04 选方向 A）"
     },
     "ui:market.invest_total": {
-      "text": "本港累计投资 {0:,ld} / {1:,ld}",
+      "text": "本港本月累计投资 {0:,ld} / {1:,ld}",
       "controls": [],
       "review": "machine",
       "origin": "modern_ui_not_original",
@@ -11392,7 +11715,7 @@
       "source_note": "现代新增，非原版；投资金额框写单位与本港现状，确认后写投资结果（RC-223，DEC-MODERNIZE，只改显示）"
     },
     "ui:market.invest_done": {
-      "text": "{0:s}\n已投资 {1:,ld} 金币，本港累计 {2:,ld} / {3:,ld}。",
+      "text": "{0:s}\n已投资 {1:,ld} 金币，本港本月累计 {2:,ld} / {3:,ld}。",
       "controls": [],
       "review": "machine",
       "origin": "modern_ui_not_original",
@@ -11741,6 +12064,48 @@
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；单货柜台（买卖方向 B，11-05 用户选定）"
     },
+    "ui:trade.ship_status": {
+      "text": "装入 {0:s} · 空舱 {1:,ld} / 货槽 {2:d}/{3:d}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；设施柜台提示"
+    },
+    "ui:facility.decline": {
+      "text": "婉拒",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；设施柜台提示"
+    },
+    "ui:trade.specialty": {
+      "text": "特产",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；交易所本港特产行标记"
+    },
+    "ui:trade.neutral": {
+      "text": "中立港 · 买价 +20%",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "群友反馈首批修复，2026-12-25"
+    },
+    "ui:trade.exempt": {
+      "text": "{0:s}控制 · 已免税",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "群友反馈首批修复，2026-12-25"
+    },
+    "ui:trade.need_permit": {
+      "text": "需{0:s}免税证 · 买价 +20%",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "群友反馈首批修复，2026-12-25"
+    },
     "ui:trade.no_permit": {
       "text": "无免税证，买价 +20%",
       "controls": [],
@@ -12008,11 +12373,11 @@
       "source_note": "现代新增，非原版；RC-266 旅馆休息到指定时刻（用户 2026-11-10 定方案 B）"
     },
     "ui:lodge.rest_until.title": {
-      "text": "要休息到几点？",
+      "text": "旅馆小憩",
       "controls": [],
       "review": "machine",
       "origin": "modern_ui_not_original",
-      "source_note": "现代新增，非原版；RC-266 旅馆休息到指定时刻（用户 2026-11-10 定方案 B）"
+      "source_note": "U1-B 旅馆小憩整点滚轮"
     },
     "ui:lodge.rest_until.t18": {
       "text": "傍晚 18:00",
@@ -14233,6 +14598,69 @@
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；海上自动航行停船原因与停港舰队提示"
     },
+    "ui:sea.quick.intercept": {
+      "text": "追踪拦截",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "海上方案 B 第二批，战术静止、倍速与追踪拦截"
+    },
+    "ui:sea.quick.caught_night": {
+      "text": "已追上目标，夜间无法开战。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "海上方案 B 第二批，战术静止、倍速与追踪拦截"
+    },
+    "ui:sea.quick.cancel.cancelled": {
+      "text": "已取消追踪。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "海上方案 B 第二批，战术静止、倍速与追踪拦截"
+    },
+    "ui:sea.quick.cancel.lost": {
+      "text": "目标已离开视野。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "海上方案 B 第二批，战术静止、倍速与追踪拦截"
+    },
+    "ui:sea.quick.cancel.docked": {
+      "text": "目标已入港。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "海上方案 B 第二批，战术静止、倍速与追踪拦截"
+    },
+    "ui:sea.quick.cancel.blocked": {
+      "text": "航路受阻，已停止追踪。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "海上方案 B 第二批，战术静止、倍速与追踪拦截"
+    },
+    "ui:sea.speed.paused": {
+      "text": "已静止",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "海上方案 B 第二批，战术静止、倍速与追踪拦截"
+    },
+    "ui:sea.speed.rate": {
+      "text": "{0:d}×",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "海上方案 B 第二批，战术静止、倍速与追踪拦截"
+    },
+    "ui:sea.speed.tip": {
+      "text": "点击切换航行倍速与静止",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "海上方案 B 第二批，战术静止、倍速与追踪拦截"
+    },
     "ui:sea.quick.far": {
       "text": "距离太远",
       "controls": [],
@@ -14381,11 +14809,11 @@
       "source_note": "现代新增，非原版；A2 海上整屏 B 版登陆后村落／无人陆地面板（定稿帧 16、17、19，用户 2026-11-11 选定）"
     },
     "ui:sea.landing.note.gift": {
-      "text": "赠礼：送出食物 {0:,d}，提高友好度",
+      "text": "赠礼：选择食物数量，提高友好度",
       "controls": [],
       "review": "machine",
       "origin": "modern_ui_not_original",
-      "source_note": "现代新增，非原版；A2 海上整屏 B 版登陆后村落／无人陆地面板（定稿帧 16、17、19，用户 2026-11-11 选定）"
+      "source_note": "FB2 村庄赠礼与旅馆小憩"
     },
     "ui:sea.landing.note.plunder": {
       "text": "掠夺：抢走当地人的粮食",
@@ -14631,6 +15059,13 @@
       "review": "machine",
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；A3 ④ 占-04 签文卡两栏（定稿帧 09，用户 11-15 要求数值格式化），线 3 定名 2026-11-15"
+    },
+    "ui:fortune.card.max_rank": {
+      "text": "已达最高爵位",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "群友反馈首批修复，2026-12-25"
     },
     "ui:fortune.card.fame_enough": {
       "text": "名声已够",
@@ -15934,6 +16369,62 @@
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；A4 航海图提示条（定稿帧 图-02、03、06，用户 2026-11-18 选 图-1 A）"
     },
+    "ui:chart.lookup": {
+      "text": "港口速查",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "Sprint 2A 航海图港口速查入口"
+    },
+    "ui:chart.lookup.empty": {
+      "text": "无匹配港口",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "Sprint 2A 航海图港口速查无结果"
+    },
+    "ui:chart.legend.flagship": {
+      "text": "旗舰",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "Sprint 2A 航海图图例"
+    },
+    "ui:chart.legend.known_port": {
+      "text": "已知港",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "Sprint 2A 航海图图例"
+    },
+    "ui:chart.legend.uncharted": {
+      "text": "未测绘区",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "Sprint 2A 航海图图例"
+    },
+    "ui:chart.ruler.start": {
+      "text": "0",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "Sprint 2A 航海图细图测绘格刻度"
+    },
+    "ui:chart.ruler.middle": {
+      "text": "1",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "Sprint 2A 航海图细图测绘格刻度"
+    },
+    "ui:chart.ruler.end": {
+      "text": "2 格",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "Sprint 2A 航海图细图测绘格刻度"
+    },
     "ui:fleet.formation.waiting": {
       "text": "待选",
       "controls": [],
@@ -15961,6 +16452,13 @@
       "review": "machine",
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；A3 ⑩ 舰队人事·队形变更（定稿帧 17，用户 11-20 批准）"
+    },
+    "ui:fleet.formation.confirm": {
+      "text": "采用这个队形吗？",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "移动端编队与补给提示"
     },
     "ui:fleet.formation.undo": {
       "text": "撤销上一条",
@@ -16354,13 +16852,6 @@
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；UX-034、038、041 时间与数量提示"
     },
-    "ui:lodge.next_morning": {
-      "text": "睡至次日 08:00",
-      "controls": [],
-      "review": "machine",
-      "origin": "modern_ui_not_original",
-      "source_note": "现代新增，非原版；UX-034、038、041 时间与数量提示"
-    },
     "ui:combat.loot.reward": {
       "text": "缴获金币 {0:,ld} 枚和{1:s}。",
       "controls": [],
@@ -16465,6 +16956,475 @@
       "review": "machine",
       "origin": "modern_ui_not_original",
       "source_note": "现代新增，非原版；UX-051 与同槽位在用装备强度相当"
+    },
+    "ui:port_info.title": {
+      "text": "本港资料",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.capital": {
+      "text": "{0:s}（首都）",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.ally": {
+      "text": "{0:s}同盟港",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.neutral": {
+      "text": "中立港",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.supply": {
+      "text": "补给港",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.supply_note": {
+      "text": "补给港不可投资，也没有发展度和各国支持度。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.no_invest": {
+      "text": "首都不可投资",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.unavailable": {
+      "text": "本港不可投资",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.settlement": {
+      "text": "每月初按上月投资提升发展度，累计投资清零。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.development": {
+      "text": "发展与投资",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.commerce": {
+      "text": "商业度",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.industry": {
+      "text": "工业度",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.commerce_month": {
+      "text": "本月商业投资",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.industry_month": {
+      "text": "本月工业投资",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.level": {
+      "text": "{0:d} / {1:d}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.money": {
+      "text": "{0:,ld} / {1:,ld}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.percent": {
+      "text": "{0:d}%",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.support": {
+      "text": "各国支持度",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:port_info.home": {
+      "text": "祖国",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:market.invest_refused": {
+      "text": "{0:s}\n{1:s}：{2:s}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:market.invest_full": {
+      "text": "{0:s}\n{1:s}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:market.invest_owner": {
+      "text": "当前归属：{0:s}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:market.invest_preview": {
+      "text": "当前归属：{0:s}\n祖国支持度 {1:d}% → 预计 {2:d}%",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:market.invest_crossing": {
+      "text": "当前归属：{0:s}\n祖国支持度 {1:d}% → 预计 {2:d}% · 将成为同盟港",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；港内本港资料、月投资与支持度只读预览（方案 A）"
+    },
+    "ui:menu.world.gift": {
+      "text": "宴请村民",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB2 村庄赠礼与旅馆小憩"
+    },
+    "ui:sea.gift.food": {
+      "text": "食物 {0:d}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB2 村庄赠礼与旅馆小憩"
+    },
+    "ui:sea.gift.gain": {
+      "text": "友好度 +{0:d}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB2 村庄赠礼与旅馆小憩"
+    },
+    "ui:sea.gift.short": {
+      "text": "单船食物不足",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB2 村庄赠礼与旅馆小憩"
+    },
+    "ui:lodge.rest_until.custom": {
+      "text": "自选整点",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB2 村庄赠礼与旅馆小憩"
+    },
+    "ui:lodge.rest_until.today": {
+      "text": "当日 {0:02d}:00",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB2 村庄赠礼与旅馆小憩"
+    },
+    "ui:lodge.rest_until.tomorrow": {
+      "text": "次日 {0:02d}:00",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB2 村庄赠礼与旅馆小憩"
+    },
+    "ui:lodge.rest_until.secret": {
+      "text": "{0:s} · 秘店",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB2 村庄赠礼与旅馆小憩"
+    },
+    "ui:lodge.rest_until.hours": {
+      "text": "共 {0:d} 小时",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "U1-B V2 旅馆小憩单屏滚轮"
+    },
+    "ui:lodge.rest_until.minutes": {
+      "text": "共 {0:d} 分钟",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "U1-B V2 旅馆小憩单屏滚轮"
+    },
+    "ui:lodge.rest_until.mixed": {
+      "text": "共 {0:d} 小时 {1:d} 分钟",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "U1-B V2 旅馆小憩单屏滚轮"
+    },
+    "ui:lodge.rest_until.preview": {
+      "text": "{0:s} 醒来 · {1:s}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "U1-B V2 旅馆小憩单屏滚轮"
+    },
+    "ui:preferences.tab.extended": {
+      "text": "扩展规则",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:preferences.extended_shipyard_rare": {
+      "text": "稀有改造必出：{0:s}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:preferences.name.extended_shipyard_rare": {
+      "text": "稀有改造必出",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:preferences.desc.extended_shipyard_rare": {
+      "text": "默认关闭。达标后必出稀有船首像或火炮。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:preferences.extended_officer_skills": {
+      "text": "航海者学技能：{0:s}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:preferences.name.extended_officer_skills": {
+      "text": "航海者学技能",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:preferences.desc.extended_officer_skills": {
+      "text": "默认关闭。队中航海者达标后也能付费拜师。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:world.teaching.learn": {
+      "text": "学习{0:s}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:world.teaching.ready": {
+      "text": "可学习",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:world.teaching.known": {
+      "text": "已习得",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:world.teaching.short": {
+      "text": "{0:s}需达到 {1:d}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:world.teaching.none": {
+      "text": "船队里暂时没有人可以学习{0:s}。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:world.teaching.pay": {
+      "text": "{0:s}学习{1:s}的学费",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:world.teaching.learned": {
+      "text": "{0:s}学会了{1:s}！",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4A 船厂与航海者扩展规则"
+    },
+    "ui:sea.speed.instant": {
+      "text": "即时",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "海上方案 B 第二批，战术静止、倍速与追踪拦截"
+    },
+    "ui:preferences.extended_item_bag_200": {
+      "text": "随身物 200 格：{0:s}",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4B 随身物上限扩展"
+    },
+    "ui:preferences.name.extended_item_bag_200": {
+      "text": "随身物 200 格",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4B 随身物上限扩展"
+    },
+    "ui:preferences.desc.extended_item_bag_200": {
+      "text": "默认 20 格。关闭后保留超出的物品。",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4B 随身物上限扩展"
+    },
+    "ui:item.tab_all": {
+      "text": "全部",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4C 港内与海上随身物道具册"
+    },
+    "ui:item.tab_gear": {
+      "text": "航具",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4C 港内与海上随身物道具册"
+    },
+    "ui:item.tab_supply": {
+      "text": "消耗品",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4C 港内与海上随身物道具册"
+    },
+    "ui:item.tab_treasure": {
+      "text": "宝物",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4C 港内与海上随身物道具册"
+    },
+    "ui:item.tab_accessory": {
+      "text": "服饰",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4C 港内与海上随身物道具册"
+    },
+    "ui:item.tab_map": {
+      "text": "地图",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4C 港内与海上随身物道具册"
+    },
+    "ui:item.defense": {
+      "text": "防御",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4C 港内与海上随身物道具册"
+    },
+    "ui:item.use": {
+      "text": "使用",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "FB4C 港内与海上随身物道具册"
+    },
+    "ui:lodge.rest_until.shop": {
+      "text": "秘店",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "U1-B 旅馆小憩整点滚轮"
+    },
+    "ui:lodge.rest_until.confirm": {
+      "text": "开始小憩",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "U1-B V2 旅馆小憩单屏滚轮"
+    },
+    "ui:fleet.wage.title": {
+      "text": "酬金设定",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "现代新增，非原版；人事酬金设定"
+    },
+    "ui:sea_chart.survey.grid": {
+      "text": "网格",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "12.26 第 4 批，航海图测绘网格开关及快捷键"
+    },
+    "ui:sea_chart.survey.sea_fog": {
+      "text": "迷雾",
+      "controls": [],
+      "review": "machine",
+      "origin": "modern_ui_not_original",
+      "source_note": "12.26 第 4 批，海面未测绘迷雾开关"
     }
   }
 }

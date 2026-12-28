@@ -1,82 +1,164 @@
-# A3 ⑩ 人事一屏（定稿帧 16 船长变更；人事变更同版式）：左边留着人事子菜单（所选项金底），中间选船
-# （船图线稿、船名、“船长：××”）或选职务，右边选人（方框头像、全名、现任纸签），底下羊皮纸问句框。
-# 规则层照旧两问：选船（职务）时只出前两栏；选人时前一栏照原样留着、选中行金底。缺切图时
-# RosterPickSpec 退回文字菜单。操作：↑↓ 换行，确认键或点一行选定；取消交回 GameUi。
+# 船长与职务任命。两问由 PostAssignFlow 驱动，只读快照和在职者，不在界面修改规则状态。
 class_name RosterBoard
 extends UiScreen
 
-## 1920 设计值（定稿帧 16）：三栏的左边、宽；顶边；行高；问句框。
-const TOP: float = 130.0
-const SIDE: Vector2 = Vector2(24, 366)
-const MIDDLE: Vector2 = Vector2(410, 616)
-const RIGHT: Vector2 = Vector2(1046, 558)
-const SIDE_ROW: float = 60.0
-const SHIP_ROW: float = 124.0
-const PERSON_ROW: float = 92.0
-## 线稿小图占满行高（用户 11-19 嫌小图发虚，主导要求略放大）。
-const SHIP_PICTURE: Vector2 = Vector2(206, 116)
-## 小图轮廓线宽约 1.2 屏幕像素（用户 11-19 定“轻一档”）。
-const SHIP_LINE: float = 1.2
+const SHIP_LINE := 1.2
 const SHIP_INK: Shader = preload("res://game/ui/fleet/roster_ship_ink.gdshader")
-const FACE: float = 72.0
-const ICON: float = 40.0
-const PAD: Vector2 = Vector2(20, 22)
-const ASK: Rect2 = Rect2(410, 873, 1192, 148)
-const MAX_HEIGHT: float = 700.0
 
+var stack := HdModalStack.new()
 var _spec: RosterPickSpec
+var _overview: HdOverlayCard
 var _art: ArtResolver
-var _columns: Array[PanelContainer] = []
 var _rows: Array[Button] = []
-var _ask: PanelContainer
-var _current: int = -1
-## 三栏顶边（相对安全区）：目标条显示时让到它下面，不压一半字。
-var _top: float = 0.0
-## 定稿帧 16 左下的操作提示条（“↑↓ 选择 A 确定 B 返回”，键帽随输入设备换；“返回”格可点，RC-354）。
-var _hints: HdKeyHints
+var _current := -1
+var _hints := HdKeyHints.new()
+var _port_hud: GameHud
+var _owned_title: String
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_hints = HdKeyHints.new()
-	_hints.min_width = 0.0
+	add_child(stack)
+	stack.reflow_requested.connect(_rebuild)
+	stack.rejected.connect(func() -> void: host.ui_sound.emit(&"reject"))
+	_hints.min_width = 0
 	_hints.follows_input = true
 	_hints.steady = true
+	_hints.drawn_caps = true
 	add_child(_hints)
-	UiScale.listen(_rebuild)
+	_hints.resized.connect(_dress_hints, CONNECT_DEFERRED)
+	tree_exiting.connect(_restore_title)
 	hide()
 
 
 func present(menu: MenuSpec) -> bool:
 	if not menu is RosterPickSpec or HdMenuLayout.art == null:
 		return false
+	var previous := _spec
 	_spec = menu as RosterPickSpec
 	_art = HdMenuLayout.art
-	_current = -1
-	for i: int in menu.options.size():
-		if menu.options[i].enabled and menu.options[i].value == menu.initial_focus:
-			_current = i
-			break
 	show()
-	_title_bar(true)
-	_rebuild()
+	move_to_front()
+	_title_bar()
+	_show_hints()
+	if _spec.parent != null:
+		# GameUi 在每次作答时隐藏整屏。仍是同一问的父表就原样留住，不重置滚动位。
+		if previous != _spec.parent or stack.depth() != 1:
+			stack.clear()
+			_overview = _push(_spec.parent, _spec.parent_value)
+		_push(_spec, _spec.initial_focus)
+	elif (
+		previous != null
+		and previous.parent != null
+		and previous.parent.id == menu.id
+		and previous.parent.side == _spec.side
+		and stack.depth() == 2
+	):
+		# 任命、婉拒或取消后规则层重问。先换底表数据，再让栈按业务键找回新行。
+		_fill(_overview, _spec, previous.parent_value)
+		stack.pop()
+		stack.layout()
+	else:
+		stack.clear()
+		_overview = _push(_spec, _spec.initial_focus)
+	_focus(_current)
 	return true
 
 
-## 定稿帧 16：顶栏写“港名－人事”、目标条收起；一屏收起时恢复（GameHud.set_overlay）。
-func _title_bar(shown: bool) -> void:
-	var hud: GameHud = _hud()
-	if hud == null:
-		return
-	if not shown or _spec == null or _spec.side == null or hud.is_sea():
-		hud.set_overlay("")
+func _push(menu: RosterPickSpec, value: int) -> HdOverlayCard:
+	var picking := menu.stage == RosterPickSpec.PERSON
+	var role := HdOverlayCard.Role.OVERLAY if picking else HdOverlayCard.Role.OVERVIEW
+	var title := host.label(
+		InformationText.menu(
+			OrganizationMenuFlow.TEXT[1 if menu.stage == RosterPickSpec.POST else 0]
+		)
+	)
+	if picking and menu.ask != null:
+		title = host.label(menu.ask)
+	var card := HdOverlayCard.new(
+		_art, title, host.label(TextRef.ui("common.back")), role, menu.cancellable
+	)
+	card.slim = true
+	card.name = "Candidates" if picking else "Overview"
+	_fill(card, menu, value)
+	stack.push(card, host.cancel, str(menu.parent_value))
+	return card
+
+
+func _fill(card: HdOverlayCard, menu: RosterPickSpec, value: int) -> void:
+	_clear(card.content_root)
+	_rows.clear()
+	_current = -1
+	var tight := UiScale.is_compact() and get_viewport_rect().size.x < UiScale.ui_px(680)
+	card.content_root.add_theme_constant_override(&"separation", UiScale.ui_px(1 if tight else 3))
+	var picking := menu.stage == RosterPickSpec.PERSON
+	var list := card.list_parent(
+		menu.options.size(), get_viewport_rect().size, 250 if picking else 0
+	)
+	card.role = (
+		HdOverlayCard.Role.OVERVIEW
+		if not picking or card.long_list or UiScale.user_factor > 1
+		else HdOverlayCard.Role.DECISION
+	)
+	card.preferred_units = 600 if picking else 570
+	card.long_list = menu.options.size() >= 3
+	card.compact_form = card.long_list and not card.paired
+	for i: int in menu.options.size():
+		var option := menu.options[i]
+		var row := _row(menu, i, card.paired)
+		row.set_meta(&"focus_key", StringName(str(option.value)))
+		row.pressed.connect(_submit.bind(menu, i))
+		row.focus_entered.connect(_select.bind(menu, i))
+		_rows.append(row)
+		list.add_child(row)
+		if option.enabled and (_current < 0 or option.value == value):
+			_current = i
+	card.initial_focus = _rows[_current] if _current >= 0 else null
+	if _current >= 0:
+		_mark(_current, true)
+
+
+func _rebuild() -> void:
+	_show_hints()
+	var value := _spec.options[_current].value if _current >= 0 else -1
+	if _spec.parent != null:
+		_fill(_overview, _spec.parent, _spec.parent_value)
+	_fill(stack.top(), _spec, value)
+	_focus(_current)
+
+
+func _title_bar() -> void:
+	_port_hud = _hud()
+	if (
+		_port_hud == null
+		or _spec.side == null
+		or _port_hud.is_sea()
+		or not _port_hud.overlay_title.is_empty()
+	):
 		return
 	var side: String = host.label(_spec.side.title) if _spec.side.title != null else ""
-	if side.is_empty():
-		hud.set_overlay("")
-		return
-	hud.set_overlay(host.label(TextRef.ui("facility.status.heading", [hud.port_scene(), side])))
+	if not side.is_empty():
+		_owned_title = FacilityChrome._port_heading(_port_hud.port_scene(), side, host.label)
+		_port_hud.set_overlay(_owned_title)
+
+
+func _restore_title() -> void:
+	if (
+		is_instance_valid(_port_hud)
+		and is_instance_valid(_port_hud.top_bar)
+		and is_instance_valid(_port_hud.city_menu.button)
+		and not _owned_title.is_empty()
+		and _port_hud.overlay_title == _owned_title
+	):
+		_port_hud.set_overlay("")
+	_port_hud = null
+	_owned_title = ""
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
+		_restore_title()
 
 
 func _hud() -> GameHud:
@@ -86,13 +168,6 @@ func _hud() -> GameHud:
 		if node is GameHud:
 			return node as GameHud
 	return null
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
-		_title_bar(false)
-	elif what == NOTIFICATION_PREDELETE:
-		UiScale.unlisten(_rebuild)
 
 
 func spec() -> RosterPickSpec:
@@ -107,324 +182,244 @@ func rows() -> Array[Button]:
 	return _rows
 
 
-## 问句框里的字（无头测试用）。
-func ask_text() -> String:
-	if not is_instance_valid(_ask):
-		return ""
-	var label: Label = _ask.find_child("Ask", true, false) as Label
-	return label.text if label != null else ""
-
-
 func handle_input(event: InputEvent) -> bool:
-	if _rows.is_empty():
-		return false
-	for action: StringName in [&"app_up", &"app_down"]:
+	if stack.handle_input(event):
+		return true
+	var paired := stack.top().paired
+	for action: StringName in [&"app_up", &"app_down", &"app_left", &"app_right"]:
+		var horizontal := action == &"app_left" or action == &"app_right"
+		if horizontal and not paired:
+			continue
 		if GameInputActions.pressed(event, action, true):
-			_focus(clampi(_current + (-1 if action == &"app_up" else 1), 0, _rows.size() - 1))
+			var step := -1 if action == &"app_up" or action == &"app_left" else 1
+			if paired and not horizontal:
+				step *= 2
+			var index := _current + step
+			while index >= 0 and index < _rows.size() and _rows[index].disabled:
+				index += step
+			_focus(index)
 			return true
 	if GameInputActions.pressed(event, &"app_confirm") and not event is InputEventMouseButton:
-		_submit(_current)
+		_submit(_spec, _current)
 		return true
 	return false
 
 
-func _k() -> float:
-	return UiScale.factor / 1.5
+func _focus(index: int) -> void:
+	if index >= 0 and index < _rows.size():
+		_rows[index].grab_focus()
+		stack.top().scroll.ensure_control_visible.call_deferred(_rows[index])
 
 
-## 只在协调器按新窗口重算完倍率（UiScale.announce）后重排；先于它重排会拿旧倍率，
-## 1280 档按 1920 的字号与栏宽画、出屏（主导 11-19 实拍）。
-func _rebuild() -> void:
-	# RC-452（用户 12-05）：放不下就整屏等比缩小到放得下；先撤销上次缩放，排完（各出口）再按需缩。
-	PanelFit.reset(self)
-	_fit_when_ready.call_deferred()
-	if not visible or _spec == null:
+func _select(menu: RosterPickSpec, index: int) -> void:
+	if menu == _spec and index != _current:
+		if _current >= 0:
+			_mark(_current, false)
+		_current = index
+		_mark(index, true)
+
+
+func _mark(index: int, selected: bool) -> void:
+	var row := _rows[index] as HdListRow
+	row.selected = selected
+	HdWidgets.dress_row(row, _art, selected)
+
+
+func _submit(menu: RosterPickSpec, index: int) -> void:
+	if menu == _spec and index >= 0 and menu.options[index].enabled:
+		_select(menu, index)
+		host.submit(Choice.answer(menu.options[index].value))
+
+
+func _show_hints() -> void:
+	stack.bottom_reserved = 0
+	if UiScale.mobile_layout:
+		_hints.clear()
 		return
-	for column: PanelContainer in _columns:
-		remove_child(column)
-		column.queue_free()
-	_columns.clear()
-	_rows.clear()
-	if is_instance_valid(_ask):
-		remove_child(_ask)
-		_ask.queue_free()
-	_ask = null
-	var k: float = _k()
-	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
-	var origin: Vector2 = safe.position
-	_top = maxf(TOP * k, _goal_bottom() - safe.position.y + 12 * k)
-	if _spec.side != null:
-		_side_column(_spec.side, _spec.side_value, origin, k)
-	var live: RosterPickSpec = _spec
-	var middle: RosterPickSpec = _spec.parent if _spec.parent != null else _spec
-	_list_column(middle, MIDDLE, middle == live, origin, k, _spec.parent_value)
-	if _spec.parent != null:
-		_list_column(live, RIGHT, true, origin, k, -1)
-	if _spec.ask != null:
-		_ask_box(host.label(_spec.ask), origin, k, _columns_bottom())
-	_focus(_current if _current >= 0 and _current < _rows.size() else _first_enabled())
-	_show_hints(safe, k)
-
-
-## 左下提示条（同设施左下角提示条的位置与词）：选择、确定、返回。
-func _show_hints(safe: Rect2, k: float) -> void:
-	var word: Callable = func(key: String) -> String: return host.label(TextRef.ui(key))
-	var select: String = word.call("hud.hint.select")
-	var confirm: String = word.call("hud.hint.confirm")
-	var back: String = word.call("common.back")
+	var sets := HdKeyHints.detail_sets(host, "hud.hint.select")
+	for entries: Array in sets.values():
+		entries[1][2] = host.label(TextRef.ui("hud.hint.confirm"))
+		if not _spec.cancellable:
+			entries.pop_back()
 	_hints.set_art(_art)
-	(
-		_hints
-		. show_hints(
-			{
-				&"mouse":
-				[
-					["", "↑↓", select],
-					["mouse_left", word.call("hud.hint.left_click"), confirm],
-					["mouse_right", word.call("preferences.hint.right_click"), back],
-				],
-				&"keyboard":
-				[["", "↑↓", select], ["enter", "Enter", confirm], ["esc", "Esc", back]],
-				&"controller": [["", "↑↓", select], ["a", "A", confirm], ["b", "B", back]],
-			}
-		)
-	)
-	_hints.fit_left(safe, k, safe.position.x + 24.0 * k)
-	move_child(_hints, -1)
-	# 定稿帧 16 的提示条比问句框左缘短；实际键帽较宽时与问句框左下角相叠，问句框上让到提示条上方。
-	# RC-458：上让会压进名单时（150%）改让提示条到问句框下方；整屏放不下时由 PanelFit.fit_screen 一起等比缩小。
-	if is_instance_valid(_ask) and _hints.get_rect().intersects(_ask.get_rect()):
-		var lifted: float = _hints.position.y - _ask.size.y - 8.0 * k
-		if lifted >= _columns_bottom() + 12 * k:
-			_ask.position.y = lifted
-		else:
-			# 换设备时提示条按摆放区重摆（HdKeyHints._refit），直接改 position 会被冲掉：摆放区下沿压到问句框下。
-			var below: float = _ask.position.y + _ask.size.y + 8.0 * k + _hints.size.y + 20.0 * k
-			var area: Rect2 = Rect2(safe.position, Vector2(safe.size.x, below - safe.position.y))
-			_hints.fit_left(area, k, safe.position.x + 24.0 * k)
+	_hints.show_hints(sets)
+	_dress_hints()
+
+
+func _dress_hints() -> void:
+	if not visible or not _hints.visible or UiScale.mobile_layout:
+		return
+	var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	var k := UiScale.factor / 1.5
+	_hints.fit(safe, k)
+	FleetPanelShell.dress_hints(_hints, _art)
+	var strip := _hints.get_theme_stylebox(&"panel")
+	strip.set_content_margin_all(UiScale.ui_px(8))
+	_hints.fit(safe, k)
+	stack.bottom_reserved = safe.end.y - _hints.position.y + UiScale.ui_px(8)
 
 
 func owns_hints() -> bool:
-	return is_instance_valid(_hints) and _hints.visible
+	return _hints.visible
 
 
-func _first_enabled() -> int:
-	for index: int in _spec.options.size():
-		if _spec.options[index].enabled:
-			return index
-	return 0
-
-
-func _panel(name_text: String, left: Vector2, origin: Vector2, k: float) -> VBoxContainer:
-	var panel: PanelContainer = PanelContainer.new()
-	panel.name = name_text
-	panel.mouse_filter = Control.MOUSE_FILTER_PASS
-	panel.add_theme_stylebox_override(&"panel", HdPaper.panel(_art, k, PAD))
-	add_child(panel)
-	_columns.append(panel)
-	var list: VBoxContainer = VBoxContainer.new()
-	list.name = "Rows"
-	list.add_theme_constant_override(&"separation", roundi(4 * k))
-	panel.add_child(list)
-	panel.position = origin + Vector2(left.x * k, _top)
-	panel.custom_minimum_size.x = left.y * k
-	panel.size = Vector2(left.y * k, 0)
-	return list
-
-
-## 人事子菜单（刚才作答的那份）照原样留在左边：行首图标、所选项金底，鼠标可改选其他可用项。
-func _side_column(menu: MenuSpec, chosen: int, origin: Vector2, k: float) -> void:
-	var list: VBoxContainer = _panel("Side", SIDE, origin, k)
-	var icons: Array = UiSkinHd.MENU_ICONS.get(String(menu.id), [])
-	for index: int in menu.options.size():
-		var option: MenuOption = menu.options[index]
-		var row: HdListRow = HdListRow.make(_art, "", k)
-		row.name = "Side%d" % index
-		row.custom_minimum_size.y = SIDE_ROW * k
-		row.focus_mode = Control.FOCUS_NONE
-		_bind_parent(row, menu, option, chosen)
-		var box: HBoxContainer = row.get_child(0)
-		_clear(box)
-		box.offset_left = 40 * k
-		var key: String = str(icons[index]) if index < icons.size() else ""
-		if not key.is_empty():
-			var icon: TextureRect = _picture(
-				UiSkinHd.icon_or_blank(_art, key), Vector2.ONE * ICON * k
-			)
-			box.add_child(icon)
-		var ink: Color = ParchmentSkin.INK if option.enabled else ParchmentSkin.OFF
-		var label: Label = HdWidgets.line(box, host.label(option.label), 28, ink, k, true)
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		TextFit.apply(label, TextFit.Mode.ELLIPSIS)
-		row._name = label
-		row.selected = option.value == chosen
-		list.add_child(row)
-
-
-func _bind_parent(row: HdListRow, menu: MenuSpec, option: MenuOption, chosen: int) -> void:
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if option.enabled and option.value != chosen:
-		row.mouse_filter = Control.MOUSE_FILTER_STOP
-		row.pressed.connect(host.navigation.select_parent.bind(menu.id, option.value))
-
-
-## 键盘和手柄焦点留在当前作答栏，鼠标可改选上一级。
-func _list_column(
-	menu: RosterPickSpec, place: Vector2, live: bool, origin: Vector2, k: float, chosen: int
-) -> void:
-	var list: VBoxContainer = _panel("Live" if live else "Parent", place, origin, k)
-	for index: int in menu.options.size():
-		var row: HdListRow = _row(menu, index, k)
-		if live:
-			var at: int = index
-			row.mouse_entered.connect(func() -> void: _focus(at))
-			row.pressed.connect(func() -> void: _submit(at))
-			_rows.append(row)
-		else:
-			row.focus_mode = Control.FOCUS_NONE
-			_bind_parent(row, menu, menu.options[index], chosen)
-			row.selected = menu.options[index].value == chosen
-		list.add_child(row)
-	var panel: PanelContainer = list.get_parent() as PanelContainer
-	var height: float = list.get_combined_minimum_size().y
-	if height > MAX_HEIGHT * k:
-		# 船多、伙伴多时（最多十人）一栏放不下：整栏改成可滚动，焦点行跟着滚进来。
-		panel.remove_child(list)
-		var scroll: ScrollContainer = ScrollContainer.new()
-		scroll.name = "Scroll"
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.follow_focus = true
-		var room: float = MAX_HEIGHT * k - 2 * PAD.y * k
-		scroll.custom_minimum_size = Vector2(0, RivetScroll.whole_rows(list, room))
-		scroll.add_child(list)
-		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		panel.add_child(scroll)
-		RivetScroll.attach(scroll, _art)  # 翻页铆扣（UI-15，用户 11-21 再定）。
-
-
-func _row(menu: RosterPickSpec, index: int, k: float) -> HdListRow:
-	var option: MenuOption = menu.options[index]
-	var data: Dictionary = menu.row(index)
-	var row: HdListRow = HdListRow.make(_art, "", k)
+func _row(menu: RosterPickSpec, index: int, paired: bool) -> HdListRow:
+	var option := menu.options[index]
+	var data := menu.row(index)
+	var compact := UiScale.is_compact()
+	var row := HdListRow.make(_art, "", UiScale.ui_unit() / 1.5)
 	row.name = "Row%d" % index
 	row.disabled = not option.enabled
 	var box: HBoxContainer = row.get_child(0)
 	_clear(box)
-	box.offset_left = 36 * k
-	box.add_theme_constant_override(&"separation", roundi(16 * k))
-	var ink: Color = ParchmentSkin.INK if option.enabled else ParchmentSkin.OFF
-	var title: String = _text(data.get("name", option.label))
-	if menu.stage == RosterPickSpec.SHIP:
-		row.custom_minimum_size.y = SHIP_ROW * k
-		var type_id: int = data.get("ship_type", -1)
-		var ship: TextureRect = _picture(ShipArt.thumbnail(_art, type_id), SHIP_PICTURE * k)
-		ship.name = "Ship"
-		ShipArt.fit(ship, SHIP_PICTURE * k)
-		_ink(ship)
-		box.add_child(ship)
-	elif menu.stage == RosterPickSpec.PERSON:
-		row.custom_minimum_size.y = PERSON_ROW * k
-		var person: Person = data.get("person")
-		var face: Texture2D = null
-		if person != null:
-			var portrait: StringName = PortraitIds.person(
-				person, PortraitIds.nation(person, Callable())
-			)
-			face = DialogMedallion.face_for(_art, portrait)
-		var framed: Control = HdPickCard.framed(_art, face, Vector2.ONE * FACE * k)
-		framed.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		box.add_child(framed)
+	box.offset_left = UiScale.ui_px(4 if compact else 9)
+	box.offset_right = -box.offset_left
+	box.add_theme_constant_override(
+		&"separation", UiScale.ui_px(2 if paired else (5 if compact else 8))
+	)
+	var title := _text(data.get("name", option.label))
+	if menu.stage == RosterPickSpec.PERSON:
+		row._name = _candidate(box, data, title)
 	else:
-		row.custom_minimum_size.y = PERSON_ROW * k
-	var text: VBoxContainer = VBoxContainer.new()
-	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	text.add_theme_constant_override(&"separation", roundi(6 * k))
-	box.add_child(text)
-	var name_label: Label = HdWidgets.line(text, title, 28, ink, k, true)
-	name_label.name = "Name"
-	# 全名长、又挂着职务签时缩字，不截成省略号（定稿帧 16 人名都写全）。
-	TextFit.apply(name_label, TextFit.Mode.SHRINK)
-	row._name = name_label
-	if data.has("sub"):
-		var sub: Label = HdWidgets.line(text, _text(data["sub"]), 24, ParchmentSkin.MUTED, k)
-		sub.name = "Sub"
-		TextFit.apply(sub, TextFit.Mode.ELLIPSIS)
-	if data.has("tag"):
-		var tag: PanelContainer = HdWidgets.tag(box, _art, _text(data["tag"]), &"paper", k)
-		tag.name = "Tag"
-		tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row._name = _position_row(box, menu, index, title)
+	# 离树时容器尚未排版，直接按最终字库预留双行的行距和字高。
+	var lines := ceili(UiSkinHd.font(true).get_height(ParchmentSkin.type_px(17)))
+	lines += ceili(UiSkinHd.font(false).get_height(ParchmentSkin.type_px(14)))
+	row.custom_minimum_size.y = maxf(
+		maxf(
+			UiScale.target(),
+			UiScale.ui_px(56 if compact and not paired else (59 if compact else 66))
+		),
+		lines + UiScale.ui_px(4)
+	)
+	HdWidgets.dress_row(row, _art, false)
 	return row
 
 
-## 底部问句框（定稿帧 16：与设施对白框同位同款，只一句问话）。
-## 各栏下沿（本地 y）：问句框不得高于它（RC-458）。
-func _columns_bottom() -> float:
-	var bottom: float = 0.0
-	for column: PanelContainer in _columns:
-		bottom = maxf(bottom, column.position.y + column.get_combined_minimum_size().y)
-	return bottom
+func _position_row(box: HBoxContainer, menu: RosterPickSpec, index: int, title: String) -> Label:
+	var data := menu.row(index)
+	var holder: Person = data.get("person")
+	var type_name: String = data.get("type_name", "")
+	var coordinator := host.navigation.coordinator
+	var ctx: FlowContext
+	if is_instance_valid(coordinator) and coordinator.session != null:
+		ctx = coordinator.session.ctx
+	var value := menu.options[index].value
+	if menu.stage == RosterPickSpec.SHIP:
+		var type_id: int = data.get("ship_type", -1)
+		var height := UiScale.ui_px(56 if UiScale.is_compact() else 62)
+		var width := roundf(height * 16.0 / 9)
+		if UiScale.is_compact():
+			width = UiScale.ui_px(72)
+		var picture := Vector2(width, height)
+		var ship := _picture(ShipArt.thumbnail(_art, type_id), picture)
+		ship.name = "Ship"
+		ShipArt.fit(ship, picture)
+		_ink(ship)
+		box.add_child(ship)
+		if ctx != null:
+			var definition := ctx.data.ship_type(type_id)
+			if definition != null:
+				type_name = host.label(TextRef.of(StringName(definition.name_text_id)))
+			var cargo := ShipRules.inventory(ctx.state, value)
+			if cargo != null and holder == null:
+				holder = ctx.state.person(cargo.captain_id)
+	elif ctx != null and holder == null:
+		for member: Person in ctx.services.fleet.list_crew_members():
+			if member.post == value:
+				holder = member
+				break
+	var text := _column(box)
+	text.size_flags_stretch_ratio = 0.78
+	var caption := _line(text, "Name", title, 17, true)
+	if not type_name.is_empty():
+		_line(text, "Type", type_name, 14)
+	_face(box, holder)
+	var sub := _line(box, "Sub", _text(data.get("sub", "")), 16)
+	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return caption
 
 
-func _ask_box(text: String, origin: Vector2, k: float, below: float = 0.0) -> void:
-	_ask = PanelContainer.new()
-	_ask.name = "AskBox"
-	_ask.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ask.add_theme_stylebox_override(&"panel", HdPaper.panel(_art, k, Vector2(48, 28)))
-	add_child(_ask)
-	var label: Label = HdWidgets.line(_ask, text, 30, ParchmentSkin.INK, k)
-	label.name = "Ask"
-	TextFit.apply(label, TextFit.Mode.WRAP)
-	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
-	var rect: Rect2 = Rect2(origin + ASK.position * k, ASK.size * k)
-	# 窄屏时问句框不出安全区（三栏按 1920 比例缩，问句框底边贴安全区下沿）。
-	rect.position.y = minf(rect.position.y, safe.end.y - rect.size.y)
-	# 港内底边提示条（选择／确定／返回）在底边居中：问句框让到它上方，不叠压（11-19 实拍）。
-	var hud: GameHud = _hud()
-	if hud != null and hud.key_hints.visible and hud.key_hints.modulate.a > 0.0:
-		var hints: Rect2 = hud.key_hints.get_global_rect()
-		if hints.size.y > 0.0 and hints.intersects(rect):
-			rect.position.y = hints.position.y - 12 * k - rect.size.y
-	# RC-458（主导 12-05）：150% 时名单往下长，上面两步把问句框推进名单（压住第三行）。问句框不高于各栏下沿；
-	# 由此出屏或压住 HUD 提示条时，整屏等比缩小（fit_screen），HUD 提示条由 HintGuard 让位或收起。
-	rect.position.y = maxf(rect.position.y, below + 12 * k)
-	_ask.position = rect.position
-	_ask.custom_minimum_size = rect.size
-	_ask.size = rect.size
+func _candidate(box: HBoxContainer, data: Dictionary, title: String) -> Label:
+	var person: Person = data.get("person")
+	_face(box, person)
+	var text := _column(box)
+	var caption := _line(text, "Name", title, 17, true)
+	if data.has("tag"):
+		var badge := _line(text, "Tag", _text(data.tag), 13)
+		badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		var seal := HdSurface.new(Color(ParchmentSkin.GOLD, 0.28), ParchmentSkin.COPPER)
+		seal.content_margin_left = UiScale.ui_px(6)
+		seal.content_margin_right = UiScale.ui_px(6)
+		badge.add_theme_stylebox_override(&"normal", seal)
+		var font := badge.get_theme_font(&"font")
+		var tag_size := (
+			maxi(16, ceili(12 * UiScale.device_factor))
+			if UiScale.is_compact()
+			else ParchmentSkin.type_px(13)
+		)
+		badge.custom_minimum_size.x = ceili(
+			font.get_string_size(badge.text, 0, -1, tag_size).x + seal.get_minimum_size().x + 2
+		)
+	if person != null:
+		_ability(box, "navigation", person.nav_level)
+		_ability(box, "battle", person.battle_level)
+		if not UiScale.is_compact():
+			_ability(box, "sword", person.swordplay)
+	return caption
 
 
-## HUD 目标条的下沿（全局 y）；没有或不显示时为 0。
-func _goal_bottom() -> float:
-	if not is_inside_tree():
-		return 0.0
-	for node: Node in get_tree().root.find_children("*", "Control", true, false):
-		if node is GoalStrip and (node as Control).is_visible_in_tree():
-			return (node as Control).get_global_rect().end.y
-	return 0.0
+func _ability(box: HBoxContainer, key: String, value: int) -> void:
+	var column := _column(box)
+	column.size_flags_horizontal = Control.SIZE_SHRINK_END
+	column.custom_minimum_size.x = UiScale.ui_px(
+		(30 if UiScale.is_compact() else 36) * maxf(1, UiScale.user_factor)
+	)
+	var label := host.label(TextRef.ui("notice.major.person." + key))
+	_line(column, "Stat", label, 14).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_line(column, "Value", str(value), 17, true).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
-func _focus(index: int) -> void:
-	if index < 0 or index >= _rows.size():
+func _face(box: HBoxContainer, person: Person) -> void:
+	var side := Vector2.ONE * UiScale.ui_px(56 if UiScale.is_compact() else 62)
+	if person == null:
+		var spacer := Control.new()
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		spacer.custom_minimum_size = side
+		box.add_child(spacer)
 		return
-	_current = index
-	for at: int in _rows.size():
-		var row: HdListRow = _rows[at] as HdListRow
-		row.selected = at == index
-		# 焦点行只画金底（与左栏所选项同一种），不另叠焦点细框（主导 11-18 实拍：首行只见细框不见金底）。
-		if at == index:
-			row.add_theme_stylebox_override(&"focus", row.get_theme_stylebox(&"normal"))
-	if is_inside_tree():
-		_rows[index].grab_focus()
+	var id := PortraitIds.person(person, PortraitIds.nation(person, Callable()))
+	var face := HdPickCard.framed(_art, DialogMedallion.face_for(_art, id), side)
+	face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.add_child(face)
 
 
-func _submit(index: int) -> void:
-	if index < 0 or index >= _spec.options.size():
-		return
-	var option: MenuOption = _spec.options[index]
-	if not option.enabled:
-		return
-	host.submit(Choice.answer(option.value))
+func _column(box: HBoxContainer) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override(&"separation", 0)
+	box.add_child(column)
+	return column
+
+
+func _line(parent: Control, key: String, text: String, units: int, bold := false) -> Label:
+	var label := Label.new()
+	label.name = key
+	label.text = text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	parent.add_child(label)
+	var font := ParchmentSkin.type_px(units)
+	ParchmentSkin.text(label, ParchmentSkin.INK if bold else ParchmentSkin.NOTE, font, bold)
+	TextFit.apply(
+		label,
+		TextFit.Mode.SHRINK,
+		minf(1, (maxf(16, ceili(12 * UiScale.device_factor)) + 0.01) / font),
+		font
+	)
+	return label
 
 
 ## 过渡版（用户 11-19 定“轻一档”）：大线稿缩到列表尺寸时，副文字褐、按显示尺寸取浓墨轻加粗，

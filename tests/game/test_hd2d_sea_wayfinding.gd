@@ -137,7 +137,7 @@ func test_landing_pick() -> void:
 	view.leave()
 
 
-## 点船：quick_pick 开着时按下左键点中他国船发 fleet_clicked；关着、点自己的船或空海面都不发。
+## 点船：quick_pick 开着时轻点松开左键点中他国船发 fleet_clicked；关着、点自己的船或空海面都不发。
 func test_quick_pick_emits_fleet_clicked() -> void:
 	var npc: Fleet = _npc()
 	var view: Hd2dSeaView = _view(npc)
@@ -152,6 +152,10 @@ func test_quick_pick_emits_fleet_clicked() -> void:
 	assert_eq(clicked.size(), 0, "没在等航行输入时不拦")
 	way.quick_pick = true
 	way._unhandled_input(press)
+	assert_true(clicked.is_empty(), "按下时不弹环")
+	press.pressed = false
+	way._unhandled_input(press)
+	press.pressed = true
 	assert_eq(clicked, [npc.uid] as Array[int])
 	press.position = view.stage.camera().unproject_position(view.player.position)
 	way._unhandled_input(press)
@@ -412,3 +416,78 @@ func test_world_wind_and_current_transition_across_north() -> void:
 	water.advance(1.)
 	assert_eq(water.current_phase, phase)
 	view.leave()
+
+
+func test_touch_helm_drag_near_ship_never_opens_quick_ring() -> void:
+	var npc: Fleet = _npc()
+	var view: Hd2dSeaView = _view(npc)
+	var way: Hd2dSeaWayfinding = Hd2dSeaWayfinding.of(view)
+	var clicked: Array[int] = []
+	way.fleet_clicked.connect(func(uid: int, _point: Vector2) -> void: clicked.append(uid))
+	way.quick_pick = true
+	var mode: String = TravelInput.touch_mode
+	TravelInput.touch_mode = "both"
+	var tap := InputEventScreenTouch.new()
+	tap.position = view.stage.camera().unproject_position(view.fleets.ship_of(npc.uid).position)
+	tap.pressed = true
+	view.controls.waiting = true
+	view.controls._unhandled_input(tap)
+	var mouse := InputEventMouseButton.new()
+	mouse.device = InputEvent.DEVICE_ID_EMULATION
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.position = tap.position
+	mouse.pressed = true
+	way._unhandled_input(mouse)
+	mouse.pressed = false
+	way._unhandled_input(mouse)
+	assert_true(clicked.is_empty(), "模拟鼠标不另起点船")
+	var drag := InputEventScreenDrag.new()
+	drag.position = tap.position + Vector2.RIGHT * TravelInput.tap_tolerance() * 6.0
+	view.controls._unhandled_input(drag)
+	tap.pressed = false
+	view.controls._unhandled_input(tap)
+	assert_true(clicked.is_empty(), "拖出容差再回到原点也不算轻点")
+	view.controls.waiting = true
+	tap.pressed = true
+	view.controls._unhandled_input(tap)
+	assert_true(clicked.is_empty())
+	tap.pressed = false
+	view.controls._unhandled_input(tap)
+	assert_eq(clicked, [npc.uid] as Array[int])
+	assert_true(view.controls.waiting, "点船不再另交点海面命令")
+	way.quick_pick = false
+	_check_port_tap(view, way, npc)
+	TravelInput.touch_mode = mode
+	view.leave()
+
+
+func _check_port_tap(view: Hd2dSeaView, way: Hd2dSeaWayfinding, npc: Fleet) -> void:
+	var labels := view.port_labels
+	var goal := Vector2i(19, 15)
+	labels._cells = {42: goal}
+	labels.fade_seconds = 0.0
+	labels.show_ports([42] as Array[int], {42: "汉堡"}, {42: Vector3.ZERO})
+	var plate: Hd2dSeaPortLabels.Plate = labels.plates[42]
+	plate.measure(16, Vector2(1280, 720))
+	var tap := InputEventScreenTouch.new()
+	var ship := view.stage.camera().unproject_position(view.fleets.ship_of(npc.uid).position)
+	for point: Vector2 in [ship, view.cell_screen_position(Vector2i(21, 7))]:
+		plate.position = point + Vector2(-28, 12)
+		plate.hit = Rect2(point - Vector2(28, 10), Vector2(56, 48))
+		assert_eq(labels.hit_cell(point), Vector2i(-1, -1))
+		assert_eq(labels.hit_cell(point, true), goal)
+		view._queued_pick = Vector2i(-1, -1)
+		view.controls.waiting = true
+		tap.position = point
+		tap.pressed = true
+		way._input(tap)
+		view.controls._unhandled_input(tap)
+		assert_eq(view._queued_pick, Vector2i(-1, -1))
+		tap.pressed = false
+		way._input(tap)
+		view.controls._unhandled_input(tap)
+		if point == ship:
+			assert_ne(view._queued_pick, goal)
+		else:
+			assert_eq(view._queued_pick, goal)
+		assert_eq(way.take_touch_port(point), Vector2i(-1, -1))

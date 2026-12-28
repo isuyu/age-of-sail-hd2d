@@ -29,7 +29,7 @@ static func run(session: GameSession) -> FlowResult:
 		if result.kind not in [FlowResult.Kind.OK, FlowResult.Kind.CANCELLED]:
 			return result
 		if result.data.get("resume_voyage", false):
-			# 中文2CC1B..2CC51子命令已depart，不能再消耗食水。
+			# 中文 2CC1B..2CC51：visit 已离港，不能再消耗食水。
 			session.from_port = -1
 			result.data["phase"] = "sea"
 			return result
@@ -83,6 +83,12 @@ static func visit(ctx: FlowContext, port_id: int, building: int) -> FlowResult:
 		var leave: CityExit = await ctx.services.city.leave_port(ctx, cost)
 		if leave.kind != CityExit.Kind.TO_SEA:
 			return leave.flow_result
+		# MOD-05:R04：跨午夜仍在港内，离港首日食水只由 depart 扣一次。
+		if ctx.state != owner:
+			return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
+		await ctx.services.voyage.depart(ctx, port_id)
+		if ctx.state != owner:
+			return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 		return result
 	if result.kind not in [FlowResult.Kind.OK, FlowResult.Kind.CANCELLED]:
 		return result
@@ -192,7 +198,7 @@ static func is_open(building: int, tick: int) -> bool:
 		3, 4, 7:
 			return true
 		9:
-			return (tick >= 6 and tick < 9) or (tick >= 24 and tick < 60)
+			return FacilityRules.shop_secret_hours(tick) or (tick >= 24 and tick < 60)
 		10:
 			return tick >= 12
 		11:

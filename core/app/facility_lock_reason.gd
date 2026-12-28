@@ -10,7 +10,6 @@ const KEYS: Dictionary[String, String] = {
 	"pub/waitress": "no_waitress",
 	"shipyard/used_ship": "no_used_ship",
 	"harbor/moor": "capital_only",
-	"lodge/port_info": "not_at_capital",
 	"palace/gold": "own_nation",
 	"palace/ship": "own_nation",
 	"fortune/mates": "no_mates",

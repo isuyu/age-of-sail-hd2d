@@ -13,13 +13,9 @@ signal fleet_clicked(uid: int, point: Vector2)
 const Water = preload("sea_route_water.gd")
 const NO_CELL: Vector2i = Vector2i(-1, -1)
 const OVERLAY_LAYER: int = 8
-## 港名牌被 HUD 挡住时推开的间距（像素）。
-const PLATE_GAP: float = 4.0
-## 高亮名牌的放大倍数与提亮色（定稿帧 06：名牌整块亮起、比平时大一圈）。
-const PLATE_LIT_SCALE: float = 1.25
-const PLATE_LIT_TINT: Color = Color(1.25, 1.2, 1.1)
 ## 线 4 的“靠港”小钮设计尺寸（1920 宽）。
 const DOCK_BUTTON: Vector2 = Vector2(120, 48)
+const DOCK_GAP: float = 8.0
 
 ## 总开关：A2 海上⑤起缺省开（线 1 2026-11-14 同意）；关着时海上视图不挂本节点，行为与原来完全一样。
 static var enabled: bool = true
@@ -40,6 +36,11 @@ var landing: Dictionary[Vector2i, bool] = {}
 var listed_port: int = -1
 var _layer: CanvasLayer
 var _hovered_port: int = -1
+## 鼠标须在同一艘船上轻点松开。触屏由 TravelInput 跟踪落指与拖动。
+var _pressed_fleet: int = -1
+var _press_origin: Vector2
+var _touch_port := -1
+var _tap_point := Vector2.INF
 ## 最近一次鼠标移动的位置（视口坐标）；悬停登陆格按它判断（窗口不在前台时系统光标位置不可靠）。
 var _pointer: Vector2 = Vector2(-1.0e6, -1.0e6)
 
@@ -52,6 +53,7 @@ static func attach(owner: Hd2dSeaView) -> void:
 	node.name = "Wayfinding"
 	node.view = owner
 	owner.add_child(node)
+	owner.controls.intercept_tap = node._touch_tap
 
 
 ## 海上视图上的本节点；开关关着时为 null（线 4 据此判断）。
@@ -101,8 +103,8 @@ func _process_body(_delta: float) -> void:
 	if overlay.art == null:
 		overlay.art = view.resolver
 	var reserved: Array[Rect2] = GameHud.reserved_rects()
-	_avoid_plates(reserved)
-	_hovered_port = port_at(view.get_viewport().get_mouse_position())
+	var mouse := HoverPointer.position(view.get_viewport())
+	_hovered_port = port_at(mouse) if mouse.is_finite() else -1
 	# RC-397：本层（第 8 层）高于事件插图（SeaOverlay 第 0 层）、与剧情演出同层，盖着时整层收起。
 	_layer.visible = not covered()
 	if not _layer.visible:
@@ -121,7 +123,7 @@ func covered() -> bool:
 
 ## 1. 点船命中：屏幕点落在哪支画出来的舰队船体上（含旗舰），返回舰队 uid；没点中为 -1。
 ## 规则同 Hd2dSeaFleetPick（船体连帆的投影框，重叠取中心最近、旗舰打折），只认画出来的可见舰队。
-func fleet_at(screen: Vector2) -> int:
+func fleet_at(screen: Vector2, quick: bool = false) -> int:
 	if view == null or view.stage == null or view.session == null:
 		return -1
 	var camera: Camera3D = view.stage.camera()
@@ -129,7 +131,12 @@ func fleet_at(screen: Vector2) -> int:
 	var nearest: float = INF
 	var hero: Fleet = view.session.ctx.state.player_fleet()
 	if hero != null and view.player != null and view.player.visible:
-		var own: Rect2 = _hull(camera, view.player)
+		# 侦察可点整片船帆，静止只认船体，避免遮掉身后可点的水格。
+		var own: Rect2 = (
+			view.player_screen_rect().grow(5.0 * UiScale.factor)
+			if quick
+			else _hull(camera, view.player)
+		)
 		if own.has_point(screen):
 			nearest = screen.distance_to(own.get_center()) * Hd2dSeaFleetPick.FLAGSHIP_BIAS
 			best = hero.uid
@@ -163,15 +170,58 @@ func hovered_port() -> int:
 ## （side 为 left，线 4 跟着翻钮的朝向）。名牌没显示时 visible 为假。
 func dock_anchor(port_id: int) -> Dictionary:
 	var plate: Control = _plate(port_id)
-	if plate == null or not plate.visible or plate.modulate.a < 0.5:
+	if (
+		plate == null
+		or not plate.is_visible_in_tree()
+		or plate.modulate.a < 0.5
+		or not view.port_labels.shown_ids().has(port_id)
+	):
 		return {"point": Vector2(-1, -1), "visible": false, "side": "right"}
-	var rect: Rect2 = Rect2(plate.position, plate.size)
-	var width: float = view.get_viewport().get_visible_rect().size.x
-	if rect.end.x + DOCK_BUTTON.x * Hd2dSeaWayfindingOverlay.scale_k() > width:
-		return {
-			"point": Vector2(rect.position.x, rect.get_center().y), "visible": true, "side": "left"
-		}
-	return {"point": Vector2(rect.end.x, rect.get_center().y), "visible": true, "side": "right"}
+	var rect := (plate as Hd2dSeaPortLabels.Plate).hit
+	if not rect.has_area():
+		rect = plate.get_rect()
+	var side := (plate as Hd2dSeaPortLabels.Plate).actual_side
+	if side == Vector2i.ZERO:
+		side = view.port_labels.sides.get(port_id, Vector2i.UP)
+	return quick_anchor(rect, view.get_viewport().get_visible_rect().size, side)
+
+
+static func quick_size() -> Vector2:
+	var visual: Vector2 = DOCK_BUTTON * Hd2dSeaWayfindingOverlay.scale_k()
+	return visual.max(Vector2.ONE * UiScale.target()) if UiScale.mobile_layout else visual
+
+
+## 港名牌和村落共用左右候选，先试右侧，再避开齿轮和底部手势区。
+static func quick_anchor(
+	rect: Rect2, viewport: Vector2, side: Vector2i = Vector2i.UP
+) -> Dictionary:
+	var safe: Rect2 = DisplayLayout.control_safe_rect(viewport)
+	var extent: Vector2 = quick_size()
+	var gap: float = DOCK_GAP * Hd2dSeaWayfindingOverlay.scale_k()
+	var gear: Rect2 = Rect2()
+	if UiScale.mobile_layout:
+		var width: float = PreferenceGear.slot_width()
+		gear = Rect2(safe.end.x - width, safe.position.y, width, PreferenceGear.bottom())
+	var y: float = rect.get_center().y - extent.y * 0.5
+	if side == Vector2i.DOWN:
+		y = maxf(y, ceilf(rect.position.y))
+	elif side == Vector2i.UP:
+		y = minf(y, floorf(rect.end.y - extent.y))
+	var right: Rect2 = Rect2(Vector2(rect.end.x + gap, y), extent)
+	var left: Rect2 = Rect2(Vector2(rect.position.x - gap - extent.x, y), extent)
+	var flip: bool = right.end.x > safe.end.x or right.intersects(gear)
+	if side == Vector2i.LEFT and safe.encloses(left) and not left.intersects(gear):
+		flip = true
+	var corner: Vector2 = left.position if flip else right.position
+	if UiScale.mobile_layout:
+		# 外层起点吸附整像素，避免全局矩形两端相减后短边低于触控下限。
+		corner.x = floorf(corner.x) if flip else ceilf(corner.x)
+		corner.y = roundf(corner.y)
+		corner = corner.clamp(safe.position, safe.end - extent)
+		if Rect2(corner, extent).intersects(gear):
+			corner.y = minf(ceilf(gear.end.y + gap), safe.end.y - extent.y)
+	var point: Vector2 = Vector2(rect.position.x if flip else rect.end.x, rect.get_center().y)
+	return {"point": point, "visible": true, "side": "left" if flip else "right", "corner": corner}
 
 
 ## 屏幕点落在哪块显示中的港名牌上（港号，没有为 -1）。
@@ -180,7 +230,7 @@ func port_at(point: Vector2) -> int:
 		return -1
 	for id: int in view.port_labels.shown_ids():
 		var plate: Control = _plate(id)
-		if plate != null and Rect2(plate.position, plate.size).grow(4.0).has_point(point):
+		if plate != null and plate.is_visible_in_tree() and plate.get_rect().has_point(point):
 			return id
 	return -1
 
@@ -223,9 +273,21 @@ func landing_at(point: Vector2) -> Vector2i:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and event.is_pressed() and view.port_labels != null:
+		_touch_port = view.port_labels.hit_id((event as InputEventScreenTouch).position, true)
+		_tap_point = Vector2.INF
+	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		_tap_point = Vector2.INF
 	var motion: InputEventMouseMotion = event as InputEventMouseMotion
 	if motion != null:
 		_pointer = motion.position
+		if (
+			_pressed_fleet >= 0
+			and _pointer.distance_to(_press_origin) > TravelInput.tap_tolerance()
+		):
+			_pressed_fleet = -1
+	elif event is InputEventMouseButton and event.is_pressed():
+		_pressed_fleet = -1
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -240,12 +302,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if button.button_index != MOUSE_BUTTON_LEFT:
 		return
 	if landing.is_empty():
-		# 海上点击按下就生效（TravelInput._clicked），点船也在按下这一刻拦。
-		if button.pressed:
-			if button.shift_pressed and _steer_to_pointer(button.position):
-				get_viewport().set_input_as_handled()
-				return
-			_quick_click(button.position)
+		_sea_mouse(button)
 		return
 	if button.pressed:
 		return
@@ -258,6 +315,28 @@ func _unhandled_input(event: InputEvent) -> void:
 	else:
 		# 点到不可登陆格：同城市、海上点不到格时的红叉（线 4 不处理）。
 		Hd2dCityClick.mark_refused(view.stage, button.position)
+
+
+func _sea_mouse(button: InputEventMouseButton) -> void:
+	# 触摸只走 TravelInput 过滤后的轻点。鼠标仅在命中船时留住按下，空海面仍立即启航。
+	if button.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if button.pressed:
+		if button.shift_pressed and _steer_to_pointer(button.position):
+			get_viewport().set_input_as_handled()
+			return
+		_pressed_fleet = _quick_target(button.position)
+		if _pressed_fleet >= 0:
+			_press_origin = button.position
+			get_viewport().set_input_as_handled()
+	elif _pressed_fleet >= 0:
+		var uid: int = _pressed_fleet
+		_pressed_fleet = -1
+		if (
+			not button.canceled
+			and button.position.distance_to(_press_origin) <= TravelInput.tap_tolerance()
+		):
+			_quick_click(button.position, uid)
 
 
 ## 屏幕方向反投到旗舰所在的海平面，不吸附整格或八个罗盘方向。
@@ -276,16 +355,64 @@ func _steer_to_pointer(point: Vector2) -> bool:
 	return true
 
 
-## 点船：命中他国舰队就交给界面（快捷环），并吃掉这一下，不再设目的地；点自己的船、空海面照旧。
-func _quick_click(point: Vector2) -> void:
-	if not quick_pick or view == null or view.session == null:
-		return
-	var uid: int = fleet_at(point)
-	var hero: Fleet = view.session.ctx.state.player_fleet()
-	if uid < 0 or (hero != null and uid == hero.uid):
-		return
+## 点船：他国舰队开环，旗舰切换静止。港牌与选格保持原优先级。
+func _quick_target(point: Vector2) -> int:
+	if not quick_pick or view == null or view.session == null or view.controls.movement_blocked:
+		return -1
+	if view._pick != null or (view.port_labels != null and view.port_labels.hit_cell(point).x >= 0):
+		return -1
+	return fleet_at(point, true)
+
+
+## 仅 TravelInput 已验证的轻点可以使用扩展区，排队的目标也只消费一次。
+func _touch_tap(point: Vector2) -> bool:
+	if _quick_click(point):
+		return true
+	if _touch_port >= 0 and not view.controls.movement_blocked:
+		_tap_point = point
+	return false
+
+
+func take_touch_port(point: Vector2) -> Vector2i:
+	var active := _tap_point == point
+	_tap_point = Vector2.INF
+	if (
+		not active
+		or view.port_labels == null
+		or view.port_labels.hit_id(point, true) != _touch_port
+	):
+		return NO_CELL
+	if not landing.is_empty() or covered() or Hd2dSeaFleetPick.fleet_at(view, point) != null:
+		return NO_CELL
+	if (
+		not Hd2dSeaClick.village_at(view, point).is_empty()
+		or Hd2dSeaPortLabels.over_badge(view, point)
+		or _covered(point, GameHud.reserved_rects())
+	):
+		return NO_CELL
+	# 可通行的狭水道保留原先的地面拾取。
+	var cell := view.pick_cell(point)
+	if (
+		view.port_labels._terrain != null
+		and cell.x >= 0
+		and MoveRules.passable(view.port_labels._terrain, cell)
+		and Hd2dSeaPortLabels._throat(view.port_labels._terrain, cell)
+	):
+		return NO_CELL
+	return view.port_labels._cells[_touch_port]
+
+
+func _quick_click(point: Vector2, pressed_uid: int = -1) -> bool:
+	var uid: int = _quick_target(point)
+	if uid < 0 or (pressed_uid >= 0 and pressed_uid != uid):
+		return false
 	get_viewport().set_input_as_handled()
-	fleet_clicked.emit(uid, point)
+	var hero: Fleet = view.session.ctx.state.player_fleet()
+	if hero != null and hero.uid == uid:
+		view._pace.hold(view, not view._pace.tactical)
+	else:
+		fleet_clicked.emit(uid, point)
+	return true
 
 
 ## 侦察选格中屏幕点下的船：只认侦察框里的（含旗舰），框外或没在选格为 -1。
@@ -398,6 +525,11 @@ func _fill(reserved: Array[Rect2]) -> void:
 	overlay.ring = Rect2()
 	# 定稿帧 09：侦察选格时，鼠标停在框内的船上就给它套金圈（点下去就是查看这艘）。
 	var ringed: int = target_uid if target_uid >= 0 else scout_target(_pointer)
+	var pursuit: int = -1
+	if view.session != null and view.session.ctx != null:
+		pursuit = view.session.ctx.services.voyage.intercept_fleet_uid
+	if ringed < 0:
+		ringed = pursuit
 	if ringed >= 0:
 		var ship: Hd2dSeaShip = _ship(ringed)
 		if ship != null and ship.visible and not camera.is_position_behind(ship.position):
@@ -415,21 +547,27 @@ func _fill(reserved: Array[Rect2]) -> void:
 		# 3D 贴海面的旧标记缩成零（不改它的显隐，那由视图按寻路管），改由叠层画 N5 与航线虚线。
 		marker.scale = Vector3.ZERO
 		if view.session != null and view.session.ctx != null:
-			_route(marker, reserved)
+			if pursuit < 0:
+				_route(marker, reserved)
+	if pursuit >= 0 and ringed == pursuit and overlay.ring.has_area() and view.player != null:
+		var start: Vector2 = camera.unproject_position(view.player.position)
+		var end: Vector2 = overlay.ring.get_center()
+		var inset: float = minf(start.distance_to(end) * 0.3, overlay.ring.size.x * 0.45)
+		overlay.route = PackedVector2Array(
+			[start.move_toward(end, inset), end.move_toward(start, inset)]
+		)
 	overlay.highlight = Rect2()
 	var lit: int = listed_port if listed_port >= 0 else _hovered_port
-	# 定稿帧 06（N7）：高亮的名牌整块放大、提亮，外圈粗金框；其余名牌复原（主导 11-21 实拍核：原先只多一圈细线）。
+	# 牌面保持原宽，列表与鼠标共用同一个亮边或短线。
 	if view.port_labels != null:
-		for id: int in view.port_labels.plates:
-			var each: Control = view.port_labels.plates[id]
-			var on: bool = id == lit
-			each.pivot_offset = each.size * 0.5
-			each.scale = Vector2.ONE * (PLATE_LIT_SCALE if on else 1.0)
-			each.self_modulate = PLATE_LIT_TINT if on else Color.WHITE
-	var plate: Control = _plate(lit)
-	if plate != null:
-		var grown: Vector2 = plate.size * plate.scale
-		overlay.highlight = Rect2(plate.position + (plate.size - grown) * 0.5, grown)
+		for id: int in view.port_labels.shown_ids():
+			var each: Hd2dSeaPortLabels.Plate = view.port_labels.plates[id]
+			var on := id == lit
+			if each.lit != on:
+				each.lit = on
+				each.queue_redraw()
+			if on and each.is_visible_in_tree():
+				overlay.highlight = each.get_rect()
 	overlay.scout = PackedVector2Array()
 	overlay.scout_lines = PackedVector2Array()
 	if scout_origin != NO_CELL and scout_size > 0:
@@ -505,24 +643,6 @@ func _fill_scout(camera: Camera3D) -> void:
 
 
 ## 7. 港名牌避开 HUD 占用区：与贴顶的占用区重叠时推到它下面，与其余的重叠时推到它上面。
-func _avoid_plates(reserved: Array[Rect2]) -> void:
-	if view.port_labels == null or reserved.is_empty():
-		return
-	var height: float = overlay.size.y
-	for id: int in view.port_labels.shown_ids():
-		var plate: Control = _plate(id)
-		if plate == null:
-			continue
-		for rect: Rect2 in reserved:
-			var box: Rect2 = Rect2(plate.position, plate.size)
-			if not box.intersects(rect):
-				continue
-			if rect.get_center().y < height * 0.5:
-				plate.position.y = rect.end.y + PLATE_GAP
-			else:
-				plate.position.y = rect.position.y - plate.size.y - PLATE_GAP
-
-
 static func _covered(point: Vector2, reserved: Array[Rect2]) -> bool:
 	for rect: Rect2 in reserved:
 		if rect.has_point(point):

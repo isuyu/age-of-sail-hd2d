@@ -64,6 +64,7 @@ static func mark_refused(stage: Hd2dStage, point: Vector2) -> void:
 		return
 	var hit: Vector3 = origin + direction * (-origin.y / direction.y)
 	var mark: Label3D = Label3D.new()
+	mark.font = UiSkinHd.font(true)
 	mark.name = "ClickRefused"
 	mark.text = "×"
 	mark.modulate = Color(0.9, 0.2, 0.15)
@@ -81,6 +82,9 @@ static func mark_refused(stage: Hd2dStage, point: Vector2) -> void:
 
 ## 点中的人物所在格（屏幕上落在人物精灵身体范围内）；没有点中为 (-1, -1)。
 static func _actor_at(view: Hd2dCityView, point: Vector2) -> Vector2i:
+	# 与 CityActorRules.occupied 一致。夜间守卫由港务所剧情触发，不拦截地面和门。
+	if not view.walk.daylight:
+		return Vector2i(-1, -1)
 	var camera: Camera3D = view.stage.camera()
 	var best: Vector2i = Vector2i(-1, -1)
 	var best_distance: float = INF

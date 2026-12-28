@@ -1,4 +1,4 @@
-"""Read-only city hint indexes; D: defaults are local evidence, override with CLI paths."""
+"""Read-only city hint indexes; supply the input and evidence paths locally."""
 
 import argparse
 import hashlib
@@ -7,14 +7,8 @@ import struct
 from pathlib import Path
 
 p = argparse.ArgumentParser()
-p.add_argument("--input", type=Path, default=Path("D:/DK2/references/dos-chinese/game"))
-p.add_argument(
-    "--evidence",
-    type=Path,
-    default=Path(
-        "D:/DK2-Rebuild/artifacts/evidence/parallel-dos-message-map-hints/audit.json"
-    ),
-)
+p.add_argument("--input", type=Path, required=True)
+p.add_argument("--evidence", type=Path, required=True)
 p.add_argument("--ports", default="0:130")
 p.add_argument("--output", type=Path, required=True)
 a = p.parse_args()
@@ -65,9 +59,9 @@ for i in range(lo, hi):
     )
 out = dict(
     sources={
-        str(a.input / "MAIN.EXE"): sha(b),
-        str(a.input / "MESSAGE.DAT"): sha(m),
-        str(a.evidence): sha(a.evidence.read_bytes()),
+        "MAIN.EXE": sha(b),
+        "MESSAGE.DAT": sha(m),
+        a.evidence.name: sha(a.evidence.read_bytes()),
     },
     selectors=[
         dict(stable_id=f"CT3-PROMPT-SELECTOR:{i + 1}", file_offset=v + 0x5200)

@@ -4,10 +4,12 @@
 //   区块贴图按块内坐标（wpos − tile_off）取；噪声与地表纹理按世界坐标取，相邻块接得上。
 // - 散列用整数运算：世界坐标到 2160 格、再乘噪声频率也不失真（GPU 上基于 sin 的散列在大坐标下会丢掉细节）。
 // - 地貌档案参数（地表颜色、模式权重等）是预烘焙的逐格参数贴图 pg_*（12 套档案按世界地貌权重混合）。
-// - 只用 Mobile 与 Compatibility 渲染器也支持的特性（顶点取贴图、纹理数组、discard）。
+// - 只用 Mobile 与 Compatibility 渲染器也支持的特性（顶点取贴图、纹理数组）。
 shader_type spatial;
 
+#if CURRENT_RENDERER != RENDERER_MOBILE
 #include "hd2d_sea_lamps.gdshaderinc"
+#endif
 
 uniform sampler2DArray ground : source_color, filter_nearest_mipmap, repeat_enable;  // 层 = 群系 × 2 + 变体（原型 BIOMES 顺序）
 uniform sampler2DArray canopy_normal : hint_normal, filter_linear_mipmap, repeat_enable;
@@ -18,10 +20,10 @@ uniform bool river_on = false;
 uniform sampler2D pg_tint : source_color, filter_linear, repeat_disable;  // RGB land_tint，A beach_scale/10
 uniform sampler2D pg_a : source_color, filter_linear, repeat_disable;  // RGB land_a，A rock_ground
 uniform sampler2D pg_b : source_color, filter_linear, repeat_disable;  // RGB land_b，A desert_dunes
-uniform sampler2D pg_sand : source_color, filter_linear, repeat_disable;
-uniform sampler2D pg_ice_a : source_color, filter_linear, repeat_disable;
-uniform sampler2D pg_ice_b : source_color, filter_linear, repeat_disable;
-uniform sampler2D pg_rock : source_color, filter_linear, repeat_disable;
+uniform sampler2D pg_sand : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D pg_ice_a : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D pg_ice_b : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D pg_rock : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D pg_mode : filter_linear, repeat_disable;  // 地表模式 1–4 的权重（模式 0 = 1 − 合计）
 uniform vec2 region_size = vec2(320.0, 215.0);
 uniform float coast_range = 2.4;
@@ -55,6 +57,8 @@ uniform float zone_band = 0.8;
 varying vec3 wpos;
 varying vec3 wnrm;
 
+#include "hd2d_sea_ice.gdshaderinc"
+
 float hash(vec2 p) {
 	uvec2 q = uvec2(ivec2(floor(p)) + ivec2(65536));
 	uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u);
@@ -79,6 +83,8 @@ float hm(ivec2 t) {
 
 void vertex() {
 	vec2 l = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - tile_off.xz;
+	// 扇区只有平移。超出区块的格点折到最后一行/列，边界恰落在整数格，不改变内侧三角形。
+	VERTEX.xz += clamp(l, vec2(0.0), region_size) - l;
 	vec2 st = region_size / (hgrid - 1.0);
 	ivec2 t = ivec2(round(l / st));
 	VERTEX.y = hm(t);
@@ -87,9 +93,13 @@ void vertex() {
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
-vec3 layer(int b, vec2 uv) {
+vec3 layer(int b, vec2 uv, vec2 dx, vec2 dy) {
 	float v = step(0.5, vnoise(uv * 0.33 + (b == 0 ? 0.0 : float(b) * 7.13)));
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	return textureGrad(ground, vec3(uv * 0.5, float(b * 2) + v), dx, dy).rgb;
+#else
 	return texture(ground, vec3(uv * 0.5, float(b * 2) + v)).rgb;
+#endif
 }
 
 // 地表模式取色：0 森林底色（base）、1 雪原、2 沙丘、3 草原、4 水田。fixed_desert：非沙漠档案里的原版沙漠格混入固定沙色的比例
@@ -139,9 +149,6 @@ vec3 land_col(int mode, vec2 q, vec3 base, vec3 land_a, vec3 land_b, float fixed
 
 void fragment() {
 	vec2 lxz = wpos.xz - tile_off.xz;
-	if (any(lessThan(lxz, vec2(0.0))) || any(greaterThan(lxz, region_size))) {
-		discard;  // 扇区超出本块的部分（大西洋接缝处两块并排显示时不重叠）
-	}
 	vec2 puv = clamp(lxz / region_size, vec2(0.0), vec2(1.0));
 	vec4 t0 = texture(pg_tint, puv);
 	vec4 ta = texture(pg_a, puv);
@@ -163,6 +170,15 @@ void fragment() {
 	vec4 a = texture(biome, buv);
 	vec2 b = texture(coast, buv).rg;
 	vec2 q = wpos.xz;
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	// 在像素分支之前求导，给地表、树冠法线、岩石和沙滩传同一组 UV 梯度。
+	// Adreno 在分支中隐式选 mip 会把林间地表画成块状。
+	vec2 dx = dFdx(q) * 0.5;
+	vec2 dy = dFdy(q) * 0.5;
+#else
+	vec2 dx = vec2(0.0);
+	vec2 dy = vec2(0.0);
+#endif
 	if (zone_on) {
 		float edge = texture(zone_inland, (wpos.xz - tile_off.xz) / region_size).r + (vnoise(q * 0.45) - 0.5) * zone_band * 2.0;
 		float fw = smoothstep(zone_forest_from - zone_band, zone_forest_from + zone_band, edge);
@@ -172,7 +188,7 @@ void fragment() {
 		mw[3] = 1.0 - fw;
 		mw[4] = 0.0;
 	}
-	vec3 col = layer(0, q) * land_tint;
+	vec3 col = layer(0, q, dx, dy) * land_tint;
 	float cv = step(0.5, vnoise(q * 0.33));
 	// 沙漠格（原版 0x59）画沙丘；沙丘比例按沙漠层平滑过渡，阈值上叠低频噪声
 	float dz = smoothstep(0.25, 0.75, a.r + (vnoise(q * 0.7 + 3.0) - 0.5) * 0.3) * dunes;
@@ -185,11 +201,31 @@ void fragment() {
 	mw[4] *= keep;
 	vec3 base = col;
 	col = vec3(0.0);
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	// Adreno 上对局部数组动态取权重再分派多层噪声，近岸的片元开销极高。
+	// 固定下标让编译器消去每次调用中无关的地貌分支，保留权重阈值、累加顺序与纹理。
+	if (mw[0] > 0.004) {
+		col += mw[0] * base;
+	}
+	if (mw[1] > 0.004) {
+		col += mw[1] * land_col(1, q, base, land_a, land_b, fixed_desert);
+	}
+	if (mw[2] > 0.004) {
+		col += mw[2] * land_col(2, q, base, land_a, land_b, fixed_desert);
+	}
+	if (mw[3] > 0.004) {
+		col += mw[3] * land_col(3, q, base, land_a, land_b, fixed_desert);
+	}
+	if (mw[4] > 0.004) {
+		col += mw[4] * land_col(4, q, base, land_a, land_b, fixed_desert);
+	}
+#else
 	for (int mi = 0; mi < 5; mi++) {
 		if (mw[mi] > 0.004) {
 			col += mw[mi] * land_col(mi, q, base, land_a, land_b, fixed_desert);
 		}
 	}
+#endif
 	float rg = rock_ground * smoothstep(0.35, 0.75, a.g + (vnoise(q * 1.9) - 0.5) * 0.35);
 	// 离岸距离（格）。烘焙贴图在陆地遮罩外（海里）写的是 0，按线性插值取时，水边每格 8 像素的阶梯处会从“贴水”
 	// 跳成“离岸很远”，斜着走的海岸上沙滩断成一排锯齿（用户 2026-10-21）。水边 0.27 格以内改按地形高度反推：
@@ -201,17 +237,24 @@ void fragment() {
 		cd = mix(cd_h, max(cd, cd_h), smoothstep(0.18, 0.27, cd_h));
 	}
 	if (canopy_lit && cd > 0.72 && mw[0] >= 0.5 && rg < 0.5) {
+#if CURRENT_RENDERER == RENDERER_MOBILE
+		vec3 nm = textureGrad(canopy_normal, vec3(q * 0.5, cv), dx, dy).rgb * 2.0 - 1.0;
+#else
 		vec3 nm = texture(canopy_normal, vec3(q * 0.5, cv)).rgb * 2.0 - 1.0;
+#endif
 		vec3 nw = normalize(wnrm + vec3(nm.x, 0.0, nm.y) * canopy_strength / max(nm.z, 0.2));
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	}
-	vec3 rk3 = layer(3, q);
-	col = mix(col, vec3(dot(rk3, vec3(0.3, 0.5, 0.2))) * rock_tint, rg);
+	vec3 rk3 = vec3(0.0);
+	if (rg > 0.004 || slope_rock > 0.0) {
+		rk3 = layer(3, q, dx, dy);
+		col = mix(col, vec3(dot(rk3, vec3(0.3, 0.5, 0.2))) * rock_tint, rg);
+	}
 	// 海岸：水边 → 宽窄不一的沙滩 → 橄榄色草地 → 参差的林缘（照效果图 A0）
 	if (cd < coast_range) {
 		float ws = (0.05 + 0.12 * smoothstep(0.3, 0.8, vnoise(q * 0.9))) * beach_scale + (vnoise(q * 9.0) - 0.5) * 0.03;
 		float wg = ws + 0.04 + 0.16 * vnoise(q * 1.3 + 4.0) + (vnoise(q * 11.0) - 0.5) * 0.05;
-		vec3 sand_c = mix(layer(4, q) * vec3(1.0, 0.92, 0.75), vec3(0.62, 0.5, 0.3), 0.45) * sand_tint;
+		vec3 sand_c = mix(layer(4, q, dx, dy) * vec3(1.0, 0.92, 0.75), vec3(0.62, 0.5, 0.3), 0.45) * sand_tint;
 		vec3 grass_c = mix(vec3(0.06, 0.1, 0.025), vec3(0.11, 0.14, 0.04), vnoise(q * 6.0)) * (0.8 + 0.4 * vnoise(q * 23.0));
 		if (cd < ws) {
 			col = sand_c * mix(0.78, 1.0, smoothstep(0.0, 0.06, cd));
@@ -221,22 +264,8 @@ void fragment() {
 	}
 	// 浮冰（原版 0x51）：一块块白色冰板，板间蓝灰裂缝
 	if (b.g > 0.5) {
-		vec2 g = q * 0.75;
-		vec2 ig = floor(g);
-		float md = 9.0;
-		float md2 = 9.0;
-		for (int yy = -1; yy <= 1; yy++) {
-			for (int xx = -1; xx <= 1; xx++) {
-				vec2 c2 = ig + vec2(float(xx), float(yy));
-				vec2 pnt = c2 + vec2(hash(c2), hash(c2 + 7.7));
-				float dd = length(g - pnt);
-				if (dd < md) { md2 = md; md = dd; } else if (dd < md2) { md2 = dd; }
-			}
-		}
-		float crack = 1.0 - smoothstep(0.1 + 0.08 * hash(ig), 0.2 + 0.08 * hash(ig), md2 - md);
-		col = mix(ice_b, ice_a, vnoise(q * 3.0));
-		col *= 1.0 + 0.08 * (1.0 - smoothstep(0.2, 0.34, md2 - md));
-		col = mix(col, vec3(0.01, 0.07, 0.17), crack);
+		vec3 plate = mix(ice_b, ice_a, snow(q, 3.0));
+		col = ice_plate(q, 0.0, plate, vec3(0.01, 0.07, 0.17));
 	}
 	if (slope_rock > 0.0 || slope_shade > 0.0) {
 		float sl = 1.0 - clamp(wnrm.y, 0.0, 1.0);
@@ -253,9 +282,11 @@ void fragment() {
 		col = mix(col, col * vec3(0.58, 0.56, 0.48), rb * 0.55);
 	}
 	ALBEDO = col;
+#if CURRENT_RENDERER != RENDERER_MOBILE
 	if (lamp_count > 0) {
 		EMISSION = col * lamp_light(wpos, normalize(wnrm));
 	}
+#endif
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.1;
 }

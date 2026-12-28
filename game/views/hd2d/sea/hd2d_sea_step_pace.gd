@@ -9,10 +9,8 @@
 # 补走（RC-180）：补间走完后要等规则结算下一 tick（主线程几毫秒到几十毫秒，慢机器更久），下一段补间才开始，
 # 这段时间船停着，连续航行看上去一顿一顿。接得上的下一段（起点就是上一段终点）开头把这段停顿补走（carry），
 # 画面船速连续，只多掉帧、不停船。超过 CARRY_MAX 秒的停顿（菜单、对话、读档）不补。
-# 匀速航行（DEC-AUTOPILOT-PACE，2026-11-14 用户定）：原来无输入步（自动航行、按航向漂航）先原地等“海上速度”的
-# idle 秒再用 step 秒走一格，画面走 0.2 秒停 0.5 秒。现在无输入步当帧交出：点了目的地的自动航行与按住方向键同速
-# （tick = step）；松手漂航补间匀速走完整个周期（tick = step + idle），“海上速度”照旧调漂航快慢。这一 tick 没有补间
-# （规则没发移动事件）时由 idle_wait 补足剩下的等待，tick 间隔照旧。节奏切换时船速不跳：段首速度接上段末速度（Hermite）。
+# 匀速航行：按住方向键与有目标航行每拍 step，松手漂航的额外时长随倍率缩放并均摊进补间。
+# 仅当规则没发移动事件时由 idle_wait 补足剩余周期。切换节奏时段首速度接上段末速度（Hermite）。
 class_name Hd2dSeaStepPace
 extends RefCounted
 
@@ -28,8 +26,16 @@ const CARRY_MAX: float = 0.2
 ## 画面终点取最近几 tick 规则位置的平均（见 goal_for）
 const TRAIL_TICKS: int = 4
 
+## 进入海面后只等第一条主动指令，不用空拍唤醒。
+var await_first_action: bool = false
+var refreshes: int = 0
+## 进海时已保存的自动航线不算新指令；进入之后启用自动航行才唤醒待命。
+var auto_on_entry: bool = false
 ## 本 tick 的画面周期（秒，0 为还没交过命令；_tick_usec 为交出命令的时刻，微秒）
 var tick: float = 0.0
+## 战术静止与临时开环独立；保留海面节点的动画和下一条航行输入。
+var tactical: bool = false
+var ring_open: bool = false
 ## 航迹与船首浪的速度比（0–1）
 var wake: float = 0.0
 ## 画面位置减规则位置（米）；截断时记下，规则移动后逐 tick 衰减到零。
@@ -38,6 +44,12 @@ var offset: Vector3 = Vector3.ZERO
 var catch_up: bool = false
 ## 本次视图会话截断的次数（用例核对每次输入最多提前 1 个 tick）
 var cuts: int = 0
+var _view: Hd2dSeaView
+## 同一步的两个投影事件共用首次刷新，独立的移动仍即时处理。
+var _event_frame: int = -1
+var _moved_first: bool = false
+var _step_key: Array = []
+var _wind_and_current: Vector4i
 ## 上一次给出终点时的规则位置
 var _rule: Vector3 = Vector3.INF
 ## 正常一 tick 的画面船速（米/秒），追赶段按它折算时长
@@ -56,6 +68,85 @@ var _trail: Array[Vector3] = []
 var _m0: float = 1.0
 var _segment_speed: float = 0.0
 var _end_speed: float = -1.0
+
+
+## FB1 #7：沿用存档 0..10。前半段保留每级 0.1 秒，默认档 5 之后每级 0.3 秒，最慢额外 2 秒。
+static func delay_seconds(sea_delay: int) -> float:
+	var level: int = clampi(sea_delay, 0, 10)
+	return mini(level, 5) * 0.1 + maxi(level - 5, 0) * 0.3
+
+
+func _init(view: Hd2dSeaView = null) -> void:
+	_view = view
+
+
+## 有目标与手控同速，只有无目标漂航叠加随倍率缩放的延迟。关动画沿用原始等待。
+func auto_duration(view: Hd2dSeaView, has_target: bool) -> float:
+	var speed := view.effective_animation_speed()
+	if speed <= 0.0:
+		return view.idle_seconds()
+	if has_target:
+		return view.step_duration()
+	return view.step_duration() + view.idle_seconds() / maxf(speed, 1.0)
+
+
+## 补间结束后先接排队的命令，再依航行状态决定下一拍的周期。
+func _wait_input(result: SeaCommand, owner: FlowContext, free: bool, blocked: bool) -> SeaCommand:
+	var view := _view
+	var controls := view.controls
+	var voyage := owner.state.voyage
+	controls.waiting = true  # 先开等待：补间中排队的按键、点击先刷出，再轮到无输入步（_arm_idle）
+	if voyage.auto_navigation and not auto_on_entry:
+		await_first_action = false
+	if not await_first_action:
+		var wait: float = idle_wait(view.clock.now_usec())
+		view._arm_idle(
+			(
+				maxf(view.idle_seconds(), Hd2dSeaView.PAUSED_RECHECK_SECONDS)
+				if controls.paused or blocked
+				else wait
+			)
+		)
+	while true:
+		controls.waiting = true
+		var answer: Array = await controls.answered
+		if not view._active or view.session.ctx != owner:
+			result.cancelled = true
+			return result
+		if answer[0] == &"idle":
+			if frozen() or await_first_action or answer[1] != view._idle_token:
+				continue
+			if controls.paused or controls.movement_blocked:
+				pause_gap()
+				view._arm_idle(maxf(view.idle_seconds(), Hd2dSeaView.PAUSED_RECHECK_SECONDS))
+				continue
+			# 自动航行与松手漂航都在补间里走完整个周期，步间不另等。
+			controls.waiting = false
+			begin_tick(auto_duration(view, voyage.auto_navigation), view.clock.now_usec())
+			controls.steering.drift(result, view._heading, voyage)
+			return result
+		if answer[0] not in Hd2dSeaClick.SEA_ACTIONS:
+			continue
+		view.seam.observe()
+		view._idle_token += 1
+		result.action = answer[0]
+		result.value = answer[1]
+		if result.action in [&"move", &"destination", &"stop", &"landing", &"port_call"]:
+			hold(view, false)
+		# 跨段首步由 view.seam.aim 同步发出，observe 后远目标仍在，不能套手动转舵。
+		var manual: bool = result.action == &"move" and not view.seam.active()
+		var seconds := view.step_duration()
+		if view.seam.active() or result.action in [&"destination", &"menu"]:
+			var targeted := result.action != &"menu" or voyage.auto_navigation
+			seconds = auto_duration(view, targeted)
+		begin_input(seconds, view.clock.now_usec(), free and manual)
+		if manual:
+			controls.steering.manual(result, view._heading, controls.sea_goal(result.value), voyage)
+		elif controls.steering.enabled:
+			controls.release_held()
+		return result
+
+	return result
 
 
 ## 截断：船停在 shown，当时这段补间的终点是 goal（规则位置加上原来的偏移）。
@@ -129,8 +220,9 @@ func begin_input(seconds: float, now_usec: int, free: bool) -> void:
 	begin_tick(period(seconds) if free and catch_up else seconds, now_usec)
 
 
-## 交出一 tick 的命令：记下这一 tick 的画面周期 seconds（无输入步为 step + idle，其余为 step）。
+## 交出一 tick 的命令：记下这一 tick 的完整画面周期 seconds。
 func begin_tick(seconds: float, now_usec: int) -> void:
+	await_first_action = false
 	tick = seconds
 	_tick_usec = now_usec
 	_tweened = false
@@ -202,7 +294,95 @@ func pause_gap() -> void:
 	_waited = 0.0
 
 
+func hold(view: Hd2dSeaView, value: bool) -> void:
+	if tactical == value:
+		return
+	tactical = value
+	pause_gap()
+	if value:
+		view.controls.release_held(true)
+		if view._tween != null and view._tween.is_running():
+			# 暂停时仍须接收方向键、点水与侧栏命令，不能让输入协程等在冻结的补间上。
+			cut(view.player.position, view._tween_goal)
+			view._cancel_animation()
+	else:
+		await_first_action = false
+	sync_hold(view)
+
+
+func frozen() -> bool:
+	return tactical or ring_open
+
+
+func sync_hold(view: Hd2dSeaView) -> void:
+	var stopped: bool = frozen()
+	if view._tween != null and view._tween.is_valid():
+		view._tween.set_speed_scale(0.0 if stopped else 1.0)
+	view.fleets.process_mode = Node.PROCESS_MODE_DISABLED if stopped else Node.PROCESS_MODE_INHERIT
+	if view.controls.is_waiting() and not await_first_action:
+		if stopped:
+			view._idle_token += 1
+		else:
+			view._arm_idle(0.0)
+
+
+## 移动立即起补间，日历推进后的视窗事件只补齐本拍改变的投影。单独事件仍同步刷新。
+func refresh_event(view: Hd2dSeaView, moved: bool) -> void:
+	if view.session == null or view.session.ctx == null or view.stage == null:
+		return
+	var ctx := view.session.ctx
+	var ship := ctx.state.player_fleet()
+	var voyage := ctx.state.voyage
+	var weather := Vector4i(
+		voyage.wind_direction, voyage.wind_speed, voyage.current_direction, voyage.current_speed
+	)
+	var key: Array = [
+		ctx.get_instance_id(),
+		ship.uid,
+		ship.world_x,
+		ship.world_y,
+		ship.heading,
+		ship.fraction_x,
+		ship.fraction_y
+	]
+	var frame := Engine.get_process_frames()
+	if frame != _event_frame or _moved_first == moved or key != _step_key:
+		_event_frame = frame
+		_moved_first = moved
+		_step_key = key
+		_wind_and_current = weather
+		refreshes += 1
+		view.refresh(not moved)
+		return
+	_event_frame = -1
+	var world: WorldService = ctx.services.world
+	# 日历推进可能切换风向或异常天气。补齐天气和旗帜，仍只搭建一次地面与旗舰。
+	var kind := world.sea_weather()
+	view.sync_storm_pace(kind)
+	var changed := view._weather != kind
+	if changed or weather != _wind_and_current:
+		view._weather = kind
+		view.ground.set_weather(kind, voyage.wind_direction, voyage.wind_speed)
+		view.wind.sync(voyage, view.ground.surface, view.fleets, view._position)
+	view._update_daylight(0.0)
+	if changed:
+		view._apply_fog()
+	view.weather_fx.set_weather(view._weather, view.daylight.night_amount() > 0.5)
+	if view.origin != world.sea_origin:
+		view.origin = world.sea_origin
+		view._camera.aim(view.origin, view._position, view.cell_size)
+		view.fleets.sync(world)
+	view.villages.sync_state(ctx.state)
+	view._update_destination()
+	view._update_port_labels()
+
+
 func reset() -> void:
+	if is_instance_valid(_view):
+		_view.sync_storm_pace(&"clear")
+	_event_frame = -1
+	tactical = false
+	ring_open = false
 	wake = 0.0
 	offset = Vector3.ZERO
 	catch_up = false

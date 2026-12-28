@@ -143,21 +143,29 @@ static func box(art: ArtResolver, id: StringName) -> StyleBoxTexture:
 static func _scaled_texture(source: Texture2D, ratio: float, linear: bool = false) -> Texture2D:
 	if source == null or is_equal_approx(ratio, 1.0):
 		return source
+	var target := Vector2i(
+		maxi(1, roundi(source.get_width() * ratio)), maxi(1, roundi(source.get_height() * ratio))
+	)
+	return scaled_to(source, target, linear)
+
+
+static func scaled_to(source: Texture2D, target: Vector2i, linear: bool) -> Texture2D:
 	if not is_equal_approx(_texture_factor, UiScale.factor):
 		_texture_factor = UiScale.factor
 		_scaled_textures.clear()
 		_scaled_sources.clear()
-	var key: String = "%d:%s:%s" % [source.get_instance_id(), ratio, linear]
+	var key: String = "%d:%s:%s" % [source.get_instance_id(), target, linear]
 	if _scaled_textures.has(key):
 		return _scaled_textures[key]
 	var pixels: Image = source.get_image()
 	if pixels == null or pixels.is_empty():
 		return source
+	# 无头后端可返回源图本身，只在缓存未命中时复制并重采样。
 	pixels = pixels.duplicate() as Image
+	if pixels.is_compressed():
+		pixels.decompress()
 	pixels.resize(
-		maxi(1, roundi(pixels.get_width() * ratio)),
-		maxi(1, roundi(pixels.get_height() * ratio)),
-		Image.INTERPOLATE_LANCZOS if linear else Image.INTERPOLATE_NEAREST
+		target.x, target.y, Image.INTERPOLATE_LANCZOS if linear else Image.INTERPOLATE_NEAREST
 	)
 	var scaled: ImageTexture = ImageTexture.create_from_image(pixels)
 	_prune_scaled()
@@ -212,15 +220,7 @@ static func facility_frame(source: StyleBoxTexture, scale: float) -> StyleBoxTex
 	# 原图已按 basis 倍绘制，只按倍率缩放。
 	var ratio: float = scale / basis
 	if original != null:
-		var image: Image = original.get_image()
-		if image != null and not image.is_empty():
-			image = image.duplicate() as Image
-			image.resize(
-				maxi(1, roundi(image.get_width() * ratio)),
-				maxi(1, roundi(image.get_height() * ratio)),
-				Image.INTERPOLATE_LANCZOS if linear else Image.INTERPOLATE_NEAREST
-			)
-			result.texture = ImageTexture.create_from_image(image)
+		result.texture = _scaled_texture(original, ratio, linear)
 	for side: int in 4:
 		result.set_texture_margin(side, roundi(margins[side] * ratio))
 	return result

@@ -127,13 +127,7 @@ func _owned_ports(ctx: FlowContext, owner: int, capital: int) -> Array[int]:
 func test_month_end_and_midnight_chains_run_in_contract_order() -> void:
 	assert_eq(PeriodicFlow.DAILY_STEPS, MIDNIGHT_STEPS)
 	assert_eq(PeriodicFlow.MONTHLY_STEPS, MONTH_STEPS)
-	var ctx: FlowContext = _context()
-	_seven_nations(ctx)
-	_fame(ctx)
-	# 船员与补给充足，避免日结补给分支弹出与国家子链无关的提示。
-	ctx.state.player_fleet().ships[0].crew = 10
-	ctx.state.inventories[0].water = 1000
-	ctx.state.inventories[0].food = 1000
+	var ctx: FlowContext = _month_context()
 	ctx.state.calendar.month = 0
 	ctx.state.calendar.day = 30
 	ctx.state.calendar.tick = 71
@@ -156,6 +150,7 @@ func test_month_end_and_midnight_chains_run_in_contract_order() -> void:
 	assert_eq(
 		[ctx.state.calendar.month, ctx.state.calendar.day, ctx.state.calendar.tick], [1, 0, 0]
 	)
+	await _check_permit_expiry()
 
 
 ## ACC-M08-NATION-C03
@@ -729,3 +724,42 @@ func test_month_chain_save_load_continues_identically() -> void:
 	assert_eq(result.kind, FlowResult.Kind.OK)
 	assert_ne(first.state.rng.main.seed_state, seed, "第二个月确有随机消费")
 	assert_eq(loaded.to_dict(), first.state.to_dict(), "读档后继续与不存档继续逐字段一致")
+
+
+func _month_context() -> FlowContext:
+	var ctx: FlowContext = _context()
+	_seven_nations(ctx)
+	_fame(ctx)
+	# 船员与补给充足，避免日结补给分支弹出与国家子链无关的提示。
+	ctx.state.player_fleet().ships[0].crew = 10
+	ctx.state.inventories[0].water = 1000
+	ctx.state.inventories[0].food = 1000
+	return ctx
+
+
+func _check_permit_expiry() -> void:
+	for month: int in [2, 8]:
+		var ctx: FlowContext = _month_context()
+		var bag: Array[int] = ctx.state.party.item_ids
+		bag.fill(-1)
+		bag[0] = 35
+		bag[1] = 36
+		bag[2] = 41
+		bag[3] = 35
+		bag[-1] = 40
+		var clock: Calendar = ctx.state.calendar
+		clock.month = month
+		clock.day = 30 if month == 2 else 29
+		clock.tick = 71
+		var result: FlowResult = await ctx.services.calendar.run_advance(
+			ctx, ActionCost.make(ActionCost.Kind.CUSTOM, 1, &"test.permits")
+		)
+		assert_eq(result.kind, FlowResult.Kind.OK)
+		assert_eq([clock.month, clock.day, clock.tick], [month + 1, 0, 0])
+		assert_eq([bag[0], bag[1], bag[2], bag[3], bag[-1]], [-1, -1, 41, -1, -1])
+		ctx.services.economy.expire_world_permits()
+		var expired: Array = []
+		for event: GameEvent in ctx.events.history():
+			if event.type == &"economy.permits_expired":
+				expired.append(event.data.nations)
+		assert_eq(expired, [[0, 1, 5]], "重复证件合并，空包不通知")

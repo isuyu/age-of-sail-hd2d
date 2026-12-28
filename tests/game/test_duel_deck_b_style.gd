@@ -132,7 +132,7 @@ func test_top_right_parts_and_verdict_clear_each_other() -> void:
 	var fan_end: float = HdDuelDeckFoe.FAN.end.x
 	assert_lt(fan_end, HdDuelDeckBoard.USED_AT.x, "对手牌背扇形在已出木框左侧，留空（第二批 1）")
 	assert_gte(HdDuelDeckBoard.USED_AT.y, HdDuelDeckFrame.BAND.end.y, "已出在底板之下")
-	assert_lt(HdDuelDeckBoard.MOMENTUM_AT.y + 40.0, HdDuelDeckFrame.BAND.end.y, "气势飘带收在底板内")
+	assert_eq(HdDuelDeckBoard.MOMENTUM_AT.y, HdDuelDeckFoe.FAN.position.y, "气势和手牌同排")
 
 
 func test_long_name_shrinks_to_fit() -> void:

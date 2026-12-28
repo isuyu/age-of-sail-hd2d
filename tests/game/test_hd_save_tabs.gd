@@ -7,7 +7,7 @@ func after_each() -> void:
 	await super.after_each()
 
 
-func _open(load_only: bool, saving: bool = false) -> GameUi:
+func _open(load_only: bool, saving: bool = false, valid_slot: int = -1) -> GameUi:
 	HdSaveLayout.load_only = load_only
 	var host: GameUi = GameUi.new()
 	host.text_service = TextService.load_from("res://content/text")
@@ -20,9 +20,27 @@ func _open(load_only: bool, saving: bool = false) -> GameUi:
 	for index: int in 7:
 		spec.options.append(MenuOption.make(index, TextRef.ui("save.empty_slot", [index + 1])))
 		spec.slots.append(SaveSlotStatus.new())
+	if valid_slot >= 0:
+		spec.initial_focus = 0
+		var slot := spec.slots[valid_slot]
+		slot.exists = true
+		slot.valid = true
+		slot.info = SaveSlotInfo.new()
+		slot.info.date = GameDate.new()
+		spec.options[valid_slot].label = TextRef.ui("save.slot", [valid_slot + 1])
 	host.choose(spec)
 	await wait_process_frames(4)
 	return host
+
+
+func test_first_valid_save_after_empty_page_is_visible_on_open() -> void:
+	var host := await _open(true, false, 4)
+	var list := host._slot_list
+	var first := list._all_buttons[4]
+	assert_true(first.has_focus())
+	assert_eq(list._row_scroll.scroll_vertical, 0, "单档不按前面的空槽留白")
+	assert_true(list._row_scroll.get_global_rect().encloses(first.get_global_rect()))
+	host.cancel()
 
 
 func test_title_load_shows_only_load_mode() -> void:
@@ -73,4 +91,30 @@ func test_valid_slot_shows_real_thumbnail_and_medallion() -> void:
 	assert_true(row.get_global_rect().encloses(medal.get_global_rect()))
 	assert_lt(thumb.get_global_rect().end.x, medal.get_global_rect().position.x)
 	assert_false(list._all_buttons[1].has_node(^"HdRow/ThumbFrame"))
+	host.cancel()
+
+
+func test_three_automatic_saves_ignore_empty_manual_slots_and_page_padding() -> void:
+	var host := await _open(true)
+	var list := host._slot_list
+	for index: int in range(4, 7):
+		var slot := list._spec.slots[index]
+		slot.exists = true
+		slot.valid = true
+		slot.info = SaveSlotInfo.new()
+		slot.info.date = GameDate.new()
+		list._spec.options[index].label = TextRef.ui(
+			"save.summary", [TextRef.ui("save.auto_slot", [index - 3]), "若昂", 1522, 5, 17, "里斯本"]
+		)
+	list.refresh_ui_scale()
+	await wait_process_frames(5)
+	list._row_scroll.scroll_vertical = 100000
+	await wait_process_frames(2)
+	assert_eq(list.page_count(), 1)
+	assert_eq(list.buttons.size(), 3)
+	assert_eq(list._row_scroll.scroll_vertical, 0)
+	assert_false(list._row_scroll.get_v_scroll_bar().visible)
+	for row: Button in list.buttons:
+		assert_true(list._row_scroll.get_global_rect().encloses(row.get_global_rect()))
+		assert_false((row.get_node(^"HdRow/ThumbFrame") as Control).visible)
 	host.cancel()

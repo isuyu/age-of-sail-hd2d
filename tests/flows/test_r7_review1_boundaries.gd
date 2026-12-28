@@ -53,6 +53,8 @@ func test_cached_arrival_has_no_stock_miss_diagnostic() -> void:
 	var cached: UsedShipStock = ctx.state.used_ship_stock[1]
 	Diagnostics.clear()
 	assert_eq(await ctx.services.voyage.port_call(ctx), 1)
+	var card := (ctx.ui._interaction as ScriptedInteraction).confirm_cards[0]
+	assert_eq(card.caption.id, PortInfoCard.ownership(ctx, 1).id)
 	assert_same(ctx.state.used_ship_stock[0], cached)
 	assert_eq(cached.ship_type_ids, [0, -1, -1, -1, -1])
 	assert_eq(diagnostic_count(&"voyage.arrival_stock_adaptation_pending"), 0)
@@ -98,6 +100,7 @@ func test_supply_port_awards_experience_without_touching_stock() -> void:
 	var before: Dictionary = stock.to_dict()
 	Diagnostics.clear()
 	assert_eq(await ctx.services.voyage.port_call(ctx), 100)
+	assert_null((ctx.ui._interaction as ScriptedInteraction).confirm_cards[0].caption)
 	assert_eq(ctx.state.person(0).nav_exp, 8)
 	assert_eq(ctx.state.used_ship_stock.size(), 1)
 	assert_same(ctx.state.used_ship_stock[0], stock)

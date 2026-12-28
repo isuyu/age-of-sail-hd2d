@@ -1,30 +1,35 @@
 # 需求：REQ-M05-NAV、REQ-M08-EXPLORE   验收：ACC-M05-NAV、ACC-M08-EXPLORE、ACC-X-SAVE-RECOVER
 extends GutTest
 
+var scripted: ScriptedInteraction
 
-func context(answers: Array[Dictionary]) -> FlowContext:
+
+func context(answers: Array[Dictionary], port_id: int = 1) -> FlowContext:
 	var data: GameData = GameData.load_from(SyntheticData.write_package())
 	var state: GameState = GameState.from_dict(data.initial_state())
 	var raw: PackedByteArray = []
 	raw.resize(10000)
-	raw[40 * 100 + 42] = 0x74
+	raw[40 * 100 + 42] = 0x74 if port_id == 1 else 0x78
 	data._world_map = WorldMapDef.new(100, 100, raw)
-	data.rows_for_test(&"ports")[1]["world_x"] = 42
-	data.rows_for_test(&"ports")[1]["world_y"] = 40
-	state.port_locations[1].known = true
+	data.rows_for_test(&"ports")[port_id]["world_x"] = 42
+	data.rows_for_test(&"ports")[port_id]["world_y"] = 40
+	state.port_locations[port_id].known = true
 	state.player_fleet().world_x = 40
 	state.player_fleet().world_y = 40
 	state.world.current_port_id = -1
 	state.party.person_ids.fill(-1)
 	state.rng.main.set_trace(true)
 	var events: EventBus = EventBus.new()
-	return FlowContext.new(
-		state,
-		data,
-		ScriptedInteraction.new(answers, fail_test),
-		events,
-		Services.for_state(state, data, events)
-	)
+	scripted = ScriptedInteraction.new(answers, fail_test)
+	return FlowContext.new(state, data, scripted, events, Services.for_state(state, data, events))
+
+
+func _summaries(ctx: FlowContext) -> Array[Dictionary]:
+	var summaries: Array[Dictionary] = []
+	for event: GameEvent in ctx.events.history():
+		if event.type == &"fleet.port_nav_level_up_summary":
+			summaries.append(event.data)
+	return summaries
 
 
 ## R7:M05-NAV-C36：缺失奖励、错用线性或将post普通槽套双倍均须失败。
@@ -42,6 +47,7 @@ func test_arrival_awards_hero_then_roster_square_experience() -> void:
 	assert_eq(ctx.state.person(0).nav_exp, 8)
 	assert_eq(ctx.state.person(7).nav_exp, 8)
 	assert_eq(ctx.state.person(3).nav_exp, 4)
+	assert_true(_summaries(ctx).is_empty())
 	assert_eq(ctx.rng.main.trace().size(), 0)
 
 
@@ -117,8 +123,7 @@ func test_arrival_caps_and_zero_days_do_not_draw_when_not_leveling() -> void:
 ## R7:M05-NAV-C38：跨多级只抽7次且主角先于原名册7、3，不按ID排序。
 func test_leveling_order_keeps_seven_draws_per_person_even_at_attribute_cap() -> void:
 	var answers: Array[Dictionary] = [{"expect": "confirm:ui:voyage.enter_port", "choose": 1}]
-	for index: int in 3:
-		answers.append({"expect": "show_text:ui:fleet.nav_level_up"})
+	answers.append({"expect": "show_text:ui:fleet.nav_level_up"})
 	var ctx: FlowContext = context(answers)
 	ctx.state.party.days_at_sea = 10
 	ctx.state.party.person_ids[0] = 7
@@ -138,9 +143,88 @@ func test_leveling_order_keeps_seven_draws_per_person_even_at_attribute_cap() ->
 	for event: GameEvent in ctx.events.history():
 		if event.type == &"fleet.level_up":
 			levels.append(event.data.id)
+			var kind: StringName = event.data.kind
+			var gained: int = event.data.levels
+			var abilities: Dictionary = event.data.abilities
+			assert_eq(kind, &"navigation")
+			assert_eq(gained, 2)
+			assert_eq(abilities, {})
+			assert_eq(event.data.has("source"), levels.size() > 1)
+		elif event.type == &"fleet.port_nav_level_up_summary":
+			assert_eq(levels, [0, 7, 3], "汇总晚于全部逐人成长事件")
+	assert_eq(scripted.texts.size(), 1, "只有主角升级等键")
+	assert_eq(scripted.portraits.size(), 4, "靠港与主角各开关一次参谋立绘")
+	assert_eq(_summaries(ctx), [{"mate_count": 2, "total_levels": 4}])
 	assert_eq(levels, [0, 7, 3])
 	assert_eq(ctx.state.person(0).nav_level, 3)
 	assert_eq(ctx.state.person(0).nav_exp, 50)
+
+
+func test_single_mate_summary_on_supply_port_and_landing_port_pick() -> void:
+	for port_id: int in [100, 1]:
+		var answers: Array[Dictionary] = []
+		if port_id == 1:
+			answers.append({"expect": "pick_on_map:voyage.landing", "choose": 2})
+		answers.append({"expect": "confirm:ui:voyage.enter_port", "choose": 1})
+		var ctx: FlowContext = context(answers, port_id)
+		ctx.state.party.days_at_sea = 10
+		ctx.state.person(0).nav_level = 100
+		ctx.state.party.person_ids[5] = 7
+		var mate: Person = ctx.state.person(7)
+		mate.post = Person.Post.CAPTAIN
+		mate.nav_level = 1
+		mate.nav_exp = 0
+		var waits: Array[int] = []
+		ctx.sfx_wait = func(irq: int) -> void: waits.append(irq)
+		if port_id == 1:
+			(ctx.services.world as WorldService).sea_origin = Vector2i(29, 29)
+			var result: FlowResult = await SeaLandingFlow.run(ctx, ctx.services.voyage)
+			assert_eq(result.kind, FlowResult.Kind.OK)
+		else:
+			assert_eq(await ctx.services.voyage.port_call(ctx), port_id)
+		assert_eq(ctx.state.world.current_port_id, port_id)
+		assert_eq(mate.nav_level, 3)
+		assert_eq(mate.nav_exp, 50)
+		assert_eq(_summaries(ctx), [{"mate_count": 1, "total_levels": 2}])
+		assert_true(waits.is_empty())
+		assert_eq(ctx.rng.main.trace().size(), 7)
+		var last: GameEvent = ctx.events.history().back()
+		assert_eq(last.type, &"voyage.arrived")
+
+
+func test_full_roster_only_one_summary_preserves_all_growth_draws() -> void:
+	var ctx: FlowContext = context([{"expect": "confirm:ui:voyage.enter_port", "choose": 1}])
+	ctx.state.party.days_at_sea = 10
+	ctx.state.person(0).nav_level = 100
+	var count: int = ctx.state.party.person_ids.size()
+	assert_eq(count, RosterRules.CAPACITY)
+	for slot: int in count:
+		var mate: Person = ctx.state.person(count - slot)
+		ctx.state.party.person_ids[slot] = mate.id
+		mate.nav_level = 1
+		mate.nav_exp = 0
+		mate.post = Person.Post.ACCOUNTANT
+	assert_eq(await ctx.services.voyage.port_call(ctx), 1)
+	assert_true(scripted.texts.is_empty())
+	assert_eq(scripted.portraits.size(), 2, "仅靠港询问开关立绘")
+	assert_eq(_summaries(ctx), [{"mate_count": count, "total_levels": count}])
+	var order: Array[int] = []
+	for event: GameEvent in ctx.events.history():
+		if event.type == &"fleet.level_up":
+			order.append(event.data.id)
+			var source: StringName = event.data.source
+			assert_eq(source, &"port_mate_navigation")
+	assert_eq(order, ctx.state.party.person_ids)
+	var tags: Array[StringName] = []
+	for draw: RngTraceEntry in ctx.rng.main.trace():
+		tags.append(draw.tag)
+	var expected: Array[StringName] = []
+	for slot: int in count:
+		for key: String in ["leadership", "seamanship", "knowledge", "intuition"]:
+			expected.append(StringName("growth.common." + key))
+		for key: String in ["leadership", "seamanship", "knowledge"]:
+			expected.append(StringName("growth.navigation." + key))
+	assert_eq(tags, expected)
 
 
 ## R7:M05-NAV-C39：已有库存命中移到队首，不因再次入港重新抽船。

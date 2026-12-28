@@ -15,12 +15,14 @@ const TAG_GAP: float = 5.0
 ## 纸签（定稿帧 08）：字号（不低于 16）、左右与上下内边距；原因写红字，底与名签同一种浅纸。
 const TAG_FONT: int = 18
 const TAG_PAD: Vector2 = Vector2(18, 2)
-const REASON_INK: Color = Color8(170, 30, 24)
+const REASON_INK := Color("731b13")
 ## 整环让开旗舰、港口锚标、目标船时依次试的横移（设计值）；横移与翻面的代价（越小越先用）。
-const SHIFTS: Array[float] = [0.0, -90.0, 90.0, -180.0, 180.0, -270.0, 270.0]
+const SHIFTS: Array[float] = [
+	0.0, -90.0, 90.0, -180.0, 180.0, -270.0, 270.0, -360.0, 360.0, -450.0, 450.0
+]
 const SHIFT_COST: float = 2.0
 const FLIP_COST: float = 400.0
-const ICONS: Array[String] = ["sea.scout", "sea.negotiate", "sea.battle"]
+const ICONS: Array[String] = ["sea.scout", "sea.negotiate", "sea.battle", "command.sail"]
 const STATES: Array[String] = ["normal", "hover", "pressed", "disabled"]
 
 var buttons: Array[TextureButton] = []
@@ -50,6 +52,8 @@ func open(
 	_clear()
 	fleet_uid = uid
 	_art = art
+	if UiScale.mobile_layout:
+		k = maxf(k, ceilf(48 * UiScale.device_factor) / BUTTON)
 	_k = k
 	var side: float = BUTTON * k
 	# 每颗钮连同纸签相对钮中心的占地。
@@ -58,7 +62,10 @@ func open(
 		var entry: Array = entries[index]
 		var caption: String = entry[0]
 		var reason: String = entry[1]
-		var button: TextureButton = _button(index, reason.is_empty())
+		var intercept: bool = entry.size() > 2 and entry[2] == &"intercept"
+		var button: TextureButton = _button(
+			SeaQuickFlow.Kind.INTERCEPT if intercept else index, reason.is_empty()
+		)
 		button.size = Vector2.ONE * side
 		add_child(button)
 		buttons.append(button)
@@ -76,6 +83,10 @@ func open(
 		buttons[index].position = centres[index] - Vector2.ONE * side * 0.5
 	show()
 	for button: TextureButton in buttons:
+		if button.name == &"Ring3":
+			_focus_later.call_deferred(button)
+			return
+	for button: TextureButton in buttons:
 		if not button.disabled:
 			_focus_later.call_deferred(button)
 			break
@@ -90,31 +101,65 @@ func _focus_later(button: TextureButton) -> void:
 static func place(
 	anchor: Vector2, parts: Array[Array], safe: Rect2, blocks: Array[Rect2], k: float
 ) -> Array[Vector2]:
+	# 顶栏横贯画面，先裁定可用纵向范围，防止靠边时环被推到顶栏之下。
+	for block: Rect2 in blocks:
+		if (
+			block.size.x > safe.size.x * .5
+			and block.position.y < safe.get_center().y
+			and block.end.y < safe.get_center().y
+		):
+			safe = safe.grow_side(SIDE_TOP, minf(0, safe.position.y - block.end.y - 8 * k))
 	var first: float = -1.0 if anchor.y > safe.get_center().y else 1.0
 	var best: Array[Vector2] = []
 	var least: float = INF
+	# 纸签按当前语言和真实字号留位，长原因签不能侵入相邻列。
+	var offsets: Array[float] = []
+	var previous_end := -INF
+	for index: int in parts.size():
+		var span: Rect2 = parts[index][0]
+		for box: Rect2 in parts[index]:
+			span = span.merge(box)
+		var x := maxf(OFFSETS[index].x * k, previous_end + 6 * k - span.position.x)
+		offsets.append(x)
+		previous_end = x + span.end.x
 	for flip: float in [first, -first]:
 		for shift: float in SHIFTS:
 			var centres: Array[Vector2] = []
 			var whole: Rect2 = Rect2()
 			for index: int in parts.size():
-				var offset: Vector2 = Vector2(OFFSETS[index].x + shift, OFFSETS[index].y * flip)
+				var offset: Vector2 = Vector2(offsets[index] / k + shift, OFFSETS[index].y * flip)
 				var centre: Vector2 = anchor + offset * k
 				centres.append(centre)
 				for box: Rect2 in parts[index]:
 					var moved: Rect2 = Rect2(box.position + centre, box.size)
 					whole = moved if not whole.has_area() else whole.merge(moved)
-			var nudge: Vector2 = _into(whole, safe)
-			var cost: float = absf(shift) * SHIFT_COST + (FLIP_COST if flip != first else 0.0)
-			for index: int in centres.size():
-				centres[index] += nudge
-				for box: Rect2 in parts[index]:
-					var moved: Rect2 = Rect2(box.position + centres[index], box.size)
-					for block: Rect2 in blocks:
-						cost += moved.intersection(block).get_area()
-			if cost < least:
-				least = cost
-				best = centres
+			# 边角处整环夹回安全区可能正落在铜锚或铭牌上，再试贴住障碍物的上沿。
+			var initial := _into(whole, safe)
+			var displacements: Array[Vector2] = [initial]
+			for block: Rect2 in blocks:
+				if (
+					block.position.y > safe.get_center().y
+					and block.intersects(Rect2(whole.position + initial, whole.size))
+				):
+					var y := block.position.y - whole.end.y - 8 * k
+					if whole.position.y + y >= safe.position.y:
+						displacements.append(Vector2(initial.x, y))
+			for nudge: Vector2 in displacements:
+				var cost := (
+					absf(shift) * SHIFT_COST
+					+ (FLIP_COST if flip != first else 0.)
+					+ nudge.distance_to(initial)
+				)
+				for index: int in centres.size():
+					for box: Rect2 in parts[index]:
+						var moved := Rect2(box.position + centres[index] + nudge, box.size)
+						for block: Rect2 in blocks:
+							cost += moved.intersection(block).get_area()
+				if cost < least:
+					least = cost
+					best = centres.duplicate()
+					for index: int in best.size():
+						best[index] += nudge
 	return best
 
 
@@ -161,7 +206,9 @@ func _button(index: int, usable: bool) -> TextureButton:
 	var textures: Array[Texture2D] = []
 	for state: String in STATES:
 		textures.append(UiSkinHd.texture(_art, "button.round_plain." + state))
-	button.texture_normal = textures[0]
+	button.texture_normal = textures[1] if index == SeaQuickFlow.Kind.INTERCEPT else textures[0]
+	if index == SeaQuickFlow.Kind.INTERCEPT:
+		button.self_modulate = Color(1.35, 1.15, 0.72)
 	button.texture_hover = textures[1]
 	button.texture_focused = textures[1]
 	button.texture_pressed = textures[2]
@@ -194,7 +241,14 @@ func _tag(button: TextureButton, text: String, top: float, ink: Color = Parchmen
 		style.content_margin_top = TAG_PAD.y * _k
 		style.content_margin_bottom = TAG_PAD.y * _k
 	for found: Node in tag.find_children("*", "Label", true, false):
-		ParchmentSkin.text(found as Label, ink, maxi(16, ceili(TAG_FONT * _k)), true)
+		ParchmentSkin.text(
+			found as Label,
+			ink,
+			maxi(
+				maxi(UiScale.font_size(13), ceili(13 * UiScale.device_factor)), ceili(TAG_FONT * _k)
+			),
+			true
+		)
 	var size: Vector2 = tag.get_combined_minimum_size()
 	holder.position = Vector2((BUTTON * _k - size.x) * 0.5, top)
 	# UX-047：右侧战斗钮的双行时段签向外展开，给中间的交涉钮和纸签留空。

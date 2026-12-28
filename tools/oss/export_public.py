@@ -4,7 +4,7 @@
     python3 tools/oss/export_public.py \
         --public-dir /path/to/age-of-sail-hd2d \
         --release-dir /path/to/releases \
-        --tag v0.9.0-oss \
+        --tag v0.9.7-oss \
         --repo zhangqi84/age-of-sail-hd2d
 """
 
@@ -24,6 +24,7 @@ from tools.oss.policy import (  # noqa: E402
     PUBLIC_REPO_SLUG,
     classify_release_asset,
     is_forbidden_path,
+    is_private_only,
 )
 
 PUBLIC_GITATTRIBUTES = """# 文本统一 LF，零 Git LFS 依赖（大体积美术/字库/原创音乐通过 GitHub Releases 资产包分发）。
@@ -91,22 +92,28 @@ def export_public(
     )
 
     # 3. 准备干净的公开仓库输出目录
-    if public_dir.exists():
-        shutil.rmtree(public_dir)
+    if public_dir.exists() and any(public_dir.iterdir()):
+        raise ValueError("公开仓输出目录必须为空，请另选目录或先备份原有内容")
     public_dir.mkdir(parents=True, exist_ok=True)
 
     copied = 0
     skipped_assets = 0
-    tracked = subprocess.run(
-        ["git", "ls-files"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
+    tracked = (
+        subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        .stdout.rstrip("\0")
+        .split("\0")
+    )
     for rel in sorted(set(tracked)):
         if is_forbidden_path(rel):
             raise RuntimeError(f"检测到违禁文件：{rel}")
+        if is_private_only(rel):
+            continue
         if classify_release_asset(rel) is not None:
             skipped_assets += 1
             continue
@@ -115,7 +122,8 @@ def export_public(
             continue
         dst = public_dir / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
+        shutil.copyfile(src, dst)
+        shutil.copymode(src, dst)
         copied += 1
 
     # 写入刚刚生成的 assets-manifest.json
@@ -144,6 +152,13 @@ def export_public(
 
     # 5. 初始化全新 Orphan 单次提交 Git 仓库（零私有历史，不配置 remote，绝不自动 push）
     subprocess.run(["git", "init", "-b", "main"], cwd=public_dir, check=True)
+    for key, value in (
+        ("user.name", "Age of Sail HD-2D"),
+        ("user.email", "release@age-of-sail.invalid"),
+    ):
+        subprocess.run(
+            ["git", "config", "--local", key, value], cwd=public_dir, check=True
+        )
     subprocess.run(["git", "add", "-A"], cwd=public_dir, check=True)
     subprocess.run(
         ["git", "commit", "-m", commit_message],
@@ -169,7 +184,7 @@ def main() -> int:
     parser.add_argument(
         "--release-dir", type=Path, required=True, help="Release 资产包输出路径"
     )
-    parser.add_argument("--tag", default="v0.9.0-oss", help="GitHub Release 标签名")
+    parser.add_argument("--tag", default="v0.9.7-oss", help="GitHub Release 标签名")
     parser.add_argument(
         "--repo",
         default=f"zhangqi84/{PUBLIC_REPO_SLUG}",
@@ -177,7 +192,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--message",
-        default="Initial open-source release (v0.9.0-oss)",
+        default="发布 v0.9.7-oss",
         help="Orphan 初始提交说明",
     )
     parser.add_argument(

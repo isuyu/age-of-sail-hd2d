@@ -92,36 +92,30 @@ func test_pub_person_card_stays_on_screen_at_all_scales() -> void:
 			assert_true(safe.encloses(card), "%s：卡在屏内 %s" % [tag, card])
 			assert_true(safe.encloses(list), "%s：名单在屏内 %s" % [tag, list])
 			assert_false(list.intersection(card).has_area(), "%s：名单与卡不重叠 %s %s" % [tag, list, card])
-			var ghost_rect: Rect2 = (
-				(host.facility_view.get_node(NodePath(HdNumberGhost.NAME)) as Control)
-				. get_global_rect()
-			)
-			assert_false(
-				list.intersection(ghost_rect).has_area(),
-				"%s：名单不压命令列快照（RC-452：放不下三块一起缩）%s %s" % [tag, list, ghost_rect]
-			)
-			assert_true(safe.encloses(ghost_rect), "%s：命令列快照在屏内" % tag)
+			assert_false(host.facility_view.has_node(HdNumberGhost.NAME))
 			assert_eq(view.action_buttons().size(), 3, "%s：请客、交谈、雇用三钮" % tag)
 			for button: Button in view.action_buttons():
 				assert_true(
 					card.grow(0.5).encloses(button.get_global_rect()),
 					"%s：“%s”整颗在卡内" % [tag, button.text]
 				)
-			var bottom: float = viewport.y - (HdPickList.BOTTOM_RESERVE - 1.0) * k
-			assert_lte(list.end.y, bottom, "%s：名单不压左下提示条" % tag)
-			if window == Vector2i(1920, 1080) and percent == 100:
-				var ghost: Control = host.facility_view.get_node(NodePath(HdNumberGhost.NAME))
-				assert_almost_eq(
-					list.position.x,
-					ghost.get_global_rect().end.x + HdPickList.GAP,
-					1.0,
-					"100%：贴命令列"
-				)
-				assert_almost_eq(list.size.x, HdPickList.LIST_WIDTH, 1.0, "100%：名单宽不变")
+				assert_eq(UiGeometry.violations(button, &"popup", safe), PackedStringArray(), tag)
+			assert_lte(list.end.y, HdPickList.work_area(host).end.y + 1, tag)
 			host.cancel()
 			await wait_process_frames(2)
 			host.queue_free()
 			await get_tree().process_frame
+
+
+func test_dark_key_strip_uses_cream_for_text_keycaps() -> void:
+	var hints := HdKeyHints.new()
+	add_child_autofree(hints)
+	hints.show_hints({&"mouse": [["", "↑↓", "选择"], ["", "←→", "调整"]]})
+	HdPickList.dress_hints(hints, HdMenuLayout.art)
+	var caps := hints.find_children("Keycap", "Label", true, false)
+	assert_eq(caps.size(), 2)
+	for cap: Label in caps:
+		assert_eq(cap.get_theme_color(&"font_color"), ParchmentSkin.CREAM, cap.text)
 
 
 ## 真实设施画面（酒馆，1920×1080，界面倍率 125%、150%）：闲聊名单没有台词、对白框不显示时，左下提示条
@@ -183,6 +177,13 @@ func test_facility_hints_clear_pick_card() -> void:
 		view.dialogue.visible = true
 		await get_tree().process_frame
 		strip = view.key_hints.get_global_rect()
-		assert_false(strip.intersects(view.dialogue.get_global_rect()), "%s：有台词时提示条不压对白框" % tag)
+		assert_false(
+			(
+				view.key_hints.is_visible_in_tree()
+				and view.dialogue.modulate.a > 0
+				and strip.intersects(view.dialogue.get_global_rect())
+			),
+			"%s：有台词时提示条不压对白框" % tag
+		)
 		ui.cancel()
 		await wait_process_frames(2)

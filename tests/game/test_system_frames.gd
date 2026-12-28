@@ -34,12 +34,12 @@ func _assert_dark(button: Button, message: String) -> void:
 	assert_eq(button.get_theme_color(&"font_focus_color"), UiSkinHd.CREAM, message + "：不留白字")
 
 
-func test_confirm_rule_is_thin_gold_line() -> void:
+func test_confirm_rule_is_thin_parchment_line() -> void:
 	var rule: Control = HdConfirmLayout.rule(1.0)
 	add_child_autofree(rule)
 	assert_eq(rule.name, &"HdConfirmRule")
 	var line: ColorRect = rule.get_child(0) as ColorRect
-	assert_eq(line.color, UiSkinHd.GOLD_LINE)
+	assert_eq(line.color, ParchmentSkin.LINE)
 	assert_eq(line.custom_minimum_size.y, 1.0, "1 像素")
 
 

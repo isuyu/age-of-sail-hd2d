@@ -244,11 +244,12 @@ func _preferences_tour(w: UiWalker, coordinator: GameUiCoordinator) -> void:
 	await w.click(coordinator.preference_button)
 	await shot("prefs_panel")
 	var panel: PreferencesPanel = coordinator.preferences_panel
+	await w.click(panel._tabs[3])
 	var bindings: Button = panel.find_child("InputBindings", true, false) as Button
 	await w.press(bindings)
 	await shot("prefs_bindings")
 	await w.key(&"app_cancel")
-	await w.press(panel.find_child("Help", true, false) as Button)
+	await w.press(panel.find_child("HelpFooter", true, false) as Button)
 	await shot("prefs_help")
 	await w.key(&"app_page_down")
 	await shot("prefs_help_page2")

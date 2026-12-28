@@ -23,7 +23,9 @@ func test_confiscation_uses_thirty_two_bit_wrap_and_signed_division() -> void:
 
 
 ## ACC-M06-DISPATCH-C08
-func test_palace_bank_keeps_one_fifth_with_word_and_byte_writeback() -> void:
+func test_palace_bank_keeps_one_fifth_with_hundreds_and_remainder() -> void:
 	assert_eq(HostileEntryRules.palace_bank_after(10, 50), [2, 10] as Array[int])
 	assert_eq(HostileEntryRules.palace_bank_after(0, 4), [0, 1] as Array[int])
 	assert_eq(HostileEntryRules.palace_bank_after(32767, 99), [6553, 60] as Array[int])
+	assert_eq(HostileEntryRules.palace_bank_after(32768, 0), [6553, 60] as Array[int])
+	assert_eq(HostileEntryRules.palace_bank_after(100000, 0), [20000, 0] as Array[int])

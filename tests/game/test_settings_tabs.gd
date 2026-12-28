@@ -1,5 +1,5 @@
 # 验收：无（设置画面第二轮版式，ui-hd2d.md §6.13.1，用户 2026-10-27 选 A）
-# 四个分页签、每页只显示本页的行、左右键调值、Q/E 翻页、恢复默认只恢复当前页、说明栏跟随选中项。
+# 五个分页签、每页只显示本页的行、左右键调值、Q/E 翻页、恢复默认只恢复当前页、说明内嵌各行。
 extends HdReleaseTest
 
 
@@ -34,9 +34,9 @@ func _key(panel: PreferencesPanel, code: Key) -> void:
 	panel._unhandled_input(event)
 
 
-func test_four_tabs_and_pages_hold_their_rows() -> void:
+func test_five_tabs_and_pages_hold_their_rows() -> void:
 	var panel: PreferencesPanel = _open()
-	assert_eq(panel._tabs.size(), 4)
+	assert_eq(panel._tabs.size(), 5)
 	assert_eq(panel._tabs[0].text, "游戏")
 	assert_eq(
 		_visible_rows(panel),
@@ -49,21 +49,35 @@ func test_four_tabs_and_pages_hold_their_rows() -> void:
 		[
 			"preferences.desc.music_volume",
 			"preferences.desc.sfx_volume",
+			"preferences.desc.music_pack",
 			"preferences.desc.original_sfx"
 		]
 	)
 	_key(panel, KEY_Q)
 	_key(panel, KEY_Q)
-	assert_eq(panel.page, 3, "Q 从第一页往回翻到最后一页")
+	assert_eq(panel.page, 4, "Q 从第一页往回翻到扩展规则页")
+	assert_eq(panel._tabs[4].text, "扩展规则")
+	assert_eq(
+		_visible_rows(panel),
+		[
+			"preferences.desc.extended_shipyard_rare",
+			"preferences.desc.extended_officer_skills",
+			"preferences.desc.extended_item_bag_200"
+		]
+	)
+	_key(panel, KEY_Q)
+	assert_eq(panel.page, 3)
 	assert_eq(
 		_visible_rows(panel),
 		[
 			"preferences.desc.city_default_run",
 			"preferences.desc.sea_steering",
-			"preferences.desc.bindings",
-			"preferences.desc.help"
+			"preferences.desc.bindings"
 		]
 	)
+	var help := panel.find_child("HelpFooter", true, false) as Button
+	assert_true(help != null and help.is_visible_in_tree() and not help.disabled)
+	assert_null(panel.find_child("Help", true, false), "操作页只保留底栏帮助")
 	await RealInput.press(self, panel._tabs[2])
 	assert_eq(panel.page, 2, "点页签直接切换")
 	assert_true(_visible_rows(panel).has("preferences.desc.quality_tier"))
@@ -74,7 +88,8 @@ func test_left_right_adjust_and_volume_stops_at_ends() -> void:
 	var speed: Button = panel._column.get_child(1) as Button
 	speed.grab_focus()
 	var note: String = panel._label("preferences.desc.text_speed")
-	assert_eq(panel._note.text, note, "说明栏写选中项")
+	var desc: Label = speed.get_node(^"SettingsRow/Description")
+	assert_true(note.ends_with(desc.text) and not desc.text.is_empty())
 	assert_false(note.is_empty() or note.begins_with("preferences."), "说明取自文案包")
 	var right: Callable = speed.get_meta(&"adjust")
 	right.call(1, false)
@@ -109,7 +124,14 @@ func test_restore_defaults_only_current_page() -> void:
 	panel.values["text_speed"] = 4
 	panel.values["volume"]["music"] = 30
 	panel._show_page(1)
+	var row: Button = panel.find_child("MusicPack", true, false) as Button
+	assert_eq(row.text, "配乐风格：交响重编")
+	var adjust: Callable = row.get_meta(&"adjust")
+	adjust.call(1, false)
+	assert_eq(row.text, "配乐风格：霓虹回路 Remix")
+	assert_eq(str(panel.values["music_pack"]), "neon_remix")
 	panel._restore_answered(true)
+	assert_eq(str(panel.values["music_pack"]), "remaster")
 	var music: int = panel.values["volume"]["music"]
 	var speed: int = panel.values["text_speed"]
 	assert_eq(music, 80, "声音页恢复默认")
@@ -136,9 +158,10 @@ func test_selected_rows_and_tabs_use_paper_with_device_hints() -> void:
 	var panel: PreferencesPanel = _open()
 	var row: Button = panel._column.get_child(0) as Button
 	var focus: StyleBox = row.get_theme_stylebox(&"focus")
-	assert_true(focus is StyleBoxTexture)
-	assert_true(panel._tabs[0].get_theme_stylebox(&"normal") is StyleBoxTexture)
-	assert_eq(panel._note.get_theme_color(&"font_color"), ParchmentSkin.MUTED)
+	assert_true(focus is HdSurface)
+	var selected := panel._tabs[0].get_theme_stylebox(&"normal") as HdSurface
+	assert_true(selected != null and selected.baked_edge)
+	assert_eq(panel._subtitle.get_theme_color(&"font_color"), ParchmentSkin.NOTE)
 	var hints: HdKeyHints = panel._hints
 	hints.set_device(&"keyboard")
 	assert_eq(str(hints.items()[0][1]), "Q / E")
@@ -150,8 +173,7 @@ func test_selected_rows_and_tabs_use_paper_with_device_hints() -> void:
 	assert_false(panel.get_global_rect().intersects(hints.get_global_rect()))
 
 
-## RCW-0264：150% 界面缩放下设置列表溢出时，上翻页铆扣透明热区不得压住上方页签；
-## 1080p 与 720p 左键单击各页签中央均可正常切页，且上下翻页铆扣本身仍可滚页。
+## RCW-0264：放大后长页的细条和内容不能挡住页签或页脚，滚轮能双向滚动。
 func test_tabs_center_clickable_at_150_scale_when_list_overflows() -> void:
 	var saved_size: Vector2i = get_window().size
 	for win: Vector2i in [Vector2i(1920, 1080), Vector2i(1280, 720)]:
@@ -172,20 +194,12 @@ func test_tabs_center_clickable_at_150_scale_when_list_overflows() -> void:
 		await wait_process_frames(4)
 		panel._show_page(2)
 		await wait_process_frames(4)
-		var up_rect: Rect2 = panel._frame_scroll.up.get_global_rect()
-		var down_rect: Rect2 = panel._frame_scroll.down.get_global_rect()
-		assert_true(panel._frame_scroll.up.visible, "%s 150%% 画面页应出现翻页铆扣（复现前提）" % [win])
-		for tab: Button in panel._tabs:
-			assert_false(
-				up_rect.intersects(tab.get_global_rect()),
-				"%s 150%% 上铆扣热区 %s 不得压住页签 %s" % [win, up_rect, tab.name]
-			)
-		for footer_btn: Button in [panel._restore, panel._back]:
-			assert_false(
-				down_rect.intersects(footer_btn.get_global_rect()),
-				"%s 150%% 下铆扣热区不得压住底部按钮 %s" % [win, footer_btn.name]
-			)
-		for target: int in [0, 3, 2, 1]:
+		var bar := panel._scroll.get_v_scroll_bar()
+		assert_true(bar.visible)
+		assert_false(panel._frame_scroll.up.visible or panel._frame_scroll.down.visible)
+		for control: Button in panel._tabs + [panel._restore, panel._back]:
+			assert_false(bar.get_global_rect().intersects(control.get_global_rect()))
+		for target: int in [0, 4, 3, 2, 1]:
 			var center: Vector2 = panel._tabs[target].get_global_rect().get_center()
 			await RealInput.click(get_tree(), get_viewport(), center)
 			await wait_process_frames(2)
@@ -195,16 +209,11 @@ func test_tabs_center_clickable_at_150_scale_when_list_overflows() -> void:
 		)
 		await wait_process_frames(3)
 		assert_eq(panel.page, 2)
-		await RealInput.click(
-			get_tree(), get_viewport(), panel._frame_scroll.down.get_global_rect().get_center()
-		)
-		await wait_process_frames(3)
-		assert_gt(panel._scroll.scroll_vertical, 0, "%s 150%% 下翻页铆扣仍可向下滚页" % [win])
-		await RealInput.click(
-			get_tree(), get_viewport(), panel._frame_scroll.up.get_global_rect().get_center()
-		)
-		await wait_process_frames(3)
-		assert_eq(panel._scroll.scroll_vertical, 0, "%s 150%% 上翻页铆扣仍可向上滚回顶部" % [win])
+		var at := panel._scroll.get_global_rect().get_center()
+		await RealInput.wheel(get_tree(), get_viewport(), at, false)
+		assert_gt(panel._scroll.scroll_vertical, 0)
+		await RealInput.wheel(get_tree(), get_viewport(), at, true)
+		assert_eq(panel._scroll.scroll_vertical, 0)
 		panel.queue_free()
 		await wait_process_frames(2)
 	get_window().size = saved_size
@@ -220,10 +229,49 @@ func test_steering_changes_on_controls_page_and_restores_classic() -> void:
 	if row == null:
 		return
 	assert_string_contains(row.text, "经典八向")
-	await RealInput.press(self, row.get_node(^"SettingsRow/Value/Next") as Button)
+	await RealInput.press(self, row.get_node(^"SettingsRow/Value/Option1") as Button)
 	assert_string_contains(row.text, "自由转舵")
 	var enabled: bool = panel.values["sea_steering"]
 	assert_true(enabled)
 	panel._restore_answered(true)
 	enabled = panel.values["sea_steering"]
 	assert_false(enabled)
+
+
+func test_extended_rules_toggle_independently_and_reset_together() -> void:
+	var panel := _open()
+	var store := AppSettings.new(MemorySaveBackend.new())
+	panel.changed.connect(
+		func(values: Dictionary) -> void: assert_eq(store.save_settings(values), OK)
+	)
+	panel.values["storm_shake"] = true
+	await RealInput.press(self, panel._tabs[4])
+	var shipyard: Button = panel._column.get_node(^"ExtendedShipyardRare")
+	var officers: Button = panel._column.get_node(^"ExtendedOfficerSkills")
+	assert_true(shipyard.has_focus())
+	await RealInput.press(self, shipyard, Vector2(0.2, 0.5))
+	var saved_shipyard_rare: bool = store.load_settings()["extended_shipyard_rare"]
+	assert_true(saved_shipyard_rare)
+	var officer_skills: bool = store.load_settings()["extended_officer_skills"]
+	assert_false(officer_skills)
+	_key(panel, KEY_DOWN)
+	assert_true(officers.has_focus())
+	_key(panel, KEY_RIGHT)
+	var saved_officer_skills: bool = store.load_settings()["extended_officer_skills"]
+	assert_true(saved_officer_skills)
+	_key(panel, KEY_DOWN)
+	var bag: Button = panel._column.get_node(^"ExtendedItemBag200")
+	assert_true(bag.has_focus())
+	_key(panel, KEY_RIGHT)
+	var saved_bag: bool = store.load_settings()["extended_item_bag_200"]
+	assert_true(saved_bag)
+	panel._restore_answered(true)
+	var restored := store.load_settings()
+	var reset_shipyard_rare: bool = restored["extended_shipyard_rare"]
+	assert_false(reset_shipyard_rare)
+	var reset_officer_skills: bool = restored["extended_officer_skills"]
+	assert_false(reset_officer_skills)
+	var reset_bag: bool = restored["extended_item_bag_200"]
+	assert_false(reset_bag)
+	var reset_storm_shake: bool = restored["storm_shake"]
+	assert_true(reset_storm_shake)

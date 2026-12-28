@@ -4,6 +4,9 @@
 class_name InfoDossierView
 extends UiScreen
 
+const SystemPage = preload("res://game/ui/system_page.gd")
+
+const PEOPLE: StringName = &"fleet.information.people"
 const PERSON: StringName = &"fleet.information.person"
 const SHIP: StringName = &"fleet.information.ship"
 const LORD: StringName = &"fleet.information.lord"
@@ -14,29 +17,8 @@ const SKILL_LABEL: StringName = &"dos-zh:MESSAGE.DAT:byte:0000669F"
 const EXP_CAPTIONS: Dictionary[StringName, String] = {
 	&"nav_exp": "info.nav_exp", &"battle_exp": "info.battle_exp"
 }
-const CARD: Rect2 = Rect2(880, 120, 1000, 800)
-const BOARD: Rect2 = Rect2(16, 136, 1058, 700)
-const CARD_BACK: Rect2 = Rect2(1672, 812, 136, 48)
-const LEFT_COLUMN: Vector2 = Vector2(950, 1350)
-const RIGHT_COLUMN: Vector2 = Vector2(1420, 1810)
-const FACE: Rect2 = Rect2(950, 190, 220, 250)
-const SHIP_CARD: Rect2 = Rect2(950, 190, 400, 225)
 const ROW_SIZE: int = 30
-const SUB_SIZE: int = 28
 const TITLE_SIZE: int = 44
-## 势力状况的地域列和港口表。
-const REGION_ROW: Rect2 = Rect2(80, 280, 220, 50)
-const REGION_PITCH: float = 56.0
-const TABLE: Rect2 = Rect2(346, 288, 660, 420)
-const TABLE_ROW: float = 60.0
-## 表格四列的右缘（第一列靠左）。
-const TABLE_RIGHTS: Array[float] = [0.0, 370.0, 505.0, 640.0]
-## A3 ⑥ 王-05（定稿帧 03）：势力板挪到命令列右边的子面板区（整块右移），地域行尾写港数，表下一行写收益。
-const POWER_SHIFT: float = 392.0
-## 港数写在地域行里靠右（行宽 220，地域名靠左），不越过表格左缘 346。
-const REGION_COUNT: Rect2 = Rect2(120, 0, 84, 50)
-const REGION_PAD: float = 16.0
-const INCOME: Rect2 = Rect2(346, 716, 500, 52)
 const EMPTY: Color = Color8(150, 50, 36)
 ## RC-139：原版文字色号在羊皮纸上的换法。原版颜色 2（主公情报里关系低于 100 的国家）在深色底上是红字，
 ## 羊皮纸上换成看得清的红褐色，整行（标签、点线、数值）一起染；表外色号照常墨色。
@@ -47,14 +29,24 @@ const SCROLL_KEYS: Dictionary[StringName, int] = {
 	&"app_left": -3, &"app_right": 3, &"app_page_up": -3, &"app_page_down": 3
 }
 
-## 宿主即将打开的菜单要陪着命令列快照（menu_requested 在 _begin 之前发）：势力板（定稿帧 03）、
-## 子面板区信息卡（定稿帧 07 会-07：根菜单停在“国家情报”）。见 HdNumberGhost.keep_for。
+## 势力板独立居中，其余设施信息卡仍按原有约定保留根菜单快照。
 var keeps_ghost: bool = false
 
+var _sheet: Control
+var _portrait: Rect2
+var _body_width: float
 var _menu: MenuSpec
 var _art: ArtResolver
 var _k: float = 1.0
+var _power_detail := false
+var _ports: VBoxContainer
+var _region_scroll: ScrollContainer
 var _board: Control
+var _veil: ColorRect
+var _choice_veil: ColorRect
+var _from_information: bool = false
+var _skip_people_once: bool = false
+var _pending_people: MenuSpec
 var _table: ScrollContainer
 var _page: int = 0
 var _region: int = 0
@@ -68,12 +60,86 @@ func _ready() -> void:
 	UiScale.listen(_rebuild)
 	if host != null:
 		host.menu_requested.connect(
-			func(menu: MenuSpec) -> void: keeps_ghost = HdNumberGhost.beside_menu(menu)
+			func(menu: MenuSpec) -> void:
+				keeps_ghost = not menu is PowerBoardSpec and HdNumberGhost.beside_menu(menu)
+				# menu_requested 先于 _begin，此时仍能辨认上一级，独立打开名单时不代选。
+				_from_information = host.menu_id == &"fleet.information"
+				_pending_people = null
+				if menu.id not in [PERSON, PEOPLE]:
+					_skip_people_once = false
 		)
 	hide()
 
 
+## InfoMenuFlow._child 关闭卡片后会重建一次名单。仅在直接入卡的这次往返代答。
+func _single_person(menu: MenuSpec) -> bool:
+	var returning: bool = _skip_people_once
+	_skip_people_once = false
+	if not returning and not _from_information:
+		return false
+	var single: MenuOption
+	for option: MenuOption in menu.options:
+		if option.enabled:
+			if single != null:
+				return false
+			single = option
+	if single == null or not menu.cancellable:
+		return false
+	# 等 GameUi.choose 挂上 answered 再应答，避免同步丢信号或误答后来的菜单。
+	_pending_people = menu
+	_answer_people.call_deferred(menu, single.value, returning)
+	return true
+
+
+func _answer_people(menu: MenuSpec, value: int, returning: bool) -> void:
+	if _pending_people != menu or not host.active or host.menu_id != PEOPLE:
+		return
+	_pending_people = null
+	_skip_people_once = not returning
+	host.submit(Choice.cancel() if returning else Choice.answer(value))
+
+
+## 港内仍有命令列锚点，名单重排后要按暗幕内的安全区重新居中。
+func _center_people() -> void:
+	if not is_instance_valid(_choice_veil) or not _choice_veil.is_visible_in_tree():
+		return
+	var panel: Control = _choice_veil.get_parent().get_node_or_null(^"ChoicePanel")
+	if panel == null:
+		return
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	var center: Vector2 = (safe.get_center() - panel.size * 0.5).round()
+	var choice := _choice_veil.get_parent() as HdChoiceView
+	if choice._hints.visible:
+		center.y = panel.global_position.y
+	if not panel.global_position.is_equal_approx(center):
+		panel.global_position = center
+	if not panel.item_rect_changed.is_connected(_center_people):
+		panel.item_rect_changed.connect(_center_people, CONNECT_DEFERRED)
+
+
+## 多人选人页由后面的 HdChoiceView 接管。暗幕随实际宿主显隐。
+func _backdrop(parent: Control) -> ColorRect:
+	var veil := ColorRect.new()
+	veil.name = "DossierVeil"
+	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	veil.color = Color("160f0beb")
+	parent.add_child(veil)
+	parent.move_child(veil, 0)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return veil
+
+
 func present(menu: MenuSpec) -> bool:
+	if host != null:
+		if menu.id == PEOPLE and _single_person(menu):
+			return true
+		var people: bool = UiScale.mobile_layout and menu.id == PEOPLE
+		if people:
+			_center_people.call_deferred()
+		if people and not is_instance_valid(_choice_veil):
+			_choice_veil = _backdrop(A3Screens.of(host).choice)
+		if is_instance_valid(_choice_veil):
+			_choice_veil.visible = people
 	if HdMenuLayout.art == null:
 		return false
 	if menu.id == PORTS and _menu is PowerBoardSpec:
@@ -88,6 +154,9 @@ func present(menu: MenuSpec) -> bool:
 	):
 		return false
 	_page = 0
+	_power_detail = false
+	if menu is PowerBoardSpec:
+		_region = 0
 	_menu = menu
 	_art = HdMenuLayout.art
 	show()
@@ -106,6 +175,12 @@ func showing_power() -> bool:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED and is_instance_valid(_veil) and is_inside_tree():
+		var area: Rect2 = get_global_transform().affine_inverse() * get_viewport_rect()
+		_veil.offset_left = area.position.x
+		_veil.offset_top = area.position.y
+		_veil.offset_right = area.end.x - size.x
+		_veil.offset_bottom = area.end.y - size.y
 	if what != NOTIFICATION_VISIBILITY_CHANGED or host == null:
 		return
 	var view: FacilityView = host.facility_view
@@ -121,7 +196,7 @@ func _notification(what: int) -> void:
 
 
 func owns_hints() -> bool:
-	return visible and (_board is HdDossierPages or _menu is InfoPanelSpec)
+	return showing_power() or (visible and (_board is HdDossierPages or _menu is InfoPanelSpec))
 
 
 func turn_page(delta: int) -> void:
@@ -143,6 +218,11 @@ func _turn_input(event: InputEvent) -> bool:
 						InfoPanelSpec.PREVIOUS if ROW_KEYS[action] < 0 else InfoPanelSpec.NEXT
 					)
 				)
+				return true
+	if _menu is InfoPanelSpec and is_instance_valid(_table):
+		for key: StringName in SCROLL_KEYS:
+			if GameInputActions.pressed(event, key, true):
+				_table.scroll_vertical += signi(SCROLL_KEYS[key]) * roundi(_table.size.y * 0.8)
 				return true
 	if _board is HdDossierPages:
 		for key: StringName in SCROLL_KEYS:
@@ -168,16 +248,30 @@ func handle_input(event: InputEvent) -> bool:
 			_back()
 			return true
 		return false
+	return _power_input(event)
+
+
+func _power_input(event: InputEvent) -> bool:
+	var stack := _board as HdModalStack
+	if stack.handle_input(event):
+		return true
 	for action: StringName in ROW_KEYS:
-		if GameInputActions.pressed(event, action, true):
-			_pick(wrapi(_region + ROW_KEYS[action], 0, _regions.size()))
+		if not _regions.is_empty() and GameInputActions.pressed(event, action, true):
+			if _power_detail:
+				_table.scroll_vertical += ROW_KEYS[action] * _port_height()
+			else:
+				_pick(wrapi(_region + ROW_KEYS[action], 0, _regions.size()))
+				_regions[_region].grab_focus()
 			return true
 	for action: StringName in SCROLL_KEYS:
-		if GameInputActions.pressed(event, action, true):
-			_table.scroll_vertical += roundi(SCROLL_KEYS[action] * TABLE_ROW * _k)
+		if _table != null and GameInputActions.pressed(event, action, true):
+			_table.scroll_vertical += (SCROLL_KEYS[action] * _port_height())
 			return true
-	# A3 ⑥ 王-05 一屏：收益已在表下，确认键不再进原版逐页表与收益句；只有返回（国王说 454）退出。
-	return GameInputActions.pressed(event, &"app_confirm") and not event is InputEventMouseButton
+	if GameInputActions.pressed(event, &"app_confirm") and not event is InputEventMouseButton:
+		if UiScale.is_compact() and not _power_detail:
+			_choose(_region)
+		return true
+	return false
 
 
 func _answer_page() -> void:
@@ -192,12 +286,6 @@ func _back() -> void:
 		host.cancel()
 
 
-## 点地域只换右表（一屏势力板，收益已写在表下）。
-func _choose(region: int) -> void:
-	if visible and host.active:
-		_pick(region)
-
-
 func _rebuild() -> void:
 	# RC-452（用户 12-05）：放不下就整屏等比缩小到放得下；先撤销上次缩放，排完（各出口）再按需缩。
 	PanelFit.reset(self)
@@ -206,13 +294,29 @@ func _rebuild() -> void:
 	if is_instance_valid(_board):
 		remove_child(_board)
 		_board.queue_free()
+	if _menu is PowerBoardSpec:
+		if _veil != null:
+			_veil.hide()
+		_regions.clear()
+		_table = null
+		_build_power(_menu as PowerBoardSpec)
+		return
+	var dim := UiScale.mobile_layout or _menu.id in [PERSON, SHIP]
+	if dim and _veil == null:
+		_veil = _backdrop(self)
+		# 高倍率时仅卡片跟随 PanelFit，暗幕始终覆盖整个视口。
+		set_notify_transform(true)
+	if _veil != null:
+		_veil.visible = dim
 	if HdDossierPages.accepts(_menu):
 		var pages: HdDossierPages = HdDossierPages.new()
 		_board = pages
 		add_child(_board)
 		pages.build(self, _menu, _page)
+		if UiScale.mobile_layout:
+			_fit_page_buttons(pages)
 		return
-	_fit_when_ready.call_deferred()
+	_sheet = null
 	_board = Control.new()
 	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_board)
@@ -221,19 +325,76 @@ func _rebuild() -> void:
 		_k = facility.layout_scale() / 1.5
 		_board.position = facility.design_area().position
 	else:
-		var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
+		var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport().get_visible_rect().size)
 		_k = UiScale.factor / 1.5
 		_board.position = Vector2(safe.end.x - 1920.0 * _k, safe.position.y)
 	_regions.clear()
+	_region_scroll = null
 	_table = null
-	if _menu is PowerBoardSpec:
-		_build_power(_menu as PowerBoardSpec)
-	else:
-		_build_card(_menu as InfoPanelSpec)
+	_build_card(_menu as InfoPanelSpec)
+
+
+func _fit_page_buttons(pages: HdDossierPages) -> void:
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	var side := maxf(UiScale.target(), ceilf(48 * UiScale.device_factor))
+	var bottom: float = pages.paper.position.y + pages.paper.size.y
+	var extra: float = minf(maxf(0, side - 88 * pages.k), maxf(0, safe.end.y - bottom))
+	pages.paper.size.y += extra
+	for child: Node in pages.get_children():
+		var button: Button = child as Button
+		if button == null:
+			continue
+		var old: Vector2 = button.size
+		button.size = old.max(Vector2.ONE * side)
+		if button.text == "◀":
+			button.position.x -= button.size.x - old.x
+		button.position.y = bottom + extra - button.size.y - 18 * pages.k
 
 
 func _build_card(spec: InfoPanelSpec) -> void:
-	_panel(CARD)
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	_k = UiScale.ui_unit() / 2
+	var compact := UiScale.is_compact()
+	var pad := UiScale.ui_px(14 if compact else 22)
+	var w := minf(safe.size.x * 0.86, UiScale.ui_px(860))
+	var h := minf(safe.size.y * (0.74 if compact else 0.84), UiScale.ui_px(382))
+	_board.size = Vector2(w, h).round()
+	_board.position = (safe.get_center() - _board.size / 2).round()
+	if compact:
+		var top := (
+			safe.position.y
+			+ ceilf(maxf(PreferenceGear.bottom(), GameHud.TOP_BAR.end.y * UiScale.factor / 1.5))
+			+ 1
+		)
+		_board.position.y = maxf(_board.position.y, top)
+		_board.size.y = minf(
+			_board.size.y, safe.end.y - ceilf(safe.size.y * 0.1) - _board.position.y
+		)
+	_panel(Rect2(Vector2.ZERO, _board.size / _k))
+	var inner := Rect2(Vector2.ZERO, _board.size).grow(-pad)
+	var side := maxf(UiScale.target(), ceilf(48 * UiScale.ui_unit()))
+	var picture_w := floorf(minf(inner.size.x * 0.30, inner.size.y * 0.88))
+	_portrait = Rect2(inner.position, Vector2(picture_w, inner.size.y))
+	var x := _portrait.end.x + pad
+	var title := _label(host.label(spec.title), Rect2(), ParchmentSkin.INK, TITLE_SIZE, true)
+	title.position = Vector2(x, pad)
+	title.size = Vector2(inner.end.x - x - side, side)
+	_back_button(Rect2(inner.end.x - side, pad, side, side))
+	var y := pad + side + UiScale.ui_px(4)
+	_rule(Rect2(x / _k, y / _k, (inner.end.x - x) / _k, 1))
+	_table = ScrollContainer.new()
+	_table.name = "Attributes"
+	_table.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_table.position = Vector2(x, y + UiScale.ui_px(8))
+	_table.size = inner.end - _table.position
+	_board.add_child(_table)
+	var bar := _table.get_v_scroll_bar()
+	FrameScrollController.dress_bar(bar, _art)
+	_sheet = Control.new()
+	_sheet.mouse_filter = Control.MOUSE_FILTER_PASS
+	_table.add_child(_sheet)
+	_body_width = (_table.size.x - bar.custom_minimum_size.x - UiScale.ui_px(8)) / _k
+	_sheet.custom_minimum_size.x = _body_width * _k
 	var fields: Dictionary[StringName, Array] = {}
 	for field: Dictionary in spec.fields:
 		var key: StringName = field.get("key", &"")
@@ -245,18 +406,24 @@ func _build_card(spec: InfoPanelSpec) -> void:
 			_person(spec, fields)
 		SHIP:
 			_ship(spec, fields)
-	_back_button(CARD_BACK)
 	var switch_key: String = "goal.switch_person" if spec.id == PERSON else "goal.switch_ship"
-	var hints: HdKeyHints = HdKeyHints.detail(host, _art, switch_key if spec.can_switch else "")
+	var sets: Dictionary = HdKeyHints.detail_sets(host, switch_key if spec.can_switch else "")
+	sets[&"touch"] = []  # 纸内已有返回钮，触屏不再从鼠标提示推导第二个。
+	var hints: HdKeyHints = HdKeyHints.new()
+	hints.follows_input = true
+	hints.steady = true
+	hints.min_width = 0
+	hints.set_art(_art)
+	hints.show_hints(sets)
+	HdWidgets.dress_key_strip(hints, _art)
 	_board.add_child(hints)
-	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport_rect().size)
 	safe.position -= _board.position
-	hints.fit(safe, _k)
+	hints.fit(safe, minf(_k, safe.size.y / 1080))
 
 
 func _person(spec: InfoPanelSpec, fields: Dictionary[StringName, Array]) -> void:
 	var nation: int = PortraitIds.nation(spec.person, Callable())
-	_picture(_resolved(PortraitIds.person(spec.person, nation)), FACE, true)
+	_picture(_resolved(PortraitIds.person(spec.person, nation)), _portrait, true)
 	var facts: Array[String] = []
 	for key: StringName in [&"age", &"nation", &"post"]:
 		facts.append_array(_values(fields, key))
@@ -272,8 +439,7 @@ func _person(spec: InfoPanelSpec, fields: Dictionary[StringName, Array]) -> void
 			skills.append(_plain(field))
 	if not skills.is_empty():
 		lines.append(host.label(TextRef.of(SKILL_LABEL)) + "  " + " · ".join(skills))
-	_heading(spec, FACE, lines)
-	_rule(Rect2(950, 470, 860, 1))
+	var top := _heading(lines)
 	var abilities: Array[Dictionary] = []
 	for key: StringName in fields:
 		if key in InformationProjection.ABILITIES:
@@ -282,144 +448,321 @@ func _person(spec: InfoPanelSpec, fields: Dictionary[StringName, Array]) -> void
 	for key: StringName in [&"nav_level", &"nav_exp", &"battle_level", &"battle_exp", &"wage"]:
 		for field: Dictionary in _of(fields, key):
 			career.append(field)
-	_rows(abilities, LEFT_COLUMN, 496.0, 50.0)
-	_rows(career, RIGHT_COLUMN, 496.0, 50.0)
+	_columns(abilities, career, top)
 
 
 func _ship(spec: InfoPanelSpec, fields: Dictionary[StringName, Array]) -> void:
-	_picture(_resolved(spec.picture), SHIP_CARD, false)
+	_picture(_resolved(spec.picture), _portrait, false)
 	var lines: Array[String] = _texts(fields, &"type")
 	lines.append_array(_texts(fields, &"captain"))
 	var motion: Array[String] = _texts(fields, &"speed")
 	motion.append_array(_texts(fields, &"load_percent"))
 	lines.append(" · ".join(motion))
-	_heading(spec, SHIP_CARD, lines)
-	_rule(Rect2(950, 442, 860, 1))
+	var top := _heading(lines)
 	var left: Array[Dictionary] = []
 	for index: int in InformationText.SHIP_LABELS.size():
 		left.append_array(_of(fields, StringName("stat_%d" % index)))
 	left.append_array(_of(fields, &"minimum_crew"))
 	var right: Array[Dictionary] = []
-	for key: StringName in [&"supply", &"crew_roles", &"cannon_type", &"cannons"]:
+	for key: StringName in [&"supply", &"crew_roles", &"cannon_type", &"cannons", &"figurehead"]:
 		right.append_array(_of(fields, key))
-	_rows(left, LEFT_COLUMN, 460.0, 46.0)
-	_rows(right, RIGHT_COLUMN, 460.0, 46.0)
+	_columns(left, right, top)
 
 
-## 图右侧的名字和说明行；技能多时自动换行，下面的行顺延。
-func _heading(spec: InfoPanelSpec, picture: Rect2, lines: Array[String]) -> void:
-	var x: float = picture.end.x + 30.0
-	var width: float = CARD.end.x - 70.0 - x
-	_label(host.label(spec.title), Rect2(x, 196, width, 60), ParchmentSkin.INK, TITLE_SIZE, true)
-	var y: float = 262.0
+func _heading(lines: Array[String]) -> float:
+	var y := 0.0
 	for line: String in lines:
 		if line.is_empty():
 			continue
-		var label: Label = _label(line, Rect2(x, y, width, 44), ParchmentSkin.MUTED, SUB_SIZE)
+		var label := Label.new()
+		label.text = line
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ParchmentSkin.text(label, ParchmentSkin.NOTE, ParchmentSkin.type_px(14))
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		y += 50.0 if _width(label) <= width * _k else 88.0
+		_sheet.add_child(label)
+		label.position.y = y * _k
+		label.size.x = _sheet.custom_minimum_size.x
+		label.size.y = label.get_minimum_size().y
+		y += label.size.y / _k + 6
+	return y + 10
+
+
+func _columns(left: Array[Dictionary], right: Array[Dictionary], top: float) -> void:
+	var pitch := maxf(46, UiSkinHd.font(true).get_height(ParchmentSkin.type_px(15)) / _k + 4)
+	var mid := _body_width / 2
+	var n := maxi(left.size(), right.size())
+	# 舰船分工行有三个岗位及各自人数，窄栏先合为一列，避免截断岗位名。
+	var minimum := 440 if _menu.id == SHIP else 252
+	if mid < minimum * UiScale.user_factor:
+		_rows(left + right, Vector2(0, _body_width), top, pitch)
+		n = left.size() + right.size()
+	else:
+		_rows(left, Vector2(0, mid - 18), top, pitch)
+		_rows(right, Vector2(mid + 18, _body_width), top, pitch)
+	_sheet.custom_minimum_size.y = ceilf((top + n * pitch) * _k)
 
 
 func _build_power(spec: PowerBoardSpec) -> void:
-	_board.position.x += POWER_SHIFT * _k
-	_panel(BOARD)
-	var center: int = HORIZONTAL_ALIGNMENT_CENTER
-	var title: String = host.label(spec.title)
-	_label(
-		title,
-		Rect2(BOARD.position.x, 146, BOARD.size.x, 56),
-		ParchmentSkin.INK,
-		SUB_SIZE,
-		true,
-		center
+	var stack := HdModalStack.new()
+	stack.facility = host.facility_view
+	_board = stack
+	add_child(stack)
+	stack.rejected.connect(func() -> void: host.ui_sound.emit(&"reject"))
+	var card := HdOverlayCard.new(
+		_art,
+		host.label(spec.title),
+		host.label(TextRef.ui("common.back")),
+		HdOverlayCard.Role.OVERVIEW,
+		spec.cancellable
 	)
-	var summary: String = host.label(TextRef.ui("palace.power.total", [_port_total(spec)]))
-	_label(summary, Rect2(86, 204, 600, 50), ParchmentSkin.INK, SUB_SIZE, true)
-	_rule(Rect2(84, 260, 924, 1))
+	card.name = "PowerBoard"
+	card.slim = true
+	card.long_list = true
+	card.preferred_units = (
+		(590 if UiScale.user_factor > 1 else 490) if UiScale.is_compact() else 760
+	)
+	card.subtitle.text = host.label(TextRef.ui("palace.power.total", [_port_total(spec)]))
+	var list := card.content_root
+	_region_scroll = card.scroll
+	_region = clampi(_region, 0, maxi(0, spec.options.size() - 1))
+	if not UiScale.is_compact():
+		var columns := HBoxContainer.new()
+		columns.add_theme_constant_override(&"separation", UiScale.ui_px(14))
+		card.content_root.add_child(columns)
+		# 双栏共用一张纸，超长地域与港口各自滚动，表头、月收益不随表滚。
+		card.scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+		var height := minf(UiScale.ui_px(370), safe.size.y * 0.72 - UiScale.ui_px(106))
+		var gap := UiScale.ui_px(3)
+		var pitch := maxf(UiScale.target(), UiScale.ui_px(44)) + gap
+		var count := maxi(1, floori((height + gap) / pitch))
+		columns.custom_minimum_size.y = count * pitch - gap
+		_region_scroll = _power_scroll(columns)
+		_region_scroll.custom_minimum_size.x = UiScale.ui_px(218)
+		_region_scroll.size_flags_horizontal = SIZE_FILL
+		list = _power_list(_region_scroll)
+		_ports = VBoxContainer.new()
+		_ports.size_flags_horizontal = SIZE_EXPAND_FILL
+		columns.add_child(_ports)
+	list.add_theme_constant_override(&"separation", UiScale.ui_px(3))
 	for index: int in spec.options.size():
-		var row: Rect2 = REGION_ROW
-		row.position.y += index * REGION_PITCH
-		var button: Button = Button.new()
-		button.text = host.label(spec.options[index].label)
+		var button := Button.new()
+		button.name = "Region%d" % index
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.focus_mode = Control.FOCUS_NONE
-		_put(button, row)
-		_board.add_child(button)
-		button.mouse_entered.connect(_pick.bind(index))
+		button.mouse_filter = MOUSE_FILTER_PASS
+		button.custom_minimum_size.y = maxf(UiScale.target(), UiScale.ui_px(44))
 		button.pressed.connect(_choose.bind(index))
+		list.add_child(button)
 		_regions.append(button)
-		var count: int = _region_count(spec, index)
-		var tail: Label = _label(
-			host.label(TextRef.ui("palace.power.count", [count])),
-			Rect2(row.position + REGION_COUNT.position, REGION_COUNT.size),
-			ParchmentSkin.MUTED,
-			SUB_SIZE - 2,
-			false,
-			HORIZONTAL_ALIGNMENT_RIGHT
-		)
-		tail.name = "RegionCount%d" % index
-	_region = clampi(_region, 0, maxi(0, _regions.size() - 1))
-	_pick(_region)
-	# 定稿帧 03：板内不放“返回”，靠提示条“B 收起”（右键、Esc 同样收起）。
+		var row := HBoxContainer.new()
+		row.mouse_filter = MOUSE_FILTER_IGNORE
+		row.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		row.offset_left = UiScale.ui_px(12)
+		row.offset_right = -UiScale.ui_px(12)
+		row.add_theme_constant_override(&"separation", UiScale.ui_px(10))
+		button.add_child(row)
+		var region := _power_label(row, host.label(spec.options[index].label), true)
+		region.size_flags_horizontal = SIZE_EXPAND_FILL
+		TextFit.fit_line(region, ParchmentSkin.type_px(16))
+		var count := _power_label(row, _count_text(spec, index))
+		count.custom_minimum_size.x = UiScale.ui_px(54)
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		count.name = "RegionCount%d" % index
+		if UiScale.is_compact():
+			var status := _income(spec, index, row)
+			status.size_flags_horizontal = SIZE_EXPAND_FILL
+			status.size_flags_stretch_ratio = 2.3
+			status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			var px := ParchmentSkin.type_px(15)
+			var floor_px := maxi(16, ceili(12 * UiScale.device_factor))
+			TextFit.apply(status, TextFit.Mode.SHRINK, minf(1, (floor_px + 0.01) / px), px)
+	if not _regions.is_empty():
+		_pick(_region)
+		card.initial_focus = _regions[_region]
+	stack.push(card, host.cancel)
+	if not UiScale.mobile_layout:
+		var hints := HdKeyHints.new()
+		hints.steady = true
+		hints.follows_input = true
+		hints.drawn_caps = true
+		hints.min_width = 0
+		stack.add_child(hints)
+		hints.set_art(_art)
+		hints.show_hints(FacilityChrome.hints(host))
+		hints.resized.connect(_place_hints.bind(hints), CONNECT_DEFERRED)
+		_place_hints(hints)
+	if _power_detail and UiScale.is_compact():
+		_choose(_region)
+	else:
+		_power_detail = false
+
+
+func _place_hints(hints: HdKeyHints) -> void:
+	if not showing_power() or not is_instance_valid(hints) or hints.get_parent() != _board:
+		return
+	var stack := _board as HdModalStack
+	var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	var k := UiScale.factor / 1.5
+	hints.fit(safe, k)
+	FleetPanelShell.dress_hints(hints, _art)
+	hints.get_theme_stylebox(&"panel").set_content_margin_all(UiScale.ui_px(8))
+	hints.fit(safe, k)
+	stack.bottom_reserved = safe.end.y - hints.position.y + UiScale.ui_px(8)
+	stack.layout()
+
+
+func _power_scroll(parent: Control) -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = UiScale.ui_px(6)
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	parent.add_child(scroll)
+	FrameScrollController.dress_bar(scroll.get_v_scroll_bar(), _art)
+	return scroll
+
+
+func _power_list(scroll: ScrollContainer) -> VBoxContainer:
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = SIZE_EXPAND_FILL
+	margin.add_theme_constant_override(&"margin_right", UiScale.ui_px(ParchmentSkin.GUTTER))
+	scroll.add_child(margin)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override(&"separation", 0)
+	margin.add_child(list)
+	return list
+
+
+func _power_label(parent: Control, text: String, bold := false) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ParchmentSkin.text(
+		label,
+		ParchmentSkin.INK if bold else ParchmentSkin.NOTE,
+		ParchmentSkin.type_px(16 if bold else 15),
+		bold
+	)
+	parent.add_child(label)
+	return label
+
+
+func _count_text(spec: PowerBoardSpec, index: int) -> String:
+	return host.label(TextRef.ui("palace.power.count", [_region_count(spec, index)]))
+
+
+func _choose(region: int) -> void:
+	if not visible or not host.active or _regions.is_empty():
+		return
+	_pick(region)
+	if not UiScale.is_compact():
+		return
+	var spec := _menu as PowerBoardSpec
+	var title := "%s · %s" % [host.label(spec.options[region].label), _count_text(spec, region)]
+	var card := HdOverlayCard.new(_art, title, host.label(TextRef.ui("common.back")))
+	card.name = "PowerDetail"
+	card.slim = true
+	card.preferred_units = 520
+	card.content_root.add_theme_constant_override(&"separation", 0)
+	_power_detail = true
+	_table = card.scroll
+	_port_rows(spec, card.content_root)
+	card.grid_row_height = _port_height()
+	card.initial_focus = card.content_root.get_child(0) as Control
+	card.initial_focus.focus_mode = FOCUS_ALL
+	_income(spec, region, card.footer_bar)
+	var stack := _board as HdModalStack
+	stack.push(card, _close_ports)
+
+
+func _close_ports() -> void:
+	_power_detail = false
+	_table = null
+	(_board as HdModalStack).pop()
 
 
 func _pick(region: int) -> void:
 	_region = region
-	var spec: PowerBoardSpec = _menu as PowerBoardSpec
+	var spec := _menu as PowerBoardSpec
 	for index: int in _regions.size():
-		_dress_region(_regions[index], index == region)
-		if _region_count(spec, index) == 0 and index != region:
-			# 定稿帧 03：本国在该地域没有港，行字淡墨。
-			_regions[index].add_theme_color_override(&"font_color", ParchmentSkin.OFF)
-		# 港数一列右对齐；选中行在金底上用深墨，不被高亮条吃掉。
-		var count: Label = _board.get_node_or_null("RegionCount%d" % index) as Label
-		if count != null:
-			count.add_theme_color_override(
-				&"font_color", ParchmentSkin.INK if index == region else ParchmentSkin.MUTED
-			)
-	if is_instance_valid(_table):
-		_board.remove_child(_table)
-		_table.queue_free()
-	_table = ScrollContainer.new()
-	_table.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_put(_table, TABLE)
-	_board.add_child(_table)
-	RivetScroll.attach(_table, null)  # 翻页铆扣（UI-15，用户 11-21 再定）。
-	var sheet: Control = Control.new()
-	sheet.mouse_filter = Control.MOUSE_FILTER_PASS
-	_table.add_child(sheet)
-	var header: PackedStringArray = host.label(spec.header).split(" ", false)
-	for column: int in mini(header.size(), TABLE_RIGHTS.size()):
-		_cell(sheet, header[column], column, 0.0, ParchmentSkin.MUTED, SUB_SIZE - 2)
-	var rows: Array = spec.regions[region] if region < spec.regions.size() else []
-	for index: int in rows.size():
-		var cells: Array = rows[index]
-		var top: float = TABLE_ROW * (index + 1)
-		_cell(sheet, _port_name(cells[0]), 0, top, ParchmentSkin.INK)
-		_cell(sheet, "%d%%" % cells[1], 1, top, ParchmentSkin.INK)
-		_cell(sheet, str(cells[2]), 2, top, ParchmentSkin.INK)
-		_cell(sheet, str(cells[3]), 3, top, ParchmentSkin.INK)
-	sheet.custom_minimum_size = Vector2(0, TABLE_ROW * (rows.size() + 1) * _k)
-	_income(spec, region)
+		HdWidgets.dress_row(_regions[index], _art, index == region)
+	_region_scroll.ensure_control_visible.call_deferred(_regions[region])
+	if UiScale.is_compact():
+		return
+	for child: Node in _ports.get_children():
+		_ports.remove_child(child)
+		child.queue_free()
+	_table = _power_scroll(_ports)
+	_port_rows(spec, _power_list(_table))
+	var income := _income(spec, region, _ports)
+	income.name = "PowerIncome"
+	var available := (_ports.get_parent() as Control).custom_minimum_size.y
+	available -= income.get_combined_minimum_size().y + _ports.get_theme_constant(&"separation")
+	var pitch := _port_height()
+	_table.size_flags_vertical = SIZE_SHRINK_BEGIN
+	_table.custom_minimum_size.y = maxi(1, floori(available / pitch)) * pitch
 
 
-## 表下说明栏：这一地域的贸易收益、航路中断，或这一带没有本国的港口（PowerBoardSpec.incomes）。
-func _income(spec: PowerBoardSpec, region: int) -> void:
-	var old: Node = _board.find_child("PowerIncome", false, false)
-	if old != null:
-		_board.remove_child(old)
-		old.queue_free()
+func _port_height() -> int:
+	var line := ceili(UiSkinHd.font(true).get_height(ParchmentSkin.type_px(16)))
+	return maxi(line, UiScale.ui_px(39 if UiScale.is_compact() else 35))
+
+
+func _port_rows(spec: PowerBoardSpec, parent: VBoxContainer) -> void:
+	var header := host.label(spec.header).replace("　", " ").split(" ", false)
+	_port_line(parent, header, true)
+	if _region >= spec.regions.size():
+		return
+	for cells: Array in spec.regions[_region]:
+		_port_line(
+			parent, [_port_name(cells[0]), "%d%%" % cells[1], str(cells[2]), str(cells[3])], false
+		)
+
+
+func _port_line(parent: Control, cells: PackedStringArray, heading: bool) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", UiScale.ui_px(8))
+	row.custom_minimum_size.y = _port_height()
+	parent.add_child(row)
+	for i: int in 4:
+		var label := _power_label(row, cells[i] if i < cells.size() else "", heading)
+		label.size_flags_horizontal = SIZE_EXPAND_FILL
+		label.size_flags_stretch_ratio = (1.5 if UiScale.is_compact() else 2.2) if i == 0 else 1.0
+		label.horizontal_alignment = (
+			HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+		)
+		TextFit.fit_line(label, ParchmentSkin.type_px(16))
+	if heading:
+		row.draw.connect(
+			func() -> void:
+				var left := Vector2(0, row.size.y - 1)
+				row.draw_line(
+					left, left + Vector2(row.size.x, 0), ParchmentSkin.COPPER, UiScale.ui_px(1)
+				)
+		)
+
+
+func _income(spec: PowerBoardSpec, region: int, parent: Control) -> Label:
 	var value: int = (
 		spec.incomes[region] if region < spec.incomes.size() else PowerBoardSpec.NO_PORTS
 	)
-	var ref: TextRef = TextRef.ui("palace.power.income", [value])
+	var ref := DisplayFormat.purse(value)
 	if value == PowerBoardSpec.NO_PORTS:
 		ref = TextRef.ui("palace.power.none")
 	elif value < 0:
 		ref = TextRef.ui("palace.power.broken")
-	var line: Label = _label(host.label(ref), INCOME, ParchmentSkin.INK, SUB_SIZE, true)
-	line.name = "PowerIncome"
+	var text := host.label(ref)
+	if value >= 0:
+		text = ("月貿易收益　" if UiSkinHd.locale == &"zh_Hant" else "月贸易收益　") + text
+	var label := _power_label(parent, text, value >= 0)
+	if value < 0 and value != PowerBoardSpec.NO_PORTS:
+		label.add_theme_color_override(&"font_color", EMPTY)
+		label.size_flags_vertical = SIZE_SHRINK_CENTER
+		var status := HdSurface.new(Color(EMPTY, 0.08), Color(EMPTY, 0.45))
+		status.content_margin_left = UiScale.ui_px(6)
+		status.content_margin_right = UiScale.ui_px(6)
+		label.add_theme_stylebox_override(&"normal", status)
+	return label
 
 
 func _region_count(spec: PowerBoardSpec, region: int) -> int:
@@ -437,39 +780,12 @@ func _port_total(spec: PowerBoardSpec) -> int:
 	return total
 
 
-func _cell(
-	sheet: Control, text: String, column: int, top: float, color: Color, size: int = ROW_SIZE
-) -> void:
-	var width: float = TABLE_RIGHTS[column] if column > 0 else TABLE_RIGHTS[1] - 120.0
-	var align: int = HORIZONTAL_ALIGNMENT_RIGHT if column > 0 else HORIZONTAL_ALIGNMENT_LEFT
-	var label: Label = _label(text, Rect2(0, top, width, 48), color, size, false, align)
-	label.reparent(sheet, false)
-
-
 ## 改过名的港是字符串，其他是文字引用。
 func _port_name(name: Variant) -> String:
 	if name is TextRef:
 		var ref: TextRef = name
 		return host.label(ref)
 	return str(name)
-
-
-func _dress_region(button: Button, selected: bool) -> void:
-	ParchmentSkin.button(button, _art, "primary", ceili(ROW_SIZE * _k))
-	# 切图按钮默认居中：换完皮再靠左，地域名不挤到行尾港数上。
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	if selected:
-		# 地域名靠左、留出行尾港数的位置：金底按钮换成小边距（切图默认边距会把字推到港数上）。
-		var gold: StyleBox = button.get_theme_stylebox(&"normal").duplicate() as StyleBox
-		gold.content_margin_left = REGION_PAD * _k
-		gold.content_margin_right = REGION_PAD * _k
-		for state: StringName in [&"normal", &"hover", &"focus", &"pressed", &"hover_pressed"]:
-			button.add_theme_stylebox_override(state, gold)
-		return
-	var plain: StyleBoxEmpty = StyleBoxEmpty.new()
-	plain.content_margin_left = REGION_PAD * _k
-	for state: StringName in [&"normal", &"hover", &"focus", &"pressed", &"hover_pressed"]:
-		button.add_theme_stylebox_override(state, plain)
 
 
 ## 两栏里一列字段：标签靠左，数值靠右，中间点线。
@@ -488,9 +804,19 @@ func _rows(fields: Array[Dictionary], column: Vector2, top: float, pitch: float)
 		var color: Color = EMPTY if none else row_color
 		var right: int = HORIZONTAL_ALIGNMENT_RIGHT
 		var value: Label = _label(parts[1], left, color, ROW_SIZE, true, right)
+		if is_instance_valid(_sheet):
+			caption.reparent(_sheet, false)
+			value.reparent(_sheet, false)
 		if inked:
 			caption.set_meta(&"ink", ink)
 			value.set_meta(&"ink", ink)
+		# 数值右对齐并优先保留足够列宽，不让长标签穿过点线。
+		if not parts[1].is_empty():
+			var span := left.size.x * _k
+			var gap := ceilf(14 * _k)
+			value.size.x = minf(ceilf(_width(value)) + 1, span * 0.62)
+			value.position.x += span - value.size.x
+			caption.size.x = span - value.size.x - gap
 		var from: float = _width(caption) + 12.0 * _k
 		var to: float = left.size.x * _k - _width(value) - 12.0 * _k
 		if to > from:
@@ -510,7 +836,7 @@ func _leader(row: Rect2, from: float, to: float, tint: Color = ParchmentSkin.LIN
 	var line: Control = Control.new()
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_put(line, row)
-	_board.add_child(line)
+	(_sheet if is_instance_valid(_sheet) else _board).add_child(line)
 	var y: float = line.size.y * 0.5 + ROW_SIZE * 0.3 * _k
 	line.draw.connect(
 		func() -> void:
@@ -594,11 +920,9 @@ func _resolved(key: StringName) -> Texture2D:
 func _picture(texture: Texture2D, rect: Rect2, cover: bool) -> void:
 	var frame: Panel = Panel.new()
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var line: StyleBoxFlat = StyleBoxFlat.new()
-	line.draw_center = false
-	line.border_color = ParchmentSkin.MUTED
-	line.set_border_width_all(maxi(1, roundi(2.0 * _k)))
-	frame.add_theme_stylebox_override(&"panel", line)
+	frame.add_theme_stylebox_override(
+		&"panel", HdSurface.new(Color.TRANSPARENT, ParchmentSkin.MUTED, 2)
+	)
 	var picture: TextureRect = TextureRect.new()
 	picture.texture = texture
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -607,8 +931,9 @@ func _picture(texture: Texture2D, rect: Rect2, cover: bool) -> void:
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	picture.clip_contents = true
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_put(picture, rect)
-	_put(frame, rect)
+	for node: Control in [picture, frame]:
+		node.position = rect.position
+		node.size = rect.size
 	_board.add_child(picture)
 	_board.add_child(frame)
 
@@ -632,10 +957,16 @@ func _rule(rect: Rect2) -> void:
 
 func _back_button(rect: Rect2) -> void:
 	var button: Button = Button.new()
+	button.name = "Back"
 	button.text = host.label(TextRef.ui("common.back"))
 	button.focus_mode = Control.FOCUS_NONE
-	ParchmentSkin.button(button, _art, "step", ceili(ParchmentSkin.BODY * _k))
-	_put(button, rect)
+	HdWidgets.dress_close(button, _art)
+	button.position = rect.position
+	button.size = rect.size
+	for pair: Array in ParchmentSkin.STATES:
+		var state: StringName = pair[0]
+		var style := button.get_theme_stylebox(state) as HdSurface
+		style.inset_skin((rect.size - Vector2.ONE * UiScale.ui_px(40)) / 2)
 	_board.add_child(button)
 	button.pressed.connect(_back)
 
@@ -648,8 +979,12 @@ func _label(
 	label.horizontal_alignment = align as HorizontalAlignment
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ParchmentSkin.text(label, color, ceili(size * _k), bold)
-	label.set_meta(&"ui_logical_font", ceili(size * _k) / UiScale.factor)
+	var pixels := (
+		ParchmentSkin.type_px(size / 2.0) if _menu is InfoPanelSpec else TextFit.readable(size, _k)
+	)
+	ParchmentSkin.text(label, color, pixels, bold)
+	TextFit.fit_line(label, pixels)
+	label.set_meta(&"ui_logical_font", pixels / UiScale.factor)
 	_put(label, rect)
 	_board.add_child(label)
 	return label

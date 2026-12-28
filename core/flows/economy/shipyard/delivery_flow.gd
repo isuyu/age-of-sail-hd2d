@@ -32,7 +32,10 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 		return FlowResult.make(FlowResult.Kind.CANCELLED)
 	# A3 船-09：交付确认用羊皮纸问句卡（同码-03 那套），作答仍是是／否。
 	var asked: TextRef = TextRef.ui("shipyard.finished", [pending.ship_uid])
+	var owner: GameState = ctx.state
 	var finished: Choice = await ctx.ui.confirm(asked, ConfirmCardSpec.question(asked))
+	if ctx.state != owner:
+		return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 	if finished.value != 1:
 		await ShipyardUi.message(ctx, 265)
 		return FlowResult.make(FlowResult.Kind.CANCELLED)
@@ -56,6 +59,8 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 		ctx.services.fleet.release_ship(gate.old_uid)
 		ctx.services.fleet.assign_post(gate.captain_id, Person.Post.CAPTAIN, uid)
 		await ShipCargoAllocateFlow.run(ctx, pool)
+		if ctx.state != owner:
+			return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 	# 用户 11-26 成交卡铺开：领船（含搬货）结束后通知；旧船折价所得记为负的实付。
 	var ship: Ship = ctx.state.ship(uid)
 	ShipyardDeals.acquired(

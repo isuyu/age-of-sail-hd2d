@@ -30,15 +30,65 @@ func _ready() -> void:
 	_ui.menu_requested.connect(_opened)
 	_ui.answered.connect(_answered)
 	get_tree().node_added.connect(_watch)
+	if UiScale.mobile_layout:
+		get_window().focus_exited.connect(_interrupt_motion)
+		_ui.device_changed.connect(_device_changed)
 
 
 func _watch(node: Node) -> void:
-	if not node is BaseButton:
+	if not node is BaseButton and (not UiScale.mobile_layout or not node is Control):
 		return
-	var owned: bool = _ui.is_ancestor_of(node)
-	if owned or (is_instance_valid(coordinator) and coordinator.is_ancestor_of(node)):
+	var owned := _ui.is_ancestor_of(node)
+	if node is BaseButton:
+		# 移动端只接宿主里的交互控件，协调器下的游戏视图、常驻 HUD 保留自身反馈。
+		if (
+			not owned
+			and (
+				UiScale.mobile_layout
+				or not is_instance_valid(coordinator)
+				or not coordinator.is_ancestor_of(node)
+			)
+		):
+			return
 		if not node.get_parent().get_parent() is HdMenuSnapshot:
 			MenuPress.watch(node as BaseButton)
+		return
+	if not owned:
+		return
+	# 只动整页，不让栏、提示条、行内小卡随父级再动一次。
+	if (
+		node == _ui._panel
+		or node is HdChoiceView
+		or node is HdPickList
+		or node is HdLedgerView
+		or node is InfoCardView
+		or node is ConfirmCardView
+		or node is PromptPanel
+		or node is PreferencesPanel
+		or node is ModernHelp
+		or node is HdBindingPage
+		or node is StoryGallery
+		or node is QuitPrompt
+		or (node is BoxContainer and node.get_parent() is PopupPanel)
+	):
+		MenuPress.Motion.watch_panel(node as Control)
+
+
+func _device_changed(device: StringName) -> void:
+	if device == &"controller":
+		_interrupt_motion()
+
+
+func _interrupt_motion() -> void:
+	if not is_inside_tree():
+		return
+	for item: Node in get_tree().get_nodes_in_group(MenuPress.Motion.ACTIVE):
+		if item is BaseButton:
+			item.remove_meta(MenuPress.RELEASED)
+			MenuPress.cancel(item as BaseButton)
+		elif item is Control:
+			MenuPress.Motion.clear(item as Control)
+	_down = null
 
 
 func _opened(spec: MenuSpec) -> void:
@@ -58,6 +108,10 @@ func _reset() -> void:
 
 ## 港内与海上共用的逐层返回。遇敌三选取消会默认开战，收栏不能代答，也不抢海图的 Tab / Start。
 func bind_hud(hud: GameHud) -> void:
+	hud.sheet_open = _sheet_open
+	_ui.voyage_log.visibility_changed.connect(hud._refresh_visibility)
+	_ui.sea_landing.water.visibility_changed.connect(hud._refresh_visibility)
+	A3Screens.of(_ui).info_card.visibility_changed.connect(hud._refresh_visibility)
 	hud.city_menu.busy = coordinator._hud_menu_busy
 	hud.city_menu.submenu = func() -> bool:
 		if not is_instance_valid(_ui) or coordinator.text_box.active:
@@ -72,7 +126,27 @@ func bind_hud(hud: GameHud) -> void:
 		return is_instance_valid(_ui) and CityMenu.screen_open(_ui)
 
 
+func _sheet_open() -> bool:
+	if not UiScale.mobile_layout or not is_instance_valid(_ui):
+		return false
+	# 本港资料自带关闭和翻页。暂收背景的目标条与菜单，普通设施情报卡仍沿用原层级。
+	var card: InfoCardView = A3Screens.of(_ui).info_card
+	if is_instance_valid(card) and card.is_visible_in_tree() and card.spec() is PortInfoCard:
+		return true
+	return (
+		(is_instance_valid(_ui.voyage_log) and _ui.voyage_log.is_visible_in_tree())
+		or (
+			is_instance_valid(_ui.sea_landing)
+			and is_instance_valid(_ui.sea_landing.water)
+			and _ui.sea_landing.water.is_visible_in_tree()
+		)
+	)
+
+
 func _allowed() -> bool:
+	# 委任名单是整屏模态，暗幕外的旧命令不能通过 _input 抢先作答。
+	if _ui.menu_id in SeaSubPanel.LEAVES and is_instance_valid(A3Screens.of(_ui).info_card.leaf):
+		return false
 	if not _ui.active or not _ui._cancel or _ui._kind in [&"confirm", &"name"]:
 		return false
 	return not is_instance_valid(coordinator) or not coordinator._hud_menu_busy(true)
@@ -100,7 +174,8 @@ func _input(event: InputEvent) -> void:
 				_reset()
 				return
 			_start = click.position
-			MenuPress.begin(_down)
+			if not UiScale.mobile_layout or not _command:
+				MenuPress.begin(_down)
 			get_viewport().set_input_as_handled()
 	elif is_instance_valid(_down):
 		get_viewport().set_input_as_handled()
@@ -184,6 +259,19 @@ func _sidebar_page() -> bool:
 		or String(id).begins_with("fleet.information.")
 		or (menu is RosterPickSpec and (menu as RosterPickSpec).side != null and menu.id == id)
 	)
+
+
+## 从情报开图时，关图后流程会同步回到情报列表。只退出这一层，再交给原街景。
+func walk_to_door(cell: Vector2i) -> void:
+	var city := coordinator.view as Hd2dCityView
+	if not is_instance_valid(city):
+		return
+	if _ui.active and _ui.menu_id == &"fleet.information" and _allowed():
+		_ui.cancel()
+	if coordinator.view != city or coordinator._hud_menu_busy() or not city.is_input_waiting():
+		return
+	coordinator.hud.set_menu_open(false)
+	city.walk_to_cell(cell, city.cell_screen_position(cell), true)
 
 
 func _switch_command(index: int) -> void:

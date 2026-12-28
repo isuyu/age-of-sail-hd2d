@@ -1,4 +1,4 @@
-# 验收：无（A2 海上定稿帧 14、17、20：登陆、离开、赠礼、掠夺的确认改带纯问句卡；只换表现，作答不变）
+# 验收：无（A2 海上定稿帧 14、17、20：登陆、离开、赠礼选档与掠夺确认）
 extends GutTest
 
 
@@ -48,23 +48,17 @@ func test_landing_confirm_is_an_advisor_question_card() -> void:
 	assert_eq(ctx.state.voyage.current_landing_site_id, -1, "答否不登陆")
 
 
-## 帧 17：赠礼卡左放食物图标、不放人物；卡上是一句带消耗的问句。
-func test_gift_card_carries_the_food_icon() -> void:
+## FB2：赠礼选档直接确认，保留食物用量和灰项原因。
+func test_gift_menu_replaces_the_single_question() -> void:
 	var ctx: FlowContext = context(
-		[
-			{"expect": "confirm:ui:world.gift_confirm", "choose": 1},
-			{"expect": "show_text:ui:world.message"}
-		]
+		[{"expect": "world.gift", "choose": 1}, {"expect": "show_text:ui:world.message"}]
 	)
 	await landing(ctx).gift()
-	var card: ConfirmCardSpec = cards(ctx)[0]
-	assert_eq(card.layout, ConfirmCardSpec.LAYOUT_QUESTION)
-	assert_eq(card.ask.id, &"ui:sea.gift.ask", "一句带消耗的问句")
-	assert_eq(card.ask.args, [2])
-	assert_eq(card.badge, LandingFlow.GIFT_BADGE)
-	assert_null(card.badge_person)
-	assert_false(card.default_no)
-	assert_eq(ctx.state.inventories[0].food, 20, "作答照旧生效")
+	var ui: ScriptedInteraction = ctx.ui._interaction
+	assert_eq(ui.menus[0].options[0].label.args, [2])
+	assert_eq(ui.menus[0].options[1].hint[0].id, &"ui:sea.gift.short")
+	assert_true(ui.confirm_questions.is_empty())
+	assert_eq(ctx.state.inventories[0].food, 20)
 
 
 ## 掠夺有损失：卡上默认选“否”；答“否”什么都不发生。

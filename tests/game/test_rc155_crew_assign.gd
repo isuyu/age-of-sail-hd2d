@@ -2,19 +2,16 @@
 # HD 皮肤下 CrewAssignView 接管 CrewAssignSpec：总人数在本视图里调（夹在可设范围内），确认作答总人数；
 # ↑↓ 选岗位行后 ←→ 只回比例作答，规则层再问同一条船时留住调到一半的总人数与选中行；
 # 换一条船从现有人数起；取消照常；经典皮肤不接管（GameInteraction 退回原版面板加输数）。
-extends GutTest
+extends HdReleaseTest
 
 var host: GameUi
 var view: CrewAssignView
-var original_size: Vector2i
 var art: ArtResolver
 
 
 func before_each() -> void:
-	GameInputActions.register()
-	original_size = get_window().size
-	get_window().size = Vector2i(1920, 1080)
-	UiScale.configure(1.0, 100, Vector2(1920, 1080))
+	screen = Vector2i(1920, 1080)
+	await super.before_each()
 	art = HdMenuLayout.art
 	HdMenuLayout.art = ArtResolver.new()
 	host = GameUi.new()
@@ -26,9 +23,8 @@ func before_each() -> void:
 func after_each() -> void:
 	if host.active:
 		host.release_for_quit()
-	get_window().size = original_size
 	HdMenuLayout.art = art
-	await get_tree().process_frame
+	await super.after_each()
 
 
 func test_takes_over_and_confirm_answers_current_total() -> void:
@@ -134,86 +130,159 @@ func test_ratio_slider_drag_previews_and_submits_preserving_total() -> void:
 	var answer: Array[Choice] = []
 	_open(_spec(7), answer)
 	await wait_process_frames(2)
-	# 先改总人数（20 -> 23），再拖右卡驾驶比例滑条，验证松手后保留未提交的总人数。
 	for _i: int in 3:
 		_press(&"app_right")
-	assert_eq(view.total(), 23)
-	assert_eq(view._ratio_tracks.size(), 3, "右卡三项岗位均有联动滑条轨")
-	var track0: Rect2 = view._ratio_tracks[0]
-	var start_pt: Vector2 = (
-		view._origin
-		+ Vector2(track0.position.x + track0.size.x * 0.5, track0.get_center().y) * view._k
+	await RealInput.press(self, view._mobile._entry)
+	var slider := view._mobile.sliders[0]
+	var rect := slider.get_global_rect()
+	var start := rect.get_center()
+	var end := (
+		start + Vector2.RIGHT * (rect.size.x - slider.get_theme_icon("grabber").get_width()) * 0.3
 	)
-	var end_pt: Vector2 = (
-		view._origin
-		+ Vector2(track0.position.x + track0.size.x * 0.8, track0.get_center().y) * view._k
-	)
-	var down: InputEventMouseButton = InputEventMouseButton.new()
+	await move(start)
+	var down := InputEventMouseButton.new()
 	down.button_index = MOUSE_BUTTON_LEFT
 	down.pressed = true
 	down.button_mask = MOUSE_BUTTON_MASK_LEFT
-	down.position = start_pt
-	down.global_position = start_pt
-	view._pointer(down)
-	var move: InputEventMouseMotion = InputEventMouseMotion.new()
-	move.button_mask = MOUSE_BUTTON_MASK_LEFT
-	move.position = end_pt
-	move.global_position = end_pt
-	view._pointer(move)
-	assert_true(answer.is_empty(), "拖动过程中只预览、不提前作答")
-	assert_eq(view._ratio_preview, CrewRules.preview_set_ratio([50, 25, 25], 0, 80))
-	assert_eq(view._ratio_preview[0] + view._ratio_preview[1] + view._ratio_preview[2], 100)
-	var up: InputEventMouseButton = InputEventMouseButton.new()
-	up.button_index = MOUSE_BUTTON_LEFT
-	up.pressed = false
-	up.position = end_pt
-	up.global_position = end_pt
-	view._pointer(up)
+	down.position = start
+	down.global_position = start
+	get_viewport().push_input(down)
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = end
+	motion.global_position = end
+	motion.relative = end - start
+	get_viewport().push_input(motion)
+	await wait_process_frames(1)
+	assert_true(answer.is_empty(), "拖动只预览")
+	var target := CrewRules.preview_set_ratio([50, 25, 25], 0, 80)
+	assert_eq(view._ratio_preview, target)
+	assert_eq(view._mobile._counts[0].text, host.label(TextRef.ui("pub.crew.assign.people", [18])))
+	down.pressed = false
+	down.button_mask = 0
+	down.position = end
+	down.global_position = end
+	get_viewport().push_input(down)
 	await wait_process_frames(1)
 	assert_eq(answer.size(), 1)
+	if answer.is_empty():
+		return
 	assert_eq(CrewAssignSpec.ratio_set_of(answer[0].value), [0, 80] as Array[int])
-	var again: CrewAssignSpec = _spec(7)
-	again.ratios.assign(CrewRules.preview_set_ratio([50, 25, 25], 0, 80))
+	var again := _spec(7)
+	again.ratios = target
 	_open(again, answer)
 	await wait_process_frames(2)
-	assert_eq(view.total(), 23, "同船比例提交回刷后仍留住调到一半的总人数")
-	assert_eq(view.selected_row(), 1, "同船焦点留在所拖岗位行")
+	assert_eq(view.total(), 23)
+	assert_eq(view.selected_row(), 1)
+	assert_eq(view.stack.depth(), 2)
+	await RealInput.press(self, view.stack.top().initial_focus as Button)
+	assert_eq(view.stack.depth(), 1)
+	assert_true("80%" in view._mobile._entry.text)
+	assert_eq(answer.size(), 1)
+	await RealInput.press(self, view._confirm)
+	assert_eq(answer[1].value, 23)
 
 
 func test_ratio_arrow_and_slider_hitboxes_never_overlap() -> void:
 	var answer: Array[Choice] = []
 	_open(_spec(7), answer)
 	await wait_process_frames(2)
-	assert_eq(view._ratio_tracks.size(), 3)
-	for row_idx: int in 3:
-		var track: Rect2 = view._ratio_tracks[row_idx]
-		var left_inner: float = track.position.x - 15.0
-		var right_inner: float = track.end.x + 15.0
-		var mid_y: float = track.get_center().y
-		for pair: Array in [[left_inner, -1], [right_inner, 1]]:
+	_press(&"app_down")
+	await wait_process_frames(3)
+	for row: int in CrewAssignSpec.ROWS:
+		for direction: int in [-1, 1]:
 			answer.clear()
-			var x_pos: float = pair[0]
-			var step_dir: int = pair[1]
-			var design_pt: Vector2 = Vector2(x_pos, mid_y)
-			var screen_pt: Vector2 = view._origin + design_pt * view._k
-			for pressed: bool in [true, false]:
-				var ev: InputEventMouseButton = InputEventMouseButton.new()
-				ev.button_index = MOUSE_BUTTON_LEFT
-				ev.pressed = pressed
-				ev.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
-				ev.position = screen_pt
-				ev.global_position = screen_pt
-				view._pointer(ev)
-			await wait_process_frames(1)
-			assert_eq(answer.size(), 1, "行 %d 箭头内缘点击必有应答" % row_idx)
-			if answer.size() == 1:
-				assert_eq(
-					CrewAssignSpec.ratio_of(answer[0].value),
-					[row_idx, step_dir] as Array[int],
-					"行 %d 箭头内缘不与滑条轨重叠，不误跳 0%% 或 100%%" % row_idx
-				)
+			var button := view._mobile._minus[row] if direction < 0 else view._mobile._plus[row]
+			var rect := button.get_global_rect()
+			assert_false(rect.intersects(view._mobile.sliders[row].get_global_rect()))
+			await RealInput.press(self, button, Vector2(0.98 if direction < 0 else 0.02, 0.5))
+			assert_eq(answer.size(), 1)
+			if answer.size() != 1:
+				return
+			assert_eq(CrewAssignSpec.ratio_of(answer[0].value), [row, direction] as Array[int])
 			_open(_spec(7), answer)
 			await wait_process_frames(1)
+
+
+func test_balance_reasks_only_changed_ratios_and_keeps_total() -> void:
+	var menu := _spec(7)
+	menu.ratios.assign([0, 0, 100])
+	var changes: Array[int] = []
+	var run := func() -> void:
+		while changes.size() < 3:
+			var answer := await host.choose(menu)
+			if answer.cancelled or answer.value >= 0:
+				break
+			changes.append(answer.value)
+			var pair := CrewAssignSpec.ratio_set_of(answer.value)
+			menu.ratios = CrewRules.preview_set_ratio(menu.ratios, pair[0], pair[1])
+	run.call()
+	await wait_process_frames(2)
+	_press(&"app_right")
+	_press(&"app_down")
+	await RealInput.press(self, view._mobile.balance)
+	await wait_process_frames(3)
+	assert_eq(changes.size(), 2)
+	assert_eq(menu.ratios, [34, 33, 33] as Array[int])
+	await RealInput.press(self, view._mobile.balance)
+	assert_eq(changes.size(), 2)
+	await click(view.stack.top().get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
+	assert_eq(view.stack.depth(), 1)
+	assert_eq(view.total(), 21)
+	assert_true("34%" in view._mobile._entry.text)
+	assert_true(host.active)
+	_press(&"app_cancel")
+	assert_false(host.active)
+
+
+func test_boundaries_disabled_and_covered_layer_cannot_submit() -> void:
+	var answers: Array[Choice] = []
+	var menu := _spec(7)
+	menu.minimum = 5
+	menu.maximum = 5
+	menu.current = 5
+	menu.pool = 0
+	_open(menu, answers)
+	await wait_process_frames(3)
+	assert_false(view._people.editable)
+	assert_false(view._mobile._gauge.editable)
+	for button: Button in view._mobile._steps:
+		assert_true(button.disabled)
+	_press(&"app_down")
+	await wait_process_frames(3)
+	var at := view._confirm.get_global_rect().end - Vector2(8, 8)
+	await click(at)
+	await RealInput.wheel(get_tree(), get_viewport(), at, true)
+	assert_eq(view.stack.depth(), 2)
+	assert_true(answers.is_empty())
+	_press(&"app_cancel")
+	_press(&"app_confirm")
+	assert_eq(answers[0].value, 5)
+
+
+func test_wheel_reflow_and_back_preserve_the_unsubmitted_total() -> void:
+	var answers: Array[Choice] = []
+	_open(_spec(7), answers)
+	await wait_process_frames(3)
+	await RealInput.wheel(
+		get_tree(), get_viewport(), view._mobile._gauge.get_global_rect().get_center(), true
+	)
+	assert_eq(view.total(), 21)
+	_press(&"app_down")
+	_press(&"app_down")
+	await wait_process_frames(2)
+	UiScale.configure(1, 125, Vector2(screen))
+	UiScale.announce()
+	await wait_process_frames(4)
+	assert_eq(view.selected_row(), 2)
+	assert_eq(view.stack.depth(), 2)
+	assert_true(view.stack.top().subtitle.visible)
+	await RealInput.press(self, view.stack.top().close_button)
+	assert_eq(view.total(), 21)
+	assert_true(answers.is_empty())
+	assert_true(view.stack.top().subtitle.visible)
+	await RealInput.press(self, view._confirm)
+	assert_eq(answers[0].value, 21)
 
 
 func _spec(uid: int) -> CrewAssignSpec:

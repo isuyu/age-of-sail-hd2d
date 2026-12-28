@@ -9,15 +9,15 @@ enum { PLAY, REVEAL, SETTLE }
 
 const BUTTON_ART: String = "res://content/art/shared/ui_hd2d/parchment/%s_%s.png"
 ## 设计稿坐标（1920×1080）：托盘铺满底边（切图只横向拉伸，按高度定缩放）。
-const TRAY: Rect2 = Rect2(0, 752, 1920, 328)
+const TRAY: Rect2 = Rect2(0, 716, 1920, 364)
 ## 名牌卷轴（切图 538×147 等比缩到宽 500）。左右对称，右边镜像。
 const PLATES: Array[Rect2] = [Rect2(56, 10, 500, 137), Rect2(1364, 10, 500, 137)]
 ## 定稿 B 顶栏（美术 11-20 按 B/05 抠，1920 尺度）：通栏不透明底板 ui:hd2d.duel_top.bar，
 ## 名牌换燕尾飘带 .nameplate（左名牌，右边水平镜像）。这两件不在时照旧（主导 11-20：有新键就用）。
 const BAND_ART: String = "ui/duel_top/bar"
 const RIBBON_ART: String = "ui/duel_top/nameplate"
-const BAND: Rect2 = Rect2(0, 0, 1920, 246)
-const RIBBONS: Array[Rect2] = [Rect2(30, 37, 488, 144), Rect2(1402, 37, 488, 144)]
+const BAND: Rect2 = Rect2(0, 0, 1920, 148)
+const RIBBONS: Array[Rect2] = [Rect2(30, 22, 488, 126), Rect2(1402, 22, 488, 126)]
 ## 飘带上头像的位置（相对左名牌左上，美术给 x45–145、y−20–96，头顶高出纸卷 20），不套圆框；
 ## 名字区左右留白（设计像素，左名牌；右名牌左右对调）：头像一侧从头像外沿再留 20，卷尾一侧留 60，两边名字离头像一样远；
 ## 名字在纸卷带（切图 y 24–92）里上下居中，放不下就缩字号（主导 11-21：名字偏下、右名字贴头像）。
@@ -85,6 +85,14 @@ var tray_drop: float = 0.0:
 		_place_tray()
 ## 托盘摆法：PLAY、REVEAL、SETTLE。
 var stage: int = PLAY
+## 等比缩放后，将多出的竖向空间留给两人交锋。结算和牌表仍以桌面中央为准。
+var upper: Vector2
+var lower: Vector2
+var spread: float = 0.0
+var _camera: Camera3D
+var _rest_fov: float
+var _rest_offset: float
+var _apron := TextureRect.new()
 var _band: Panel
 var _plates: Array[Panel] = []
 var _faces: Array[FaceDisc] = []
@@ -96,6 +104,9 @@ var _k: float = 1.0
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apron.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apron.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	add_child(_apron)
 	_band = _panel()
 	_band.hide()
 	add_child(_band)
@@ -141,8 +152,51 @@ func set_fighters(
 	set_frame(_origin, _k)  # 名字定了才知道放不放得下，字号要重算
 
 
+## 只调整读招画面的镜头，不动角色坐标。用视图提供的动作帧并集给战术条留出净空。
+func frame_actors(plate: HdDuelDeckSettle, hand: HdDuelDeckHand, screen: Vector2) -> void:
+	if not plate.avoid.is_valid() or not hand.tactics.visible or stage != HdDuelDeckFrame.PLAY:
+		return
+	var view := plate.avoid.get_object() as Hd2dDuelView
+	if view == null or view.board == null:
+		return
+	var camera := view.board.stage.camera()
+	if camera == null:
+		return
+	if _camera != camera:
+		_camera = camera
+		_rest_fov = camera.fov
+		_rest_offset = camera.v_offset
+	camera.v_offset = _rest_offset
+	camera.fov = _rest_fov
+	var room := hand.tactics.position.y - upper.y - 278 * _k
+	var bodies := plate.bodies(true)
+	var tall := 0.0
+	var wide := 0.0
+	for body: Rect2 in bodies:
+		tall = maxf(tall, body.size.y)
+		wide = maxf(wide, absf(body.get_center().x - screen.x * 0.5) + body.size.x * 0.5)
+	if room <= 0 or tall <= 0:
+		return
+	var zoom := clampf(maxf(wide / (screen.x * 0.444), tall / (room * 0.89)), 1.0, 1.95)
+	camera.fov = rad_to_deg(2 * atan(tan(deg_to_rad(_rest_fov * 0.5)) * zoom))
+	var feet := 0.0
+	for body: Rect2 in plate.bodies(true):
+		feet = maxf(feet, body.end.y)
+	var lift := maxf(0, feet - hand.tactics.position.y + UiScale.ui_px(5))
+	var depth := camera.global_position.distance_to(Vector3.ZERO)
+	camera.v_offset = _rest_offset - 2 * depth * tan(deg_to_rad(camera.fov * 0.5)) * lift / screen.y
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_camera):
+		_camera.fov = _rest_fov
+		_camera.v_offset = _rest_offset
+
+
 func set_frame(origin: Vector2, k: float) -> void:
 	_origin = origin
+	upper = origin - Vector2(0, spread)
+	lower = origin + Vector2(0, spread)
 	_k = k
 	_place_tray()
 	_band.visible = HdDuelDeckArt.has(BAND_ART)
@@ -172,9 +226,7 @@ func set_frame(origin: Vector2, k: float) -> void:
 		_faces[side].size = Vector2.ONE * radius * 2
 		_names[side].position = Vector2(left, 0)
 		_names[side].size = Vector2(plate.size.x - left - right, plate.size.y)
-		_names[side].add_theme_font_size_override(
-			&"font_size", maxi(HdDuelDeckBoard.MIN_FONT, roundi(30 * k))
-		)
+		_names[side].add_theme_font_size_override(&"font_size", TextFit.readable(30, k))
 		if side == 1:
 			_clear_gear(plate, center.x + radius)
 
@@ -183,19 +235,42 @@ func set_frame(origin: Vector2, k: float) -> void:
 func set_stage(value: int, hand: HdDuelDeckHand = null) -> void:
 	stage = value
 	if hand != null:
+		if UiScale.mobile_layout:
+			hand.set_frame(tray_origin(), _k)
 		hand.set_layout(STAGE_HANDS[value], STAGE_CARDS[value])
 	_place_tray()
+
+
+## 亮牌和结算盘居中，手牌、托盘和回收动画必须同时换锚点。
+func tray_origin() -> Vector2:
+	return lower if stage == PLAY else _origin
 
 
 func _place_tray() -> void:
 	var rect: Rect2 = STAGE_TRAYS[stage]
 	_place(tray, rect)
+	if stage == PLAY and is_inside_tree():
+		var wing := HdDuelDeckHand.tray_wing(get_viewport_rect().size, _k)
+		tray.position.x -= wing
+		tray.size.x += 2 * wing
 	tray.position.y += rect.size.y * _k * tray_drop
+	_apron.visible = stage == PLAY and UiScale.mobile_layout
+	if _apron.visible and is_inside_tree():
+		_apron.position = Vector2(0, tray.position.y + 8 * _k)
+		_apron.size = Vector2(
+			get_viewport_rect().size.x, maxf(0, get_viewport_rect().size.y - _apron.position.y)
+		)
 	var art: String = STAGE_ART[stage] if HdDuelDeckArt.has(STAGE_ART[stage]) else "tray"
 	var wood: Texture2D = HdDuelDeckArt.tex(art)
 	var scale: float = _k if art.begins_with("ui/") else HdDuelDeckArt.DESIGN_RATIO * _k
 	if art == "tray" and wood != null:
 		scale = rect.size.y * _k / wood.get_height()
+		if _apron.texture == null:
+			# 延展木托中心纹理到异形屏底边，不把外框拉满屏。
+			var grain := AtlasTexture.new()
+			grain.atlas = wood
+			grain.region = Rect2(wood.get_size() * 0.2, wood.get_size() * 0.6)
+			_apron.texture = grain
 	_skin(tray, art, scale, false)
 
 
@@ -251,9 +326,25 @@ static func tell_at(
 ## 提示牌摆到对手头顶（见 tell_at），底边尖角对准对手的头（第二批 8，主导选 a）：牌为让开已出那行被挪开时，
 ## 尖角跟着头走，不再停在牌的正中。bodies、spot 与 tell.position 同为牌桌坐标。
 static func aim_tell(
-	tell: Control, bodies: Array[Rect2], spot: Vector2, origin: Vector2, k: float
+	tell: Control,
+	bodies: Array[Rect2],
+	spot: Vector2,
+	origin: Vector2,
+	k: float,
+	status: Control = null
 ) -> void:
 	tell.position = tell_at(bodies, spot, tell.size, origin, k)
+	# 手机的大字横幅可借用牌桌左翼。长招式占满横排时，气泡另起一行。
+	if UiScale.mobile_layout and status != null and tell.visible:
+		var safe := DisplayLayout.control_safe_rect(tell.get_parent_control().size)
+		var gap := ceilf(6 * UiScale.device_factor)
+		status.reset_size()
+		tell.position.x = maxf(tell.position.x, safe.position.x + gap)
+		if status.get_rect().grow(gap).intersects(tell.get_rect()):
+			var left := safe.position.x + gap + 24 * k
+			status.position.x = maxf(left, tell.position.x - gap - status.size.x)
+			if status.get_rect().end.x + gap > tell.position.x:
+				tell.position.y = status.get_rect().end.y + gap
 	var style: HdDuelDeckNine = tell.get_theme_stylebox(&"panel") as HdDuelDeckNine
 	if style == null:
 		return
@@ -338,7 +429,7 @@ func show_title(texts: Array[String], hold: float) -> void:
 	plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ratio: float = HdDuelDeckArt.DESIGN_RATIO * _k
 	plaque.size = art.get_size() * ratio
-	plaque.position = _origin + Vector2(960, 130) * _k - Vector2(plaque.size.x * 0.5, 0)
+	plaque.position = upper + Vector2(960, 130) * _k - Vector2(plaque.size.x * 0.5, 0)
 	add_child(plaque)
 	# 写字区（切图像素）：标题、名字、胜利条件。
 	var zones: Array[Rect2] = [
@@ -352,9 +443,7 @@ func show_title(texts: Array[String], hold: float) -> void:
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var color: Color = HdDuelDeckBoard.INK if index == 2 else HdDuelDeckBoard.DARK_INK
 		label.add_theme_color_override(&"font_color", color)
-		label.add_theme_font_size_override(
-			&"font_size", maxi(HdDuelDeckBoard.MIN_FONT, roundi(points[index] * _k))
-		)
+		label.add_theme_font_size_override(&"font_size", TextFit.readable(points[index], _k))
 		label.position = zones[index].position * ratio
 		label.size = zones[index].size * ratio
 		plaque.add_child(label)
@@ -399,11 +488,7 @@ static func rich(color: Color) -> RichTextLabel:
 
 
 static func flat_paper(margin: float) -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = HdDuelDeckBoard.PARCHMENT
-	style.set_corner_radius_all(6)
-	style.set_border_width_all(3)
-	style.border_color = HdDuelDeckBoard.PARCHMENT_EDGE
+	var style := HdSurface.new(HdDuelDeckBoard.PARCHMENT, HdDuelDeckBoard.PARCHMENT_EDGE, 3).body
 	style.shadow_color = Color(0, 0, 0, 0.35)
 	style.shadow_size = 6
 	style.set_content_margin_all(margin)
@@ -430,48 +515,32 @@ static func seal_strip() -> StyleBox:
 
 ## 深木底（占位）：状态条、牌池框。
 static func wood(margin: float) -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = HdDuelDeckBoard.WOOD
-	style.set_corner_radius_all(8)
-	style.set_border_width_all(3)
-	style.border_color = HdDuelDeckBoard.BRASS
+	var style := HdSurface.new(HdDuelDeckBoard.WOOD, HdDuelDeckBoard.BRASS, 3).body
 	style.set_content_margin_all(margin)
 	return style
 
 
-## 长方形按钮：ui_hd2d 现有的羊皮纸切图四态，primary 金钮深棕字（出招、洗牌发牌、继续），
-## step 木钮奶油字（取消、牌表）。取不到切图时退回平涂。
+## 所有矩形动作共用主次材质，牌桌仍负责摆放和字号。
 static func button(points: float, kind: String = "primary") -> Button:
-	var made: Button = Button.new()
+	var made := Button.new()
 	made.set_meta(&"pt", points)
-	var ink: Color = HdDuelDeckBoard.DARK_INK if kind == "primary" else Color("f0e2c4")
-	for pair: Array in [
-		[&"normal", "normal"],
-		[&"hover", "hover"],
-		[&"focus", "hover"],
-		[&"pressed", "pressed"],
-		[&"disabled", "disabled"],
-	]:
-		var path: String = BUTTON_ART % [kind, pair[1]]
-		var style: StyleBox = flat_paper(8)
-		var art: Texture2D = HdDuelDeckArt.png(path)
-		if art != null:
-			var texture: StyleBoxTexture = StyleBoxTexture.new()
-			texture.texture = art
-			texture.set_texture_margin_all(24)
-			texture.set_content_margin_all(12)
-			style = texture
-		var state: StringName = pair[0]
-		made.add_theme_stylebox_override(state, style)
-	for color: StringName in [
-		&"font_color", &"font_hover_color", &"font_focus_color", &"font_pressed_color"
-	]:
-		made.add_theme_color_override(color, ink)
+	if HdMenuLayout.art == null:
+		made.add_theme_stylebox_override(&"normal", flat_paper(6))
+		return made
+	HdWidgets.dress_action(
+		made,
+		HdMenuLayout.art,
+		&"brass" if kind == "primary" else &"wood",
+		ParchmentSkin.type_px(16)
+	)
 	return made
 
 
 func _place(control: Control, rect: Rect2) -> void:
-	control.position = _origin + rect.position * _k
+	var anchor := upper
+	if control == tray:
+		anchor = tray_origin()
+	control.position = anchor + rect.position * _k
 	control.size = rect.size * _k
 
 
@@ -483,9 +552,7 @@ static func _panel() -> Panel:
 
 ## 结算等紫色效果标签的底：切图 trigger_tag 九宫，取不到时平涂紫色圆角。
 static func trigger_style(k: float, color: Color) -> StyleBox:
-	var flat: StyleBoxFlat = StyleBoxFlat.new()
-	flat.bg_color = color
-	flat.set_corner_radius_all(6)
+	var flat := HdSurface.new(color)
 	return cut("trigger_tag", k, [40, 6, 40, 6], flat)
 
 
@@ -510,7 +577,7 @@ static func serif_theme() -> Theme:
 static func old_result_height(label: Label, button: float, k: float) -> float:
 	var font: Font = label.get_theme_font(&"font")
 	var title: float = font.get_height(maxi(HdDuelDeckBoard.MIN_FONT, roundi(72 * k)))
-	var reason: float = font.get_height(maxi(HdDuelDeckBoard.MIN_FONT, roundi(30 * k)))
+	var reason: float = font.get_height(TextFit.readable(30, k))
 	return (60 + 110) * k + title + reason + button + 4 * 2
 
 

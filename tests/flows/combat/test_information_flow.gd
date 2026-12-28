@@ -154,6 +154,11 @@ func test_enemy_ship_picker_filters_candidates_and_opens_selected_panel() -> voi
 	var combat: CombatService = session.services.combat
 	combat._battle = session.battle
 	var enemy: BattleUnit = session.battle.sides[1].units[0]
+	var inventory := ShipInventory.from_dict(session.state.inventories[0].to_dict())
+	inventory.uid = session.state.alloc_uid()
+	inventory.ship_uid = enemy.ship_uid
+	inventory.figurehead = 10
+	session.state.inventories.append(inventory)
 	for mode: int in 3:
 		var excluded: BattleUnit = BattleUnit.new()
 		excluded.ship_uid = 9000 + mode
@@ -188,6 +193,9 @@ func test_enemy_ship_picker_filters_candidates_and_opens_selected_panel() -> voi
 	var panel: InfoPanelSpec = ui.menus[1]
 	assert_eq(panel.id, &"combat.information.enemy_ship_panel")
 	assert_eq(panel.fields.size(), 5, "他船面板为提督和原码四项船况")
+	for field: Dictionary in panel.fields:
+		var key: StringName = field.get("key", &"")
+		assert_ne(key, &"figurehead", "敌船情报不显示装备")
 	var durability: TextRef = panel.fields[1]["value"]
 	var current: int = durability.args[1]
 	var maximum: int = durability.args[2]

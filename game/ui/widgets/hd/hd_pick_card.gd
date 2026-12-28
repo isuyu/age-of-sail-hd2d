@@ -3,7 +3,6 @@
 class_name HdPickCard
 extends PanelContainer
 
-const PAD: Vector2 = Vector2(40, 44)
 ## 头像框（定稿帧 05：方框立像）与图标（定稿帧 06：火漆）的边长；船图（定稿帧 13）宽高。
 const PORTRAIT: float = 210.0
 const ICON: float = 96.0
@@ -14,7 +13,8 @@ var labeler: Callable
 var art: ArtResolver
 var k: float = 1.0
 var body: VBoxContainer
-var actions: HBoxContainer
+var actions: HFlowContainer
+var _reader: ScrollContainer
 
 
 func _init() -> void:
@@ -26,25 +26,63 @@ func _init() -> void:
 	body = VBoxContainer.new()
 	body.name = "Body"
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(body)
-	actions = HBoxContainer.new()
+	_reader = ScrollContainer.new()
+	_reader.name = "Details"
+	column.add_child(_reader)
+	_reader.add_child(body)
+
+	actions = HFlowContainer.new()
 	actions.name = "Actions"
-	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.alignment = FlowContainer.ALIGNMENT_CENTER
 	column.add_child(actions)
 
 
 func dress(resolver: ArtResolver, scale: float) -> void:
 	art = resolver
 	k = scale
-	add_theme_stylebox_override(&"panel", HdPaper.panel(art, k, PAD))
-	body.add_theme_constant_override(&"separation", roundi(14 * k))
-	actions.add_theme_constant_override(&"separation", roundi(24 * k))
-	(body.get_parent() as VBoxContainer).add_theme_constant_override(&"separation", roundi(24 * k))
+	if not _reader.has_meta(&"dressed"):
+		HdPickList.dress_scroll(_reader, body, art)
+		_reader.set_meta(&"dressed", true)
+	FrameScrollController.dress_bar(_reader.get_v_scroll_bar(), art)
+	body.add_theme_constant_override(&"separation", UiScale.popup_gap())
+	actions.add_theme_constant_override(&"h_separation", UiScale.ui_px(8))
+	actions.add_theme_constant_override(&"v_separation", UiScale.ui_px(4))
+	(get_node(^"Column") as Control).add_theme_constant_override(&"separation", UiScale.ui_px(8))
+	clear()
+
+
+func _pad() -> int:
+	return UiScale.popup_pad()
+
+
+func action_minimum(count: int) -> float:
+	var face := UiScale.ui_px(38)
+	return _pad() * 2 + count * ceili(2.8 * face) + (count - 1) * UiScale.ui_px(8)
+
+
+## 动作常驻，短屏仅正文滚动。三钮空间不足时同一组换到第二行。
+func fit(width: float, height: float, buttons: Array[Button]) -> void:
+	var inner := width - 2 * _pad()
+	var gap := UiScale.ui_px(8)
+	var reserved := 0
+	if not buttons.is_empty():
+		var n := buttons.size()
+		var columns := n if width >= action_minimum(n) else maxi(1, n - 1)
+		HdWidgets.popup_actions(buttons, inner, gap, columns)
+		var hit := buttons[0].custom_minimum_size.y
+		reserved = gap + hit if columns == n else gap + 2 * hit + UiScale.ui_px(4)
+	_reader.custom_minimum_size.y = minf(
+		body.get_combined_minimum_size().y, maxf(0, height - reserved - 2 * _pad())
+	)
+	size = Vector2(width, 0)
 
 
 func clear() -> void:
 	if art != null:
-		add_theme_stylebox_override(&"panel", HdPaper.panel(art, k, PAD))
+		var paper_style := ParchmentSkin.panel(art, k)
+		paper_style.set_content_margin_all(_pad())
+		add_theme_stylebox_override(&"panel", paper_style)
+	_reader.scroll_vertical = 0
 	for child: Node in body.get_children():
 		body.remove_child(child)
 		child.queue_free()
@@ -56,10 +94,7 @@ func paper(key: String) -> void:
 		return
 	var style: StyleBoxTexture = StyleBoxTexture.new()
 	style.texture = UiSkinHd.texture(art, key)
-	style.content_margin_left = PAD.x * k
-	style.content_margin_right = PAD.x * k
-	style.content_margin_top = PAD.y * k
-	style.content_margin_bottom = PAD.y * k
+	style.set_content_margin_all(_pad())
 	add_theme_stylebox_override(&"panel", style)
 
 
@@ -76,16 +111,27 @@ func heading(
 		row.name = "Heading"
 		row.add_theme_constant_override(&"separation", roundi(20 * k))
 		if picture != null:
-			row.add_child(_texture(picture, Vector2.ONE * ICON * k, false))
+			row.add_child(
+				_texture(
+					picture,
+					Vector2.ONE * (float(UiScale.ui_px(50)) if UiScale.is_compact() else ICON * k),
+					false
+				)
+			)
 		var head: Label = HdWidgets.line(row, title, 36, ParchmentSkin.INK, k, true)
 		head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		TextFit.apply(head, TextFit.Mode.SHRINK)
+		head.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(20))
+		TextFit.apply(head, TextFit.Mode.WRAP)
 		body.add_child(row)
 	else:
 		var holder: CenterContainer = CenterContainer.new()
 		holder.name = "Heading"
 		if picture != null:
-			var side: Vector2 = Vector2.ONE * PORTRAIT * k if kind == &"portrait" else PICTURE * k
+			var side: Vector2 = (
+				Vector2.ONE * (100 if UiScale.is_compact() else PORTRAIT) * k
+				if kind == &"portrait"
+				else PICTURE * k
+			)
 			holder.add_child(_texture(picture, side, kind == &"portrait"))
 		body.add_child(holder)
 		# 船况卡（定稿帧 13）只有船图、不写标题。
@@ -93,18 +139,24 @@ func heading(
 			var head: Label = HdWidgets.line(body, title, 36, ParchmentSkin.INK, k, true)
 			head.name = "Title"
 			head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			TextFit.apply(head, TextFit.Mode.SHRINK)
+			head.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(20))
+			TextFit.apply(head, TextFit.Mode.WRAP)
 	if not tags.is_empty():
-		var strip: HBoxContainer = HBoxContainer.new()
+		var strip := HFlowContainer.new()
 		strip.name = "Tags"
-		strip.alignment = BoxContainer.ALIGNMENT_CENTER
-		strip.add_theme_constant_override(&"separation", roundi(10 * k))
+		strip.alignment = FlowContainer.ALIGNMENT_CENTER
+		strip.add_theme_constant_override(&"h_separation", UiScale.ui_px(4))
 		for tag: String in tags:
-			HdWidgets.tag(strip, art, tag, &"paper", k)
+			var note := HdWidgets.line(strip, tag, 24, ParchmentSkin.INK, k)
+			note.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(13))
+			var well := ParchmentSkin.well(art)
+			well.content_margin_left = UiScale.ui_px(5)
+			well.content_margin_right = UiScale.ui_px(5)
+			note.add_theme_stylebox_override(&"normal", well)
 		body.add_child(strip)
 
 
-## 两栏：每项 [label, value, warn]，与 InfoCardSpec.pairs 同口径。
+## 两栏：每项 [label, value, warn]，与 InfoCardSpec.pairs 同口径；第三项也可指定船况分级墨色。
 func pairs(rows: Array) -> void:
 	var grid: GridContainer = GridContainer.new()
 	grid.name = "Pairs"
@@ -115,17 +167,17 @@ func pairs(rows: Array) -> void:
 		if not item is Array:
 			continue
 		var cells: Array = item
-		var warn: bool = cells.size() > 2 and cells[2] == true
+		var ink := ParchmentSkin.INK
+		if cells.size() > 2:
+			if cells[2] is Color:
+				ink = cells[2]
+			elif cells[2] == true:
+				ink = WARN_INK
 		var caption: Label = HdWidgets.line(grid, _text(cells[0]), 26, ParchmentSkin.MUTED, k)
 		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		TextFit.apply(caption, TextFit.Mode.ELLIPSIS)
 		var value: Label = HdWidgets.line(
-			grid,
-			_text(cells[1]) if cells.size() > 1 else "",
-			28,
-			WARN_INK if warn else ParchmentSkin.INK,
-			k,
-			true
+			grid, _text(cells[1]) if cells.size() > 1 else "", 28, ink, k, true
 		)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	body.add_child(grid)
@@ -150,6 +202,7 @@ func lines(texts: Array[String], muted: bool = false) -> void:
 		var label: Label = HdWidgets.line(
 			body, text, 24 if muted else 26, ParchmentSkin.MUTED if muted else ParchmentSkin.INK, k
 		)
+		label.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(14 if muted else 16))
 		TextFit.apply(label, TextFit.Mode.WRAP)
 
 
@@ -203,3 +256,36 @@ func _text(value: Variant) -> String:
 		var ref: TextRef = value
 		return labeler.call(ref)
 	return str(value)
+
+
+## 手机由外层卡统一滚正文和固定动作，船图、头像与说明左右排，委托书保留信纸。
+func embed() -> void:
+	var column := _reader.get_parent() as VBoxContainer
+	_reader.hide()
+	body.reparent(column, false)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.custom_minimum_size = Vector2.ZERO
+	var heading_box := body.get_node_or_null(^"Heading") as CenterContainer
+	if heading_box == null or not heading_box.get_child_count():
+		if not body.get_node_or_null(^"Heading") is HBoxContainer:
+			add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
+		return
+	add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
+	var layout := HBoxContainer.new()
+	layout.add_theme_constant_override(&"separation", UiScale.ui_px(12))
+	column.add_child(layout)
+	heading_box.reparent(layout, false)
+	body.reparent(layout, false)
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	var image := heading_box.get_child(0) as Control
+	if image is TextureRect:
+		image.custom_minimum_size = Vector2(UiScale.ui_px(162), UiScale.ui_px(112))
+	else:
+		image.custom_minimum_size = Vector2.ONE * UiScale.ui_px(88)
+	var grid := body.get_node_or_null(^"Pairs") as GridContainer
+	if grid != null:
+		grid.add_theme_constant_override(&"v_separation", UiScale.ui_px(2))
+		for label: Label in grid.get_children():
+			label.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(15))
+	for line: Label in body.get_children().filter(func(n: Node) -> bool: return n is Label):
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

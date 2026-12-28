@@ -95,3 +95,41 @@ func test_odd_credit_and_synthetic_out_of_domain_repair_wrap() -> void:
 	desc.sails = 0
 	var definition: ShipTypeDef = ShipTypeDef.new({"base_rudder": 0, "base_sails": 0})
 	assert_eq(ShipyardRules.repair_cost(desc, definition), -25536)
+
+
+## ACC-M06-SHIPYARD-C18、ACC-M06-SHIPYARD-C19
+func test_guaranteed_rare_preserves_port_and_luck_gates_without_draws() -> void:
+	var port := PortState.new()
+	var rng := TestSequenceRng.new([])
+	for gate: Array in [
+		# 商业、工业、幸运、船首像总数、炮型总数。
+		[800, 901, 91, 8, 6],
+		[901, 800, 91, 8, 6],
+		[801, 801, 80, 8, 6],
+		[801, 801, 81, 9, 6],
+		[901, 901, 90, 9, 6],
+		[801, 801, 91, 10, 6],
+		[900, 901, 91, 10, 6],
+		[901, 900, 91, 10, 6],
+		[901, 901, 91, 10, 7],
+	]:
+		port.commerce = gate[0]
+		port.industry = gate[1]
+		var luck: int = gate[2]
+		var heads: int = gate[3]
+		var guns: int = gate[4]
+		assert_eq(ShipyardRules.figurehead_count(port, luck, rng, true), heads, str(gate))
+		assert_eq(ShipyardRules.gun_count(port, luck, rng, true), guns, str(gate))
+	assert_eq(rng.bounds, [])
+
+
+## ACC-M06-SHIPYARD-C18
+func test_classic_extra_roll_first_possible_at_luck_91() -> void:
+	var port := PortState.new()
+	port.commerce = 901
+	port.industry = 901
+	for luck: int in [80, 81, 90, 91]:
+		var rng := TestSequenceRng.new([0, luck - 1])
+		var count := ShipyardRules.figurehead_count(port, luck, rng, false)
+		assert_eq(count, 8 if luck == 80 else (9 if luck <= 90 else 10))
+		assert_eq(rng.bounds, [] if luck == 80 else [20, luck])

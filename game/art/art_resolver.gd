@@ -17,12 +17,16 @@ var art_directory: String
 var strict: bool = feature_probe.call(RELEASE_FEATURE)
 var _sets: Dictionary = {}
 var _cache: Dictionary = {}
+var _budget: MobileMemoryBudget = MobileMemoryBudget.new()
+## 不让去重索引延长模型贴图的寿命。所有访问在解析器锁内。
+var _embedded: Dictionary[Array, WeakRef] = {}
 ## 路径 → _cache 的键（路径加内容哈希）；_cache 里的条目被移出后自动失效，下次从文件重载。
 var _path_keys: Dictionary = {}
 ## _path_keys 所依据的挂载表版本；资源包挂载或清空后整张作废。
 var _path_generation: int = PackFiles.generation
 var _warned: Dictionary = {}
 var _manifest: Dictionary = {}
+var _manifest_loaded: bool = false
 var _classic_rows: Dictionary = {}
 var _strict_missing: Dictionary = {}
 ## RC-411：按完整路径缓存的 JSON 文档与按 id 建的行索引（界面切图清单 461 KB，每取一张切图都重解析要 4～5 ms）。
@@ -45,15 +49,23 @@ var _keep_pixels: bool = false
 ## 取锁；载入日志开着时记下谁在等、谁拿到（RC-409 定位主线程挡点）。
 ## RC-485 审计：仅在日志开启时经 _stats_lock 懒初始化 _trace_name，既无锁前并发写竞态，又保持日志没开时不起名。
 func _hold() -> void:
-	if not LoadTrace.running():
+	if LoadTrace.running():
+		var trace_name: String = _ensure_trace_name()
+		LoadTrace.lock_wait(trace_name)
 		_lock.lock()
-		_depth += 1
-		return
-	var trace_name: String = _ensure_trace_name()
-	LoadTrace.lock_wait(trace_name)
-	_lock.lock()
+		LoadTrace.lock_got(trace_name)
+	else:
+		_lock.lock()
 	_depth += 1
-	LoadTrace.lock_got(trace_name)
+	if _document_generation != PackFiles.generation:
+		_document_generation = PackFiles.generation
+		_documents.clear()
+		_document_rows.clear()
+		if UiScale.mobile_layout:
+			_sets.clear()
+			_classic_rows.clear()
+			_manifest.clear()
+			_manifest_loaded = false
 
 
 func _ensure_trace_name() -> String:
@@ -84,18 +96,35 @@ func _release() -> void:
 func _init(data_root: String = "res://data", art_root: String = "res://content/art") -> void:
 	data_directory = data_root
 	art_directory = art_root
+	var mobile: bool = feature_probe.call("mobile")
+	_budget.probe_astc(mobile)
 	# 资源包（.nkp，docs/architecture/nkp-format.md）：两处清单都挂上，下面读文件一律先查包再读散放文件。
 	PackFiles.mount_catalog(art_root)
 	PackFiles.mount_catalog(data_root)
-	var manifest: Dictionary = _object(data_root.path_join("manifest.json"))
+	_document_generation = PackFiles.generation
+	# 严格模式不允许回退原版图。保留显式读校验表、运行中切回非严格模式的入口。
+	if not strict:
+		_load_classic()
+
+
+func _ensure_manifest() -> void:
+	if _manifest_loaded:
+		return
+	_manifest_loaded = true
+	var manifest: Dictionary = _object(data_directory.path_join("manifest.json"))
 	for raw: Variant in manifest.get("files", []):
 		if raw is Dictionary:
 			var row: Dictionary = raw
 			_manifest[row.get("path", "")] = row.get("sha256", "")
+
+
+func _load_classic() -> void:
+	if _sets.has(&"classic"):
+		return
 	var classic: Dictionary = {}
 	var index_path: String = "images/index.json"
 	if _verified(index_path):
-		for raw: Variant in _object(data_root.path_join(index_path)).get("assets", []):
+		for raw: Variant in _object(data_directory.path_join(index_path)).get("assets", []):
 			if raw is Dictionary:
 				var row: Dictionary = raw
 				classic[row.get("id", "")] = row.get("file", "")
@@ -115,6 +144,7 @@ func _resolve_file(relative: String) -> Texture2D:
 	if strict:
 		_report_strict(StringName(relative), &"classic", &"classic_forbidden")
 		return null
+	_ensure_manifest()
 	if not _safe_path(relative) or not _manifest.has(relative):
 		return null
 	var expected: String = _manifest[relative]
@@ -123,22 +153,23 @@ func _resolve_file(relative: String) -> Texture2D:
 
 func resolve_indexed(id: StringName) -> Texture2D:
 	_hold()
-	var result: Texture2D = _resolve_indexed(id)
+	var result: Texture2D
+	if strict:
+		_report_strict(id, &"classic", &"classic_forbidden")
+	else:
+		_load_classic()
+		var row: Dictionary = _classic_rows.get(String(id), {})
+		var relative: String = row.get("shader_indexed_file", "")
+		result = _resolve_file(relative)
 	_release()
 	return result
 
 
-func _resolve_indexed(id: StringName) -> Texture2D:
-	if strict:
-		_report_strict(id, &"classic", &"classic_forbidden")
-		return null
-	var row: Dictionary = _classic_rows.get(String(id), {})
-	var relative: String = row.get("shader_indexed_file", "")
-	return resolve_file(relative)
-
-
 func read_verified_json(relative: String) -> Variant:
-	if not _verified(relative):
+	_hold()
+	var verified: bool = _verified(relative)
+	_release()
+	if not verified:
 		return null
 	return JSON.parse_string(PackFiles.read_text(data_directory.path_join(relative)))
 
@@ -153,7 +184,7 @@ func resolve(id: StringName, art_set: StringName = &"classic") -> Resource:
 
 ## 同 resolve，另把解码后的 Image 挂在贴图元数据 WorkerSyncGuard.PIXELS 上（RC-409：城市搭建线程要读墙面、
 ## 地面、植被贴图的像素，不能在线程里 get_image）。已缓存而没挂的：主线程补挂；线程里不补（守卫兜底）。
-## 挂的 Image 随贴图释放；离港时 evict_folder("city") 把城市贴图移出缓存（GameUiCoordinator）。
+## 挂的 Image 随贴图释放；移动端城市视图离港时清自己的舞台缓存，仍有线程引用的图不动。
 func resolve_keeping_pixels(id: StringName, art_set: StringName = &"hd2d") -> Resource:
 	LoadTrace.art(id)
 	_hold()
@@ -171,6 +202,15 @@ func resolve_keeping_pixels(id: StringName, art_set: StringName = &"hd2d") -> Re
 	return result
 
 
+func _entries(selected: StringName) -> Dictionary:
+	if selected == &"classic":
+		_load_classic()
+	elif not _sets.has(selected):
+		var path: String = art_directory.path_join(selected).path_join("index.json")
+		_sets[selected] = MobileMemoryBudget.index_document(path, _object).get("assets", {})
+	return _sets[selected]
+
+
 func _resolve(id: StringName, art_set: StringName = &"classic") -> Resource:
 	var order: Array[StringName] = [art_set]
 	for fallback: StringName in [&"shared", &"classic"]:
@@ -183,13 +223,9 @@ func _resolve(id: StringName, art_set: StringName = &"classic") -> Resource:
 			return null
 		order.erase(&"classic")
 	for selected: StringName in order:
-		if not _sets.has(selected):
-			if not _safe_component(String(selected)):
-				continue
-			_sets[selected] = (
-				_object(art_directory.path_join(selected).path_join("index.json")).get("assets", {})
-			)
-		var entries: Dictionary = _sets[selected]
+		if not _sets.has(selected) and not _safe_component(String(selected)):
+			continue
+		var entries: Dictionary = _entries(selected)
 		# 帧序列的映射值是字典（resolve_frames），单图查找跳过。
 		var raw: Variant = entries.get(String(id), "")
 		var relative: String = raw if raw is String else ""
@@ -207,10 +243,7 @@ func _resolve(id: StringName, art_set: StringName = &"classic") -> Resource:
 			if selected != art_set:
 				_warn(&"art.fallback", id, {"requested": art_set, "selected": selected})
 			return resource
-	if strict:
-		_report_strict(id, art_set, &"missing")
-		return null
-	_warn(&"art.missing", id, {})
+	_missing(id, art_set)
 	return null
 
 
@@ -227,11 +260,7 @@ func _asset_path(id: StringName, art_set: StringName) -> String:
 	for selected: StringName in [art_set, &"shared"]:
 		if selected == &"classic" or not _safe_component(String(selected)):
 			continue
-		if not _sets.has(selected):
-			_sets[selected] = (
-				_object(art_directory.path_join(selected).path_join("index.json")).get("assets", {})
-			)
-		var entries: Dictionary = _sets[selected]
+		var entries: Dictionary = _entries(selected)
 		var raw: Variant = entries.get(String(id), "")
 		var relative: String = raw if raw is String else ""
 		if not _safe_path(relative):
@@ -251,6 +280,7 @@ func load_image(id: StringName, art_set: StringName = &"hd2d") -> Image:
 	var image: Image = Image.new()
 	if decode_image(image, PackFiles.read_bytes(path)) != OK:
 		return null
+	MobileMemoryBudget.cap_path(image, path, art_directory)
 	return image
 
 
@@ -266,41 +296,46 @@ func cache_mark() -> Dictionary:
 
 ## 把 folder 目录下载入的图移出缓存，返回移出条数（RC-376：离港放掉设施背景）。别处仍在用的照常可用。
 func evict_folder(folder: String) -> int:
-	var part: String = "/" + folder + "/"
+	return _evict("/" + folder + "/", {})
+
+
+## 只撤缓存引用。锁内一起更新路径索引与移动端预算，避免同一贴图退还两次。
+func _evict(part: String, mark: Dictionary) -> int:
 	_hold()
 	var dropped: int = 0
 	for key: String in _cache.keys():
-		if key.contains(part):
+		if (part.is_empty() or key.contains(part)) and not mark.has(key):
 			_cache.erase(key)
+			_budget.forget(key)
 			dropped += 1
-	for path: String in _path_keys.keys():
-		if not _cache.has(_path_keys[path]):
-			_path_keys.erase(path)
+	_budget.prune(_path_keys, _cache, part, mark)
 	_release()
 	return dropped
 
 
-## 换舞台时放掉上一港用过的大件缓存（GameUiCoordinator.attach_view）：设施背景（RC-376，每张约 8 MB）与
-## 城市贴图（RC-409：城市材质、植被贴图挂着解码 Image，不随走过的港一直攒；下次进港重新读、重新挂）。返回移出条数。
-func evict_stage_leftovers() -> int:
-	return evict_folder("facilities") + evict_folder("city")
+## 移动端退出设施后只留最近一张背景，连续进出原店复用。其他已显示图片由控件持有。
+func _trim_facilities(keep: Texture2D) -> void:
+	_hold()
+	_budget.trim_facilities(_cache, _path_keys, keep)
+	_release()
+
+
+## 画廊和剧情只退还绘景强引用，保留在用图的弱索引。换舞台另清设施和城市目录。
+func evict_stage_leftovers(pictures_only: bool = false) -> int:
+	var dropped: int = 0
+	if UiScale.mobile_layout:
+		_hold()
+		dropped = _budget.trim(_cache, _path_keys)
+		_release()
+	if not pictures_only:
+		dropped += evict_folder("facilities") + evict_folder("city")
+	return dropped
 
 
 ## 缓存里挂着的解码 Image 合计字节（RC-409 内存核对）。
 func kept_pixel_bytes() -> int:
 	_hold()
-	var total: int = 0
-	var seen: Dictionary = {}
-	for value: Variant in _cache.values():
-		if not value is Texture2D:
-			continue
-		var texture: Texture2D = value
-		if seen.has(texture.get_instance_id()):
-			continue
-		seen[texture.get_instance_id()] = true
-		var kept: Image = WorkerSyncGuard.kept_pixels(texture)
-		if kept != null:
-			total += kept.get_data_size()
+	var total: int = MobileMemoryBudget.kept_pixel_bytes(_cache)
 	_release()
 	return total
 
@@ -308,17 +343,7 @@ func kept_pixel_bytes() -> int:
 ## 把 mark 之后载入的条目移出缓存，返回移出条数。只是解析器不再持有：别处仍在用的照常可用，
 ## 没有别处引用的随即释放显存；下次解析从文件重载。
 func evict_since(mark: Dictionary) -> int:
-	_hold()
-	var dropped: int = 0
-	for key: String in _cache.keys():
-		if not mark.has(key):
-			_cache.erase(key)
-			dropped += 1
-	for path: String in _path_keys.keys():
-		if not _cache.has(_path_keys[path]):
-			_path_keys.erase(path)
-	_release()
-	return dropped
+	return _evict("", mark)
 
 
 ## 帧序列（hero_sprite 等“动作 × 方向”）：index.json 的映射值为
@@ -332,11 +357,7 @@ func has_frames(id: StringName, art_set: StringName = &"hd2d") -> bool:
 	for selected: StringName in [art_set, &"shared"]:
 		if selected == &"classic" or not _safe_component(String(selected)):
 			continue
-		if not _sets.has(selected):
-			_sets[selected] = (
-				_object(art_directory.path_join(selected).path_join("index.json")).get("assets", {})
-			)
-		var entries: Dictionary = _sets[selected]
+		var entries: Dictionary = _entries(selected)
 		if entries.get(String(id)) is Dictionary:
 			found = true
 			break
@@ -356,11 +377,7 @@ func _resolve_frames(id: StringName, art_set: StringName = &"hd2d") -> Dictionar
 	for selected: StringName in [art_set, &"shared"]:
 		if selected == &"classic" or not _safe_component(String(selected)):
 			continue
-		if not _sets.has(selected):
-			_sets[selected] = (
-				_object(art_directory.path_join(selected).path_join("index.json")).get("assets", {})
-			)
-		var entries: Dictionary = _sets[selected]
+		var entries: Dictionary = _entries(selected)
 		var raw: Variant = entries.get(String(id))
 		if not raw is Dictionary:
 			continue
@@ -391,10 +408,7 @@ func _resolve_frames(id: StringName, art_set: StringName = &"hd2d") -> Dictionar
 		var result: Dictionary = entry.duplicate(true)
 		result["textures"] = textures
 		return result
-	if strict:
-		_report_strict(id, art_set, &"missing")
-	else:
-		_warn(&"art.missing", id, {})
+	_missing(id, art_set)
 	return {}
 
 
@@ -422,19 +436,12 @@ func _resolve_palette_frames(id: StringName, art_set: StringName) -> Dictionary:
 		if selected != art_set:
 			_warn(&"art.fallback", id, {"requested": art_set, "selected": selected})
 		return result
-	if strict:
-		_report_strict(id, art_set, &"missing")
-	else:
-		_warn(&"art.missing", id, {})
+	_missing(id, art_set)
 	return {}
 
 
 func _indexed_sequence(id: StringName, selected: StringName) -> Dictionary:
-	if not _sets.has(selected):
-		_sets[selected] = (_object(art_directory.path_join(selected).path_join("index.json")).get(
-			"assets", {}
-		))
-	var entries: Dictionary = _sets[selected]
+	var entries: Dictionary = _entries(selected)
 	var raw: Variant = entries.get(String(id))
 	if not raw is Dictionary:
 		return {}
@@ -670,11 +677,7 @@ func _resolve_model(id: StringName, art_set: StringName) -> PackedScene:
 	for selected: StringName in [art_set, &"shared"]:
 		if selected == &"classic" or not _safe_component(String(selected)):
 			continue
-		if not _sets.has(selected):
-			_sets[selected] = (
-				_object(art_directory.path_join(selected).path_join("index.json")).get("assets", {})
-			)
-		var entries: Dictionary = _sets[selected]
+		var entries: Dictionary = _entries(selected)
 		var raw: Variant = entries.get(String(id), "")
 		var relative: String = raw if raw is String else ""
 		if not _safe_path(relative) or not relative.ends_with(".glb"):
@@ -685,11 +688,103 @@ func _resolve_model(id: StringName, art_set: StringName) -> PackedScene:
 		if selected != art_set:
 			_warn(&"art.fallback", id, {"requested": art_set, "selected": selected})
 		return scene
-	if strict:
-		_report_strict(id, art_set, &"missing")
-	else:
-		_warn(&"art.missing", id, {})
+	_missing(id, art_set)
 	return null
+
+
+## 旧港只退还缓存引用，实例、搭城任务手里的引用照常有效。
+func release_models(keys: Array) -> void:
+	_hold()
+	for key: String in keys:
+		if _cache.get(key) is PackedScene:
+			_cache.erase(key)
+	for key: Array in _embedded.keys():
+		if _embedded[key].get_ref() == null:
+			_embedded.erase(key)
+	_release()
+
+
+static func _image_digest(data: PackedByteArray, offset: int, length: int) -> String:
+	var digest: HashingContext = HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	digest.update(data.slice(offset, offset + length))
+	return digest.finish().hex_encode()
+
+
+## 单一不透明底图、默认采样的街屋可在引擎解码前命中。复杂材质仍由引擎完整解释。
+func _simple_albedo(data: PackedByteArray) -> Array:
+	var start: int = ModelCpuData._bin_start(data)
+	if start < 28:
+		return []
+	var parsed: Variant = JSON.parse_string(data.slice(20, start - 8).get_string_from_utf8())
+	if not parsed is Dictionary:
+		return []
+	var doc: Dictionary = parsed
+	var images: Array = doc.get("images", [])
+	var materials: Array = doc.get("materials", [])
+	var views: Array = doc.get("bufferViews", [])
+	if images.size() != 1 or materials.size() != 1 or doc.get("textures") != [{"source": 0.0}]:
+		return []
+	var material: Dictionary = materials[0]
+	var pbr: Dictionary = material.get("pbrMetallicRoughness", {})
+	var image: Dictionary = images[0]
+	var index: float = image.get("bufferView", -1.0)
+	if (
+		image.get("mimeType") != "image/jpeg"
+		or index < 0
+		or index >= views.size()
+		or pbr.get("baseColorTexture") != {"index": 0.0}
+		or pbr.has("metallicRoughnessTexture")
+		or material.size() != 1
+		or doc.has("extensionsUsed")
+	):
+		return []
+	var view: Dictionary = views[int(index)]
+	var begin: float = view.get("byteOffset", 0.0)
+	var span: float = view.get("byteLength", 0.0)
+	var offset: int = start + int(begin)
+	var length: int = int(span)
+	if view.get("buffer") != 0 or offset < start or length <= 0 or offset + length > data.size():
+		return []
+	return [_image_digest(data, offset, length), true, BaseMaterial3D.TEXTURE_ALBEDO, "default"]
+
+
+## 按原始编码、色彩空间、贴图槽、过滤和寻址方式共享；不向显卡读回像素。
+func _share_images(state: GLTFState, data: PackedByteArray, simple: Array) -> void:
+	var hashes: Dictionary = {}
+	var images: Array[Texture2D] = state.get_images()
+	var views: Array[GLTFBufferView] = state.get_buffer_views()
+	var start: int = ModelCpuData._bin_start(data)
+	var records: Array = state.json.get("images", [])
+	for index: int in mini(images.size(), records.size()):
+		var record: Dictionary = records[index]
+		var ref: float = record.get("bufferView", -1.0)
+		var slot: int = int(ref)
+		if slot < 0 or slot >= views.size() or views[slot].buffer != 0 or start < 0:
+			continue
+		var view: GLTFBufferView = views[slot]
+		var offset: int = start + view.byte_offset
+		var sha: String = simple[0] if not simple.is_empty() else ""
+		hashes[images[index]] = sha if sha else _image_digest(data, offset, view.byte_length)
+	for raw: Material in state.get_materials():
+		var mat: BaseMaterial3D = raw as BaseMaterial3D
+		if mat == null:
+			continue
+		for slot: int in BaseMaterial3D.TEXTURE_MAX:
+			var texture: Texture2D = mat.get_texture(slot as BaseMaterial3D.TextureParam)
+			if texture == null or not hashes.has(texture):
+				continue
+			var srgb: bool = (
+				slot in [BaseMaterial3D.TEXTURE_ALBEDO, BaseMaterial3D.TEXTURE_EMISSION]
+			)
+			var key: Array = [hashes[texture], srgb, slot, mat.texture_filter, mat.texture_repeat]
+			if not simple.is_empty():
+				key = simple
+			var shared: Texture2D = _embedded[key].get_ref() if _embedded.has(key) else null
+			if shared == null:
+				_embedded[key] = weakref(texture)
+			else:
+				mat.set_texture(slot as BaseMaterial3D.TextureParam, shared)
 
 
 func _load_model(path: String) -> PackedScene:
@@ -700,13 +795,33 @@ func _load_model(path: String) -> PackedScene:
 	_pulse_owed = true
 	var doc: GLTFDocument = GLTFDocument.new()
 	var state: GLTFState = GLTFState.new()
-	var data: PackedByteArray = PackFiles.read_bytes(path)
-	if doc.append_from_buffer(data, path.get_base_dir(), state) != OK:
+	var parts: Dictionary = {}
+	var data: PackedByteArray = ModelCpuData.model_bytes(path, art_directory, parts)
+	var simple: Array = _simple_albedo(data) if UiScale.mobile_layout else []
+	var shared: Texture2D = _embedded[simple].get_ref() if _embedded.has(simple) else null
+	var packed_albedo: Texture2D = null
+	if shared == null and UiScale.mobile_layout and parts.has("astc"):
+		var astc_path: String = parts["astc"]
+		packed_albedo = _budget.texture_astc(astc_path)
+	if shared != null or packed_albedo != null:
+		state.handle_binary_image = GLTFState.HANDLE_BINARY_DISCARD_TEXTURES
+	if data.is_empty() or doc.append_from_buffer(data, path.get_base_dir(), state) != OK:
 		return null
+	if packed_albedo != null:
+		# 恢复图像槽，令 attach 仍记录原 JPEG 分块，调色与去重沿用原路径。
+		var astc_images: Array[Texture2D] = [packed_albedo]
+		state.set_images(astc_images)
+	elif shared == null and UiScale.mobile_layout and parts.has("astc"):
+		_budget.replace_albedos(state, str(parts["astc"]))
+	if shared != null or packed_albedo != null:
+		var material: BaseMaterial3D = state.get_materials()[0] as BaseMaterial3D
+		material.albedo_texture = shared if shared != null else packed_albedo
 	var root: Node = doc.generate_scene(state)
 	if root == null:
 		return null
-	ModelCpuData.attach(state, path, data)  # 面数组与图片原始字节挂上，进港拆面、调色不读回显卡
+	ModelCpuData.attach(state, path, data, parts)  # 面数组与图片原始字节挂上，进港拆面、调色不读回显卡
+	if UiScale.mobile_layout and shared == null:
+		_share_images(state, data, simple)
 	var scene: PackedScene = PackedScene.new()
 	var packed: Error = scene.pack(root)
 	root.free()
@@ -720,18 +835,13 @@ func _load_model(path: String) -> PackedScene:
 ## reason 为 classic_forbidden（请求原版图像）或 missing（现代集里没有该素材）。
 func strict_report() -> Array[Dictionary]:
 	_hold()
-	var result: Array[Dictionary] = _strict_report()
-	_release()
-	return result
-
-
-func _strict_report() -> Array[Dictionary]:
 	var keys: Array = _strict_missing.keys()
 	keys.sort()
 	var result: Array[Dictionary] = []
 	for key: Variant in keys:
 		var row: Dictionary = _strict_missing[key]
 		result.append(row.duplicate())
+	_release()
 	return result
 
 
@@ -740,8 +850,18 @@ func _load_image(path: String, expected: String = "") -> Resource:
 	if _path_generation != PackFiles.generation:
 		_path_generation = PackFiles.generation
 		_path_keys.clear()
-	if expected.is_empty() and _cache.has(_path_keys.get(path, "")):
-		return _cache[_path_keys[path]]
+	if expected.is_empty() and _path_keys.has(path):
+		var key: String = _path_keys[path]
+		var hit: Resource = (
+			_budget.lookup(key, _cache) if UiScale.mobile_layout else _cache.get(key)
+		)
+		if hit != null and not (_keep_pixels and hit.has_meta(&"astc_bytes")):
+			return hit
+	if expected.is_empty() and UiScale.mobile_layout and not _keep_pixels:
+		var compressed: Texture2D = _budget.painting_astc(path, art_directory, _cache, _path_keys)
+		if compressed != null:
+			_pulse_owed = true
+			return compressed
 	return _read_image(path, expected)
 
 
@@ -767,17 +887,22 @@ func _read_image(path: String, expected: String) -> Resource:
 	var image: Image = Image.new()
 	if decode_image(image, bytes) != OK:
 		return null
+	bytes = PackedByteArray()  # 缩放前放手压缩原文，避免与新旧像素同时驻留。
+	var managed: bool = (
+		expected.is_empty() and MobileMemoryBudget.cap_path(image, path, art_directory)
+	)
 	var texture: ImageTexture = ImageTexture.create_from_image(image)
 	if _keep_pixels:
 		WorkerSyncGuard.attach_pixels(texture, image)
 	_cache[key] = texture
 	_path_keys[path] = key
-	if not expected.is_empty():
-		_cache[verified_key] = texture
+	if managed:
+		_budget.remember(key, texture, _cache)
 	return texture
 
 
 func _verified(path: String) -> bool:
+	_ensure_manifest()
 	if not _safe_path(path) or not _manifest.has(path):
 		return false
 	var expected: String = _manifest[path]
@@ -800,15 +925,9 @@ static func _safe_path(value: String) -> bool:
 ## path 处 JSON 文档里 list_key 列表按 id_key 建的索引（同 id 取第一行，同逐行查找）；行与文档只读共用，调用方要改先复制。
 func document_rows(path: String, list_key: String = "assets", id_key: String = "id") -> Dictionary:
 	_hold()
-	if _document_generation != PackFiles.generation:
-		_document_generation = PackFiles.generation
-		_documents.clear()
-		_document_rows.clear()
 	var key: String = "%s|%s|%s" % [path, list_key, id_key]
 	if not _document_rows.has(key):
-		if not _documents.has(path):
-			_documents[path] = _object(path)
-		var document: Dictionary = _documents[path]
+		var document: Dictionary = _document(path)
 		var rows: Dictionary = {}
 		for raw: Variant in document.get(list_key, []):
 			if not raw is Dictionary:
@@ -826,15 +945,15 @@ func document_rows(path: String, list_key: String = "assets", id_key: String = "
 ## path 处的 JSON 文档（按完整路径缓存，失效规则同 document_rows）；只读共用。
 func document(path: String) -> Dictionary:
 	_hold()
-	if _document_generation != PackFiles.generation:
-		_document_generation = PackFiles.generation
-		_documents.clear()
-		_document_rows.clear()
-	if not _documents.has(path):
-		_documents[path] = _object(path)
-	var result: Dictionary = _documents[path]
+	var result: Dictionary = _document(path)
 	_release()
 	return result
+
+
+func _document(path: String) -> Dictionary:
+	if not _documents.has(path):
+		_documents[path] = MobileMemoryBudget.index_document(path, _object)
+	return _documents[path]
 
 
 static func _object(path: String) -> Dictionary:
@@ -845,6 +964,13 @@ static func _object(path: String) -> Dictionary:
 	_stats_lock.unlock()
 	var raw: Variant = JSON.parse_string(PackFiles.read_text(path))
 	return raw if raw is Dictionary else {}
+
+
+func _missing(id: StringName, art_set: StringName) -> void:
+	if strict:
+		_report_strict(id, art_set, &"missing")
+	else:
+		_warn(&"art.missing", id, {})
 
 
 func _report_strict(id: StringName, requested: StringName, reason: StringName) -> void:

@@ -17,7 +17,8 @@ const TARGETS: Array[StringName] = [
 const FLAGS: Array[StringName] = [&"guild.country", &"pub.investigation.nation"]
 const SCRAP: StringName = &"city.sidebar.scrap.ship"
 const EQUIP: StringName = &"fleet.cannon"
-const REST: StringName = &"lodge.rest_until"
+const WIDE_WIDTH: float = 1296.0
+const GIFT: StringName = &"world.gift"
 const REPAIR: StringName = &"world.repair.component"
 const ICONS: Dictionary[StringName, Array] = {
 	&"app.sea_options": ["verb.settings", "verb.save", "verb.load", "verb.quit"],
@@ -65,48 +66,58 @@ func _init(host: GameUi, menu: MenuSpec, lookup: Callable, safe: Rect2) -> void:
 	_menu = menu
 	_person_for = lookup
 	art = HdMenuLayout.art
-	k = UiScale.factor / 1.5
-	_compact = safe.size.y < 900 * k
+	k = UiScale.ui_unit() / 1.5
+	if menu.id == EQUIP and host.facility_view.visible:
+		safe = HdPickList.work_area(host)
+		k = minf(k, safe.size.x / WIDE_WIDTH)
+	_compact = UiScale.is_compact() or safe.size.y < 900 * k
 	_story = menu.id == &"story.choice" or menu.context.get("script_choice", false)
 	if menu.context.has("ship_uid"):
 		var uid: int = menu.context["ship_uid"]
 		_preview = _summary(uid)
 	var design: float = 610
 	if roster() or menu.id in [REPAIR, EQUIP]:
-		design = 1296
-	elif menu.id == REST or _story:
+		design = WIDE_WIDTH
+	elif menu.id == GIFT:
+		design = 840
+	elif _story:
 		design = 980
 	elif menu.id in [&"pub.person.action", &"lodge.person.action"]:
 		design = 850
 	width = minf(safe.size.x - 48 * k, design * k)
+	if menu.id == GIFT and UiScale.mobile_layout:
+		width = minf(safe.size.x * 0.82, maxf(width, 310 * UiScale.device_factor))
 	if HdMenuLayout.bottom_align and roster() and HdMenuLayout.anchor.has_area():
 		var available: float = safe.size.x - (1920 - HdMenuLayout.anchor.position.x + 32) * k
 		width = minf(width, maxf(500 * k, available))
-	var height: float = 62 if _compact else 76
-	if roster():
-		height = 80 if _compact else 126
-	elif menu.id == REPAIR:
-		height = 92
-	elif menu.id == REST:
-		height = 78 if _compact else 86
-	row_height = maxf(ceilf(height * k), 44 * UiScale.device_factor)
+	if menu.id == EQUIP:
+		width = minf(safe.size.x, WIDE_WIDTH * k)
+	elif _story or menu.id == GIFT:
+		width = minf(safe.size.x - UiScale.ui_px(24), UiScale.ui_px(540 if _story else 396))
+	elif menu.id in FLAGS:
+		width = minf(width, UiScale.ui_px(340))
+	row_height = maxf(UiScale.target(), UiScale.ui_px(64 if roster() or menu.id == REPAIR else 48))
 	if _story:
 		_measure_answers()
+
+
+static func mobile_side() -> float:
+	return 0.08 if UiScale.is_tablet() else 0.055
 
 
 ## 给长回答留出整行高度；同页等高，框扣和焦点始终以整行为单位移动。
 func _measure_answers() -> void:
 	var font: Font = UiSkinHd.font()
-	var size: int = TextFit.font_size(30, k)
-	var inner: float = width - (72 + HdListRow.LEAD + HdListRow.GAP) * k
+	var size := ParchmentSkin.type_px(16)
+	var inner := width - UiScale.ui_px(88)
 	for option: MenuOption in _menu.options:
 		var text: String = _host.label(option.label)
 		var measured: Vector2 = font.get_multiline_string_size(
 			text, HORIZONTAL_ALIGNMENT_LEFT, inner, size
 		)
 		var lines: int = ceili(measured.y / font.get_height(size))
-		_answer_lines = clampi(maxi(_answer_lines, lines), 2, 5)
-	row_height = maxf(row_height, ceilf((_answer_lines * 46 + 16) * k))
+		_answer_lines = maxi(_answer_lines, lines)
+	row_height = maxf(row_height, ceilf(_answer_lines * font.get_height(size) + UiScale.ui_px(12)))
 
 
 static func accepts(menu: MenuSpec) -> bool:
@@ -123,7 +134,7 @@ static func accepts(menu: MenuSpec) -> bool:
 		or menu.id in TARGETS
 		or menu.id in FLAGS
 		or menu.id in ICONS
-		or menu.id in [REST, &"story.choice"]
+		or menu.id in [GIFT, &"story.choice"]
 		or menu.context.get("script_choice", false)
 	)
 
@@ -133,7 +144,7 @@ func roster() -> bool:
 
 
 func wide() -> bool:
-	return roster() or _menu.id in [REST, REPAIR, EQUIP]
+	return roster() or _menu.id in [GIFT, REPAIR, EQUIP]
 
 
 func short_answers() -> bool:
@@ -142,9 +153,9 @@ func short_answers() -> bool:
 	var font: Font = UiSkinHd.font(true)
 	for option: MenuOption in _menu.options:
 		var text: String = _host.label(option.label)
-		var size: int = TextFit.font_size(30, k)
+		var size := ParchmentSkin.type_px(16)
 		var measured: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
-		if text.contains("\n") or measured.x > 220 * k:
+		if text.contains("\n") or measured.x > UiScale.ui_px(122):
 			return false
 	return true
 
@@ -167,50 +178,57 @@ func _title() -> String:
 	return UiSkinHd.tighten(_host.label(_menu.title)) if _menu.title != null else ""
 
 
-func heading(body: VBoxContainer) -> void:
-	var title: String = _title()
-	if _story or _menu.context.has("person_id"):
-		var head: HBoxContainer = HBoxContainer.new()
-		head.add_theme_constant_override(&"separation", roundi(22 * k))
-		body.add_child(head)
-		var person_id: int = _menu.context.get("person_id", -1)
-		var person: Person = _person(person_id)
-		var text: VBoxContainer = VBoxContainer.new()
-		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		text.alignment = BoxContainer.ALIGNMENT_CENTER
-		if person != null:
-			head.add_child(_medal(person, 120 if _compact else 166))
-			var name: String = _host.label(InformationText.person_name(person))
-			TextFit.apply(
-				HdWidgets.line(text, name, 38, ParchmentSkin.INK, k, true), TextFit.Mode.ELLIPSIS
-			)
-		head.add_child(text)
-		# 脚本 C9 的 title 是整段选项原文，不能把答案再当问题印一遍。
-		if (
-			_story
-			and _menu.id == &"story.choice"
-			and _menu.title != null
-			and _menu.title.id != &"ui:menu.story.choice"
-		):
-			title = _host.label(_menu.title)
-		var prompt: Label = HdWidgets.line(text, title, 30, ParchmentSkin.INK, k)
+func heading(body: VBoxContainer) -> HBoxContainer:
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override(&"separation", UiScale.ui_px(8))
+	body.add_child(head)
+	var title := _title()
+	var person_id: int = _menu.context.get("person_id", -1)
+	var person := _person(person_id)
+	if person != null:
+		head.add_child(_medal(person, 72 if _compact else 100))
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_child(text)
+	if person != null:
+		var name := _host.label(InformationText.person_name(person))
+		TextFit.apply(HdWidgets.line(text, name, 30, ParchmentSkin.INK, k, true), TextFit.Mode.WRAP)
+	# C9 的标题含全段原文，只在有独立问题时展示。
+	if (
+		_story
+		and _menu.id == &"story.choice"
+		and _menu.title != null
+		and _menu.title.id != &"ui:menu.story.choice"
+	):
+		title = _host.label(_menu.title)
+	if not title.is_empty():
+		var prompt := HdWidgets.line(text, title, 30, ParchmentSkin.INK, k, true)
+		prompt.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(20))
 		TextFit.apply(prompt, TextFit.Mode.WRAP)
-		HdWidgets.rule(body, art, k)
-	elif not title.is_empty():
-		var bar: PanelContainer = HdWidgets.title(body, art, title, k)
-		bar.custom_minimum_size = Vector2(434, 74) * k
-		if HdWidgets.has_cut(art, "panel.title_scroll"):
-			bar.add_theme_stylebox_override(&"panel", HdPaper.scroll(art, k))
+	var rule := Panel.new()
+	rule.add_theme_stylebox_override(&"panel", ParchmentSkin.rule(art))
+	rule.custom_minimum_size.y = UiScale.ui_px(2)
+	body.add_child(rule)
 	if _menu.id == SCRAP:
 		var risk: Label = HdWidgets.line(
-			body, _host.label(TextRef.ui("fleet.scrap_footer")), 26, ParchmentSkin.MUTED, k
+			body,
+			_host.label(
+				TextRef.ui(
+					"fleet.scrap_footer.touch" if UiScale.mobile_layout else "fleet.scrap_footer"
+				)
+			),
+			26,
+			ParchmentSkin.MUTED,
+			k
 		)
 		risk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		TextFit.apply(risk, TextFit.Mode.WRAP)
+	return head
 
 
 func preview(parent: HBoxContainer) -> void:
-	if _preview.is_empty():
+	if _preview.is_empty() or (_menu.id == EQUIP and width < UiScale.ui_px(610)):
 		return
 	var side: float = (306 if _menu.id == EQUIP else 454) * k
 	if _compact:
@@ -233,19 +251,22 @@ func make_row(option: MenuOption) -> HdListRow:
 	var label: String = UiSkinHd.tighten(_host.label(option.label))
 	var note: String = _host.label(option.note) if option.note != null else ""
 	var value: int = option.value
-	var timed: bool = id == REST and value >= 0 and value < LodgeRestUntilFlow.TARGETS.size()
-	if timed:
-		label = _host.label(TextRef.ui("choice." + LodgeRestUntilFlow.LABELS[value]))
-		note = "%02d:00" % (LodgeRestUntilFlow.TARGETS[value] / 3 % 24)
-	elif (roster() or id == REPAIR) and id != SCRAP:
+	if (roster() or id == REPAIR) and id != SCRAP:
 		note = "›"
 	var row: HdListRow = HdListRow.make(art, label, k, note)
-	if timed and row._trail != null:
-		ParchmentSkin.text(row._trail, ParchmentSkin.INK, TextFit.font_size(34, k), true)
 	row.custom_minimum_size.y = row_height
 	var box: HBoxContainer = row._name.get_parent() as HBoxContainer
 	box.add_theme_constant_override(&"separation", roundi((28 if roster() else 16) * k))
-	ParchmentSkin.text(row._name, ParchmentSkin.INK, TextFit.font_size(34 if roster() else 30, k))
+	box.offset_left = UiScale.ui_px(10)
+	box.offset_right = -UiScale.ui_px(8)
+	var size := ParchmentSkin.type_px(15 if id == EQUIP else 16)
+	if UiScale.mobile_layout and (id in FLAGS or id == GIFT or id in ICONS):
+		size = maxi(size, ceili(12 * UiScale.device_factor))
+	if id == GIFT and row._trail != null:
+		ParchmentSkin.text(row._trail, ParchmentSkin.INK, size, true)
+	ParchmentSkin.text(row._name, ParchmentSkin.INK, size)
+	if id == EQUIP and UiScale.user_factor > 1:
+		TextFit.fit_line(row._name, size)
 	if _story:
 		TextFit.apply(row._name, TextFit.Mode.WRAP)
 		row._name.max_lines_visible = _answer_lines
@@ -257,12 +278,10 @@ func make_row(option: MenuOption) -> HdListRow:
 		leading.modulate.a = 1.0 if option.enabled else 0.46
 		box.add_child(leading)
 		box.move_child(leading, 0)
-	if timed and not option.enabled:
-		var past: Label = HdWidgets.line(
-			box, _host.label(TextRef.ui("choice.past")), 26, ParchmentSkin.OFF, k
-		)
-		past.custom_minimum_size.x = 150 * k
-		box.move_child(past, row._trail.get_index())
+	if id == GIFT and not option.enabled and not option.hint.is_empty():
+		var reason := HdWidgets.line(box, _host.label(option.hint[0]), 26, ParchmentSkin.OFF, k)
+		reason.add_theme_font_size_override(&"font_size", size)
+		box.move_child(reason, row._trail.get_index())
 	if id in [SCRAP, EQUIP]:
 		_columns(box, option)
 	return row
@@ -272,8 +291,9 @@ func table_header(parent: Control) -> void:
 	if _menu.id not in [SCRAP, EQUIP]:
 		return
 	var holder: MarginContainer = MarginContainer.new()
-	holder.add_theme_constant_override(&"margin_left", roundi(HdListRow.LEAD * k))
-	holder.add_theme_constant_override(&"margin_right", roundi(HdListRow.GAP * k))
+	holder.name = "TableHead"
+	holder.add_theme_constant_override(&"margin_left", UiScale.ui_px(10))
+	holder.add_theme_constant_override(&"margin_right", UiScale.ui_px(8))
 	parent.add_child(holder)
 	var box: HBoxContainer = HBoxContainer.new()
 	box.add_theme_constant_override(&"separation", roundi((28 if roster() else 16) * k))
@@ -283,6 +303,7 @@ func table_header(parent: Control) -> void:
 		box, _host.label(TextRef.ui(str(keys[0]))), 26, ParchmentSkin.MUTED, k, true
 	)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(13))
 	_columns(box, null)
 	HdWidgets.rule(parent, art, k)
 
@@ -291,7 +312,8 @@ func _columns(box: HBoxContainer, option: MenuOption) -> void:
 	var keys: Array = HdRowCells.HEADERS[String(_menu.id)]
 	var holder: HBoxContainer = HBoxContainer.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_theme_constant_override(&"separation", roundi(5 * k))
+	var large := _menu.id == EQUIP and UiScale.user_factor > 1
+	holder.add_theme_constant_override(&"separation", roundi((2 if large else 5) * k))
 	box.add_child(holder)
 	if option != null and option.note != null:
 		box.move_child(holder, 2)
@@ -311,11 +333,22 @@ func _columns(box: HBoxContainer, option: MenuOption) -> void:
 				else ParchmentSkin.OFF
 			)
 		elif _menu.id == EQUIP and i == 7 and prices.has(option.value):
-			caption = str(prices[option.value])
+			caption = _host.label(TextRef.ui("ledger.price", [prices[option.value]]))
 		var field: Label = HdWidgets.line(holder, caption, 24, ink, k, option == null)
 		field.custom_minimum_size.x = widths[i] * k
+		if _menu.id == EQUIP:
+			field.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(13))
+			var minimum: Array[int] = [28, 14, 18, 28, 14, 18, 28, 56]
+			field.custom_minimum_size.x = maxf(
+				field.custom_minimum_size.x, UiScale.ui_px(minimum[i])
+			)
 		field.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		TextFit.apply(field, TextFit.Mode.ELLIPSIS)
+		if large:
+			TextFit.apply(
+				field, TextFit.Mode.SHRINK, 1.0 / UiScale.user_factor, ParchmentSkin.type_px(13)
+			)
+		else:
+			TextFit.apply(field, TextFit.Mode.ELLIPSIS)
 	if _menu.id == SCRAP and (option == null or option.note == null):
 		var spare: Control = Control.new()
 		spare.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -346,15 +379,8 @@ func _image(value: int) -> Control:
 		return _picture(
 			UiSkinHd.texture(art, key) if HdWidgets.has_cut(art, key) else null, Vector2(82, 60) * k
 		)
-	if id == REST:
-		var region: int = maxi(_host.facility_view.region, 0)
-		var base: StringName = FacilityView.background_key(&"harbor", region)
-		var time: StringName = &"dusk" if value == 0 else &"night"
-		var scene: StringName = FacilityView.background_variant(art, base, &"", time)
-		var texture: Texture2D = (
-			art.resolve(scene, &"shared") as Texture2D if FacilityView.indexed(art, scene) else null
-		)
-		return _picture(texture, Vector2(170, minf(74, row_height / k - 6)) * k)
+	if id == GIFT:
+		return _picture(UiSkinHd.icon(art, "status.food"), Vector2.ONE * 52 * k)
 	if id in ICONS:
 		var keys: Array = ICONS[id]
 		var icon: String = keys[value] if value >= 0 and value < keys.size() else ""
@@ -408,3 +434,24 @@ func _picture(texture: Texture2D, dimensions: Vector2) -> TextureRect:
 	image.custom_minimum_size = dimensions
 	image.texture = texture
 	return image
+
+
+## 标题与设施共用两列。保留原选项顺序、禁用状态及根菜单快照依赖的按钮引用。
+static func pair_commands(ui: GameUi, k: float, columns: int = 2) -> void:
+	var buttons: Array[Button] = []
+	for child: Node in ui._list.get_children():
+		if child is Button and (child as Button).visible and child in ui._buttons:
+			buttons.append(child as Button)
+	var row: HBoxContainer
+	var focus: Control = ui.get_viewport().gui_get_focus_owner()
+	for index: int in buttons.size():
+		var button: Button = buttons[index]
+		if index % columns == 0:
+			row = HBoxContainer.new()
+			row.add_theme_constant_override(&"separation", roundi(12 * k))
+			ui._list.add_child(row)
+		button.reparent(row, false)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = UiScale.target()
+		if focus == button:
+			button.grab_focus()

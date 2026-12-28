@@ -291,7 +291,7 @@ static func hovered_port_id(view: Hd2dSeaView, mouse: Vector2) -> int:
 	var badges: Dictionary = {}
 	for row: Dictionary in view._ports_data.table(&"ports"):
 		var port: PortDef = PortDef.new(row)
-		if port.world_x < 0 or port.world_y < 0:
+		if not view.ports.known_ports.has(port.id) or port.world_x < 0 or port.world_y < 0:
 			continue
 		var dx: int = port.world_x - view._position.x
 		if width > 0:
@@ -369,20 +369,52 @@ static func current_destination(view: Hd2dSeaView) -> Vector2i:
 	return Hd2dSeaView.NO_DESTINATION
 
 
-## 海上指令列开合：开列清方向、转向目标、移动队列并立停自由手动弧；收列重设无输入计时，不追补开列时长。
+static func target(view: Hd2dSeaView, point: Vector2) -> void:
+	if view.controls.paused:
+		return
+	# 点到港名牌（徽标）或可见村落屋群优先按对应格算；名牌/屋群浮在地面上方，直接拾取可能落偏。
+	var port: Vector2i = (
+		view.port_labels.hit_cell(point) if view.port_labels != null else Vector2i(-1, -1)
+	)
+	var way := Hd2dSeaWayfinding.of(view)
+	if way != null and port.x < 0 and view._pick == null:
+		port = way.take_touch_port(point)
+	if view._pick != null:
+		if view._pick.id == &"voyage.destination":
+			pick_destination(view, point, point_cell(view, point, port))
+			return
+		# RC-118（RCW-0209）：按下即从这里作答，也先按船体命中（原来点停港船报看不见船）；名牌优先。
+		var hit: Fleet = Hd2dSeaFleetPick.fleet_at(view, point) if port.x < 0 else null
+		var picked_cell: Vector2i = (
+			NpcRules.position(hit)
+			if hit != null
+			else (port if port.x >= 0 else view.pick_cell(point))
+		)
+		view._select_pointer_cell(picked_cell, hit)
+		return
+	if not view.controls.waiting or view.session == null:
+		return
+	if view.controls.steering.enabled:
+		view.controls.release_held(true)
+	# NAV-18（用户 2026-10-19 定 Q4-A，world-map.md §4.5）：点选框内的海面等于“打开任意点航行 + 选中这一格”，
+	# 走原版 AutoPilotFlow.destination（入口置锚、港口/村落格偏移、到达后靠港或登陆确认）。
+	var cell: Vector2i = view.seam.aim(view, point, point_cell(view, point, port))
+	if cell.x < 0:
+		return
+	view.controls.target_accepted.emit(point)
+	view.course_accepted.emit()
+	view._queued_pick = cell
+	view.controls.waiting = false
+	view.controls.answered.emit(&"destination", 0)
+
+
+## 海上指令列开合：开列清方向、转向目标、移动队列并立停当前补间；收列重设无输入计时，不追补开列时长。
 static func on_menu_toggled(view: Hd2dSeaView, opened: bool) -> void:
 	view._pace.pause_gap()
 	if opened:
-		var cut_arc: bool = (
-			view._active
-			and view._tween != null
-			and view._tween.is_running()
-			and view._pick == null
-			and view.controls != null
-			and Hd2dSeaArc.active(view)
-		)
+		view._pace.await_first_action = false
 		view.stop_path(true)
-		if cut_arc:
+		if view._tween != null and view._tween.is_running():
 			view._pace.cut(view.player.position, view._tween_goal)
 			view._cancel_animation()
 	if not (
@@ -392,13 +424,9 @@ static func on_menu_toggled(view: Hd2dSeaView, opened: bool) -> void:
 		and not view.controls.paused
 	):
 		return
-	var auto: bool = (
-		not opened
-		and view.session != null
-		and view.session.ctx != null
-		and view.session.ctx.state.voyage.auto_navigation
-	)
-	view._arm_idle(maxf(0.0 if auto else view.idle_seconds(), Hd2dSeaView.PAUSED_RECHECK_SECONDS))
+	# 自动与漂航都按同一档慢航计时，收栏后不追补停留时间。
+	if not view._pace.await_first_action:
+		view._arm_idle(maxf(view.idle_seconds(), Hd2dSeaView.PAUSED_RECHECK_SECONDS))
 
 
 ## 补间中途收到换向、点海面、下锚（TravelInput.interrupted）：截断这一步，船停在当前显示位置，request_input

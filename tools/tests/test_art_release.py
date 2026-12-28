@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 import re
 import struct
-import subprocess
 
 import pytest
 
@@ -117,14 +116,8 @@ def _inventory() -> dict:
 def test_glb_model_directories_are_hidden_from_editor_import():
     """运行时用 GLTFDocument 读 .glb 原字节；目录缺 .gdignore 时编辑器导入会把内嵌贴图解成本地 png，
     让清单“是否最新”检查误红（11-17 城市四区各解出一批）。"""
-    tracked = subprocess.run(
-        ["git", "ls-files", "content/art/**/*.glb"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.split()
-    folders = sorted({str(Path(path).parent) for path in tracked})
+    # 公开仓 GLB 来自已校验的 Release 包，不出现在 git ls-files。
+    folders = sorted({path.parent for path in (ROOT / "content/art").rglob("*.glb")})
     assert folders
     missing = [
         folder for folder in folders if not (ROOT / folder / ".gdignore").is_file()

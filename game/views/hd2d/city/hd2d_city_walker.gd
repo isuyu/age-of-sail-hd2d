@@ -28,7 +28,10 @@ var facing_side_bias: float = -1.0
 ## 本帧跑还是走（DEC-CITY-RUN-18X：默认跑，按住 Shift／RT 慢走；左键走、右键跑），视图每帧写：方向键、摇杆按输入层的档位，
 ## 点选按那一次点击的档位 path_run。只影响快慢与步态，规则仍按格结算。
 var run: bool = true
-var path_run: bool = false
+## 走完、进门或手动接管都会结束跟随，点选的跑步档随路径一起失效。
+var path_run: bool = false:
+	get:
+		return path_run and follower.active()
 var body: MoveBody = _city_body()
 var follower: PathFollower = PathFollower.new()
 ## 等规则结算的步：[方向（CityWalkRules.DIRECTIONS 下标）, 画面走到的格]。

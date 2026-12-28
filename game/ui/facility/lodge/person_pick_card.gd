@@ -21,6 +21,12 @@ static func fill(card: HdPickCard, option: MenuOption, ui: GameUi) -> void:
 			var text: TextRef = ref
 			tags.append(ui.label(text))
 	card.heading(_text(ui, title), portrait(card.art, person), &"portrait", tags)
+	if UiScale.mobile_layout:
+		var strip := card.body.get_node_or_null(^"Tags") as HBoxContainer
+		if strip != null:
+			strip.add_theme_constant_override(&"separation", ceili(3 * UiScale.device_factor))
+			for label: Label in strip.find_children("*", "Label", true, false):
+				label.add_theme_font_size_override(&"font_size", TextFit.readable(26, card.k))
 
 
 ## 方框立像：人物头像（与名单行同一张脸）。

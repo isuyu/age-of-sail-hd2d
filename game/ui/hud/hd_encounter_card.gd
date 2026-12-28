@@ -35,6 +35,8 @@ var _clip: Control
 var _body: BoxContainer
 var _head_rule: Label
 var _column: bool = false
+var _mobile_width: float = 0
+var _title_k: float = 1.0
 
 
 func _init() -> void:
@@ -112,20 +114,39 @@ static func hidden_ships(count: int, column: bool) -> int:
 
 ## summary 见 EncounterSummary.of；texts：heading 卷轴标题、ship_head 竖排“船型”表头、more “另有 N 艘”（已排好）。
 func show_card(
-	summary: Dictionary, art: ArtResolver, k: float, column: bool, texts: Dictionary
+	summary: Dictionary,
+	art: ArtResolver,
+	k: float,
+	column: bool,
+	texts: Dictionary,
+	mobile_width: float = 0
 ) -> void:
 	_column = column
+	_mobile_width = mobile_width
+	_title_k = k
+	# 移动端与下方行动共宽，仍保留竖卡的展示船数。
+	if mobile_width > 0 and _body.get_parent() == self:
+		# 侦察的航向与限制可能有多行，整行排在舰队摘要下方。
+		var stack: VBoxContainer = VBoxContainer.new()
+		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(stack)
+		_body.reparent(stack, false)
+		extra_label.reparent(stack, false)
+		more_label.reparent(kind_label.get_parent(), false)
+		more_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	column = column and mobile_width <= 0
 	_body.vertical = column
 	_body.add_theme_constant_override(&"separation", roundi((16 if column else 32) * k))
 	if HdWidgets.has_cut(art, "panel.s"):
-		var pad: Vector2 = Vector2(PAD.x, PAD.y + TITLE_HEIGHT * 0.5)
+		var inset: float = 10 if mobile_width > 0 and UiScale.is_compact() else PAD.y
+		var pad: Vector2 = Vector2(PAD.x, inset + TITLE_HEIGHT * 0.5)
 		var paper: StyleBoxTexture = HdPaper.panel(art, k, pad)
-		paper.content_margin_bottom = PAD.y * k
+		paper.content_margin_bottom = inset * k
 		add_theme_stylebox_override(&"panel", paper)
 	title.text = texts.get("heading", "")
 	if HdWidgets.has_cut(art, "panel.title_scroll"):
 		title.add_theme_stylebox_override(&"normal", HdPaper.scroll(art, k))
-	ParchmentSkin.text(title, ParchmentSkin.INK, TextFit.font_size(TITLE_SIZE, k), true)
+	ParchmentSkin.text(title, ParchmentSkin.INK, _font_size(TITLE_SIZE, k), true)
 	var side: float = MEDAL * k
 	var slot: Control = _medal.get_parent() as Control
 	slot.custom_minimum_size = Vector2.ONE * side
@@ -145,10 +166,15 @@ func show_card(
 	name_label.text = summary.get("name", "")
 	if not column:
 		TextFit.release(name_label)
-	var name_size: int = TextFit.font_size(NAME_SIZE, k)
+	var name_size: int = _font_size(NAME_SIZE, k)
 	ParchmentSkin.text(name_label, ParchmentSkin.INK, name_size, true)
 	# 竖排卡宽度固定：名字长了先缩字，缩到下限还放不下才截尾。横排卡跟着名字加宽，整名显示。
-	if column:
+	if _mobile_width > 0:
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.clip_text = false
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	elif column:
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		# 同一张卡反复开：传原字号，否则每开一次长名就再缩一档，短名也恢复不了。
 		TextFit.apply(name_label, TextFit.Mode.SHRINK, TextFit.SHRINK_FLOOR, name_size)
@@ -157,11 +183,14 @@ func show_card(
 	var nation: String = summary.get("nation", "")
 	var kind: String = summary.get("kind", "")
 	kind_label.text = nation if kind.is_empty() else "%s　%s" % [nation, kind]
-	ParchmentSkin.text(kind_label, ParchmentSkin.INK, TextFit.font_size(LINE_SIZE, k))
+	ParchmentSkin.text(kind_label, ParchmentSkin.INK, _font_size(LINE_SIZE, k))
+	if _mobile_width > 0:
+		kind_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		extra_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	set_extra("", k)
 	_head_rule.text = texts.get("ship_head", "")
 	_head_rule.visible = column and not _head_rule.text.is_empty()
-	ParchmentSkin.text(_head_rule, ParchmentSkin.MUTED, TextFit.font_size(SHIP_NAME, k), true)
+	ParchmentSkin.text(_head_rule, ParchmentSkin.MUTED, _font_size(SHIP_NAME, k), true)
 	if _head_rule.visible and HdWidgets.has_cut(art, "list.row.hover"):
 		_head_rule.add_theme_stylebox_override(&"normal", HdPaper.row(art, "list.row.hover", k, 12))
 	var list: Array = summary.get("ships", [])
@@ -175,7 +204,7 @@ func show_card(
 func set_extra(text: String, k: float) -> void:
 	extra_label.text = text
 	extra_label.visible = not text.is_empty()
-	ParchmentSkin.text(extra_label, ParchmentSkin.MUTED, TextFit.font_size(SHIP_NAME, k))
+	ParchmentSkin.text(extra_label, ParchmentSkin.MUTED, _font_size(SHIP_NAME, k))
 
 
 func is_column() -> bool:
@@ -194,6 +223,12 @@ func _ships(list: Array, art: ArtResolver, k: float, more: String) -> void:
 	# 流式容器在横排里只会报一张卡的最小宽：按一行的张数给足宽度，船型卡才并排。
 	var across: int = clampi(shown, 1, per_row)
 	ships.custom_minimum_size.x = (SHIP.x * across + SHIP_GAP * (across - 1)) * k
+	var cell_width: float = SHIP.x * k
+	if _mobile_width > 0:
+		var gap: int = roundi(12 * k)
+		ships.add_theme_constant_override(&"h_separation", gap)
+		cell_width = floorf(minf(184 * k, (_mobile_width * 0.52 - gap * (across - 1)) / across))
+		ships.custom_minimum_size.x = cell_width * across + gap * (across - 1) + 1
 	for index: int in shown:
 		var entry: Dictionary = list[index]
 		var cell: VBoxContainer = VBoxContainer.new()
@@ -201,6 +236,11 @@ func _ships(list: Array, art: ArtResolver, k: float, more: String) -> void:
 		cell.add_theme_constant_override(&"separation", roundi(4 * k))
 		var picture: TextureRect = _picture(TextureRect.STRETCH_KEEP_ASPECT_COVERED)
 		picture.custom_minimum_size = SHIP * k
+		if _mobile_width > 0:
+			picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			picture.custom_minimum_size = Vector2(
+				cell_width, (74 if UiScale.is_compact() else 88) * k
+			)
 		var type_id: int = entry.get("type_id", -1)
 		var id: StringName = StringName("original:ship_type:%d:card" % type_id)
 		if art != null and not art.asset_path(id, &"shared").is_empty():
@@ -209,15 +249,24 @@ func _ships(list: Array, art: ArtResolver, k: float, more: String) -> void:
 		var caption: Label = _label(cell)
 		caption.text = entry.get("name", "")
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		caption.custom_minimum_size.x = SHIP.x * k
+		caption.custom_minimum_size.x = cell_width
 		caption.clip_text = true
 		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		ParchmentSkin.text(caption, ParchmentSkin.INK, TextFit.font_size(SHIP_NAME, k))
+		ParchmentSkin.text(caption, ParchmentSkin.INK, _font_size(SHIP_NAME, k))
+		if _mobile_width > 0:
+			caption.clip_text = false
+			caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			caption.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		ships.add_child(cell)
 	more_label.visible = list.size() > shown and not more.is_empty()
 	if more_label.visible:
 		more_label.text = more
-		ParchmentSkin.text(more_label, ParchmentSkin.MUTED, TextFit.font_size(SHIP_NAME, k))
+		ParchmentSkin.text(more_label, ParchmentSkin.MUTED, _font_size(SHIP_NAME, k))
+
+
+func _font_size(design: int, k: float) -> int:
+	var size: int = TextFit.font_size(design, k)
+	return maxi(size, ceili(UiScale.device_factor * 12)) if _mobile_width > 0 else size
 
 
 ## 卷轴标题骑在面板顶边上，居中。
@@ -227,16 +276,14 @@ func _place_title(k: float) -> void:
 	title.reset_size()
 	var width: float = title.get_combined_minimum_size().x
 	title.size = Vector2(width, TITLE_HEIGHT * k)
-	title.global_position = (
-		global_position + Vector2((size.x - width) * 0.5, -TITLE_HEIGHT * k * 0.5)
-	)
+	title.global_position = global_position + Vector2((size.x - width) * 0.5, -title.size.y * 0.5)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and title != null:
 		title.visible = is_visible_in_tree()
 	elif what == NOTIFICATION_RESIZED and title != null and is_visible_in_tree():
-		_place_title.call_deferred(UiScale.factor / 1.5)
+		_place_title.call_deferred(_title_k)
 
 
 func _picture(mode: TextureRect.StretchMode) -> TextureRect:

@@ -57,9 +57,16 @@ func test_fortune_readings_match_flow_formulas() -> void:
 	var before: Dictionary = ctx.state.to_dict()
 	var career: Dictionary = FortuneReading.career(ctx.state, hero)
 	assert_eq([_int(career, "nav_gap"), _int(career, "battle_gap")], [65535, 65535], "低 16 位差")
-	assert_eq([_int(career, "fame_message"), _int(career, "fame_gap")], [547, 14400])
-	fame.trade = 54400
-	assert_eq(_int(FortuneReading.career(ctx.state, hero), "fame_message"), 754, "已达")
+	var max_rank: bool = career.get("max_rank", false)
+	assert_true(max_rank)
+	assert_eq(_int(career, "fame_message"), -1)
+	fame.rank = 8
+	for value: int in [40000, 40499, 40500]:
+		fame.trade = value
+		career = FortuneReading.career(ctx.state, hero)
+		assert_eq(_int(career, "fame_message"), 547 if value < 40500 else 754)
+		assert_eq(_int(career, "fame_gap"), 40500 - value)
+	fame.rank = 9
 	hero.nation_id = 6
 	assert_eq(_int(FortuneReading.career(ctx.state, hero), "fame_message"), -1, "海盗不念名声")
 	hero.nation_id = 0

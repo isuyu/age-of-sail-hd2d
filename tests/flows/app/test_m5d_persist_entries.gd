@@ -46,11 +46,11 @@ func test_title_load_failure_decline_cancel_then_confirmed_adopt() -> void:
 			{"expect": "app.load", "choose": 0},
 			{"expect": "show_text:ui:save.load_failed"},
 			{"expect": "app.load", "choose": 1},
-			{"expect": "confirm:ui:save.load_confirm", "choose": 0},
+			{"expect": "confirm:ui:save.load_title_confirm", "choose": 0},
 			{"expect": "app.load", "cancelled": true},
 			{"expect": "app.title", "choose": 0},
 			{"expect": "app.load", "choose": 1},
-			{"expect": "confirm:ui:save.load_confirm", "choose": 1},
+			{"expect": "confirm:ui:save.load_title_confirm", "choose": 1},
 		]
 	)
 	_put_slot(session, "slot_02")

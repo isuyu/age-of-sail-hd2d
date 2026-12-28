@@ -135,7 +135,7 @@ func test_plain_save_restores_title_and_back() -> void:
 	assert_true(note == null or not note.visible, "说明行收起")
 	assert_eq(host._title.text, host.label(TextRef.ui("save.tab_save")))
 	assert_null(_node(host, ^"HdSaveButtons/Confirm"), "直接点槽位确认")
-	assert_eq(host._facility_back.text, host.label(TextRef.ui("common.back")))
+	assert_eq(host._facility_back.accessibility_name, host.label(TextRef.ui("common.back")))
 	host.cancel()
 	await _until_answer()
 

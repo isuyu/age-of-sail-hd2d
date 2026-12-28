@@ -1,4 +1,4 @@
-# 验收：无（A3 ⑧ 造船厂选船改名单＋船况卡，定稿帧 13；只换菜单种类与展示字段，作答与规则不变）
+# 验收：ACC-M06-SHIPYARD（A3 造船厂选船名单与船况卡、FB4A 改造名单）
 extends GutTest
 
 const UID: int = 2000
@@ -127,3 +127,59 @@ func test_repair_intact_reopens_on_clicked_ship() -> void:
 	await ShipyardUi.pick_ship(ctx, &"shipyard.remodel.ship")
 	var other: PickListSpec = scripted.menus[0] as PickListSpec
 	assert_false(other.hold_after_pick, "别的选船菜单照旧作答即收起")
+
+
+## ACC-M06-SHIPYARD-C18、ACC-M06-SHIPYARD-C19
+func test_remodel_passes_preference_to_both_lists() -> void:
+	for enabled: bool in [false, true]:
+		var ctx := context(
+			[
+				{"expect": "shipyard.remodel", "choose": 0},
+				{"expect": "shipyard.remodel.ship", "choose": 2000},
+				{"expect": "shipyard.figurehead", "cancelled": true},
+				{"expect": "shipyard.remodel.ship", "cancelled": true},
+				{"expect": "shipyard.remodel", "choose": 1},
+				{"expect": "shipyard.remodel.ship", "choose": 2000},
+				{"expect": "fleet.cannon", "cancelled": true},
+				{"expect": "shipyard.remodel.ship", "cancelled": true},
+				{"expect": "shipyard.remodel", "cancelled": true},
+			]
+		)
+		ctx.state.ship(2000).cannon_capacity = 10
+		ctx.services.economy.hero().luck = 91
+		ctx.state.port(0).industry = 901
+		ctx.state.port(0).commerce = 901
+		var rng := TestSequenceRng.new([1, 1])
+		ctx.rng.main = rng
+		ctx.extended.shipyard_rare = enabled
+		await ShipyardRemodelFlow.run(ctx, 0)
+		var ui: ScriptedInteraction = ctx.ui._interaction
+		assert_eq(ui.remaining(), 0)
+		assert_eq(ui.menus[2].options.size(), 10 if enabled else 8)
+		assert_eq(ui.menus[6].options.size(), 7 if enabled else 6)
+		assert_eq(rng.tags, [] if enabled else [&"shipyard.figurehead.rare", &"shipyard.guns.rare"])
+
+
+func test_only_pub_uses_refitted_crew_capacity_and_keeps_durability() -> void:
+	var ctx := context()
+	var ship := ctx.state.ship(UID)
+	var desc := ctx.services.fleet.descriptor(UID)
+	var definition := ctx.data.ship_type(ship.type_id)
+	ship.crew_capacity = definition.max_crew_count() + 7
+	desc.crew = 10
+	var durability := Vector2i(desc.durability, desc.max_durability)
+	for key: StringName in ShipyardUi.CARD_MENUS:
+		var row := _row(ShipyardUi.ship_list(ctx, key, ShipyardUi.ship_options(ctx)), UID)
+		var bar: Vector2i = row.bar
+		if key == &"pub.crew.ship":
+			var health: Vector2i = row.durability
+			assert_eq(bar, Vector2i(10, ship.crew_capacity))
+			var maximum: int = row.crew_max
+			var minimum: int = row.crew_min
+			assert_eq(maximum, ship.crew_capacity)
+			assert_eq(minimum, definition.min_crew)
+			assert_eq(health, durability)
+		else:
+			assert_eq(bar, durability, str(key))
+			assert_false(row.has("crew_max"))
+			assert_false(row.has("crew_min"))

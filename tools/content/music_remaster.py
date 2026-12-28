@@ -1,4 +1,4 @@
-"""#286：只读核验交响版来源，Ogg granule 是解码后的实际采样帧数。"""
+"""#286：只读核验音乐库来源，Ogg granule 是解码后的实际采样帧数。"""
 
 import hashlib
 import json
@@ -20,14 +20,14 @@ def ogg_info(raw: bytes) -> tuple[int, int, int]:
     ended = False
     while position < len(raw):
         if raw[position : position + 4] != b"OggS" or position + 27 > len(raw):
-            raise ValueError("交响音乐不是完整 Ogg 文件")
+            raise ValueError("音乐不是完整 Ogg 文件")
         header = raw[position : position + 27]
         count = header[26]
         laces = raw[position + 27 : position + 27 + count]
         start = position + 27 + count
         end = start + sum(laces)
         if len(laces) != count or end > len(raw) or ended:
-            raise ValueError("交响音乐 Ogg 页被截断或结束后仍有数据")
+            raise ValueError("音乐 Ogg 页被截断或结束后仍有数据")
         cursor = start
         for size in laces:
             packet.extend(raw[cursor : cursor + size])
@@ -42,12 +42,22 @@ def ogg_info(raw: bytes) -> tuple[int, int, int]:
             frames = int.from_bytes(header[6:14], "little", signed=True)
         position = end
     if not ended or frames <= 0 or not rate or not channels or packet:
-        raise ValueError("交响音乐缺少 Vorbis 头或结束采样帧")
+        raise ValueError("音乐缺少 Vorbis 头或结束采样帧")
     return rate, channels, frames
 
 
 def validate_remaster(repo: Path) -> tuple[dict, list[bytes]]:
-    source = repo / ROOT
+    return _validate_pack(repo / ROOT)
+
+
+def validate_neon_remix(source: Path) -> tuple[dict, list[bytes]]:
+    index, payloads = _validate_pack(source)
+    if index.get("format") != "music-pack-v1":
+        raise ValueError("霓虹回路索引格式错误")
+    return index, payloads
+
+
+def _validate_pack(source: Path) -> tuple[dict, list[bytes]]:
     index = json.loads((source / "index.json").read_text(encoding="utf-8"))
     tracks = index.get("tracks", [])
     if (
@@ -56,7 +66,7 @@ def validate_remaster(repo: Path) -> tuple[dict, list[bytes]]:
         or index.get("sample_rate") != 48000
         or index.get("channels") != 2
     ):
-        raise ValueError("交响音乐必须声明非空曲目表且为48kHz双声道")
+        raise ValueError("音乐必须声明非空曲目表且为48kHz双声道")
     identifiers: set[str] = set()
     files: set[str] = set()
     for row in tracks:
@@ -73,22 +83,22 @@ def validate_remaster(repo: Path) -> tuple[dict, list[bytes]]:
             or Path(filename).suffix != ".ogg"
             or filename in files
         ):
-            raise ValueError("交响音乐稳定ID或文件名无效或重复")
+            raise ValueError("音乐稳定ID或文件名无效或重复")
         identifiers.add(identifier)
         files.add(filename)
     if {path.name for path in source.glob("*.ogg")} != files:
-        raise ValueError("交响音乐文件集合与索引不符")
+        raise ValueError("音乐文件集合与索引不符")
     payloads = []
     for row in tracks:
         raw = (source / row["file"]).read_bytes()
         if hashlib.sha256(raw).hexdigest() != row.get("sha256"):
-            raise ValueError("交响音乐 SHA256 不符或仍是 LFS 指针：" + row["file"])
+            raise ValueError("音乐 SHA256 不符或仍是 LFS 指针：" + row["file"])
         rate, channels, frames = ogg_info(raw)
         if (rate, channels, frames) != (48000, 2, row.get("frames")):
-            raise ValueError("交响音乐实际采样格式或帧数不符：" + row["file"])
+            raise ValueError("音乐实际采样格式或帧数不符：" + row["file"])
         loop = row.get("loop_available")
         if type(loop) is not bool:
-            raise ValueError("交响音乐循环标志必须是布尔值")
+            raise ValueError("音乐循环标志必须是布尔值")
         start, end = row.get("loop_start_frame"), row.get("loop_end_frame")
         if not loop:
             valid = start is None and end is None
@@ -97,7 +107,7 @@ def validate_remaster(repo: Path) -> tuple[dict, list[bytes]]:
                 type(start) is int and type(end) is int and 0 <= start < end == frames
             )
         if not valid:
-            raise ValueError("交响音乐循环范围必须结束于实际EOF：" + row["file"])
+            raise ValueError("音乐循环范围必须结束于实际EOF：" + row["file"])
         payloads.append(raw)
     return index, payloads
 

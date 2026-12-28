@@ -83,12 +83,9 @@ func _check_tag(size: Vector2i, stock: int) -> void:
 		. x
 	)
 	assert_gt(box.size.x, text_width, "字装得下")
-	var style: StyleBoxFlat = tag.get_theme_stylebox(&"normal") as StyleBoxFlat
-	assert_not_null(style)
-	if style != null:
-		assert_eq(style.bg_color, ShipDetailView.STORM_FILL, "深红底")
+	assert_true(tag.get_theme_stylebox(&"normal") is HdSurface)
 	var ink: Color = tag.get_theme_color(&"font_color")
-	assert_eq(ink, ShipDetailView.STORM_INK, "浅米字，不用白字")
+	assert_eq(ink, ParchmentSkin.CREAM)
 	assert_ne(ink, Color.WHITE)
 
 

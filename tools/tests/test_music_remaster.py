@@ -137,3 +137,37 @@ def test_pool_copied_and_validated(tmp_path):
         raise AssertionError(f"应拒绝：{bad}")
     (fake / "pool.json").unlink()
     assert music_remaster.validate_pool(tmp_path) is None
+
+
+def test_neon_is_optional_and_validates_local_pack(tmp_path, monkeypatch):
+    from tools.content.music import copy_neon_remix
+    from tools.export_game import verify_data
+
+    monkeypatch.delenv("NK2_NEON_DIR", raising=False)
+    copy_neon_remix(tmp_path, ())
+    assert not (tmp_path / "data/music/neon_remix").exists()
+    row = dict(
+        id="EXTRA:harbor",
+        file="harbor.ogg",
+        loop_available=False,
+        loop_start_frame=None,
+        loop_end_frame=None,
+    )
+    raw = write_index(tmp_path, [row])
+    source = tmp_path / ROOT
+    path = source / "index.json"
+    index = json.loads(path.read_text())
+    index["format"] = "music-pack-v1"
+    path.write_text(json.dumps(index))
+    monkeypatch.setenv("NK2_NEON_DIR", str(source))
+    copy_neon_remix(tmp_path, ())
+    output = tmp_path / "data/music/neon_remix"
+    assert (output / "harbor.ogg").read_bytes() == raw
+    from tools.content.manifest import payload_files
+
+    manifest = {"verified": True, "files": payload_files(tmp_path / "data")}
+    (tmp_path / "data/manifest.json").write_text(json.dumps(manifest))
+    verify_data(tmp_path)
+    (source / "harbor.ogg").write_bytes(b"broken")
+    with pytest.raises(ValueError, match="SHA256"):
+        copy_neon_remix(tmp_path, ())

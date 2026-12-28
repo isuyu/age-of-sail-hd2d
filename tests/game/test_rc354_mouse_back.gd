@@ -83,9 +83,8 @@ func _roster_back_click() -> void:
 	assert_not_null(hints, "左下有提示条")
 	assert_true(hints.is_visible_in_tree())
 	var safe: Rect2 = DisplayLayout.safe_rect(board.get_viewport_rect().size)
-	assert_lt(hints.get_global_rect().position.x, safe.size.x * 0.25, "摆在左下")
-	var ask: Control = board.find_child("AskBox", true, false) as Control
-	assert_false(hints.get_global_rect().intersects(ask.get_global_rect()), "提示条不压问句框")
+	assert_almost_eq(hints.get_global_rect().get_center().x, safe.get_center().x, 1.0)
+	assert_gt(hints.get_global_rect().position.y, board.stack.top().get_global_rect().end.y)
 	var cell: Control = hints.find_child("Back", true, false) as Control
 	var at: Vector2 = cell.get_global_rect().get_center()
 	await RealInput.move(get_tree(), cell.get_viewport(), at)

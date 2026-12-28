@@ -1,6 +1,6 @@
-"""CI：确认字体、美术、交响音乐是实际文件，而不是 LFS 指针。
+"""CI：确认字体、美术、音乐库是实际文件，而不是 LFS 指针。
 
-字体按 source.json、交响音乐按 index.json 核对 SHA256；音乐另核采样格式、
+字体按 source.json、音乐库按 index.json 核对 SHA256；音乐另核采样格式、
 结束帧与循环边界；content/art 下的每个文件都不能是指针。
 只用标准库，在安装依赖之前运行。
 """
@@ -63,7 +63,7 @@ def main() -> int:
     if errors:
         print(f"共 {len(errors)} 处问题", file=sys.stderr)
         return 1
-    print("字体、美术与交响音乐均为实际文件；字体与音乐的来源 SHA 已核对")
+    print("字体、美术与音乐库均为实际文件；字体与音乐的来源 SHA 已核对")
     return 0
 
 

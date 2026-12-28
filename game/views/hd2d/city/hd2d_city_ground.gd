@@ -1,11 +1,13 @@
 # hd2d-city.md 第 3、4.1 节：城市地面平面（从 hd2d_city_geometry.gd 拆出）。一张平面覆盖整张地图，
 # 逐格占位色与材质层号交给 hd2d_city_ground.gdshader。
-# 平面四周各多出 APRON_M 米（城市取景限位的兜底，hd2d.md §6）：地图外取最近的边缘格，主角贴着地图边、
-# 画面角上露出一小块地图外时（27 米镜头下最多约 13 米，多在右侧命令列底下），看到的是边缘地面的延续而不是背景色。
+# 平面四周各多出 APRON_M 米（城市取景限位的兜底，hd2d.md §6）：地面在边缘过渡到草土或沙地。
 class_name Hd2dCityGround
 extends RefCounted
 
 const SHADER: Shader = preload("res://game/views/hd2d/city/hd2d_city_ground.gdshader")
+const MOBILE_SHADER: Shader = preload("hd2d_city_ground_mobile.gdshader")
+## 逐米对齐街区图。常规城区每米 12 纹素，精细街区上限 24；无街区图时按 16 烘焙。
+const MAX_DENSITY: int = 24
 const APRON_M: float = 16.0
 
 
@@ -59,9 +61,48 @@ static func build(
 	var node: MeshInstance3D = MeshInstance3D.new()
 	node.name = "Ground"
 	node.mesh = mesh
+	# 搭城可在后台线程进行。等到主线程入树，街道、墙根、街区图等参数才全部写完。
+	node.ready.connect(_on_ready.bind(weakref(node)), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
 	node.material_override = material
 	node.position = Vector3(map_meters.x * 0.5, 0.0, map_meters.y * 0.5)
 	return node
+
+
+static func _on_ready(handle: WeakRef) -> void:
+	# 同帧退城时节点可能已释放，避免延迟调用在参数类型检查阶段收到失效的对象。
+	var instance: Object = handle.get_ref()
+	var node := instance as MeshInstance3D
+	if node == null or not Hd2dStage.is_mobile_renderer():
+		return
+	var source := node.material_override as ShaderMaterial
+	var target := SubViewport.new()
+	target.name = "CityGroundBake"
+	target.disable_3d = true
+	target.use_hdr_2d = false
+	var district: Texture2D = source.get_shader_parameter(&"district")
+	var density: int = 16
+	if district != null:
+		var extent: Vector2 = source.get_shader_parameter(&"district_size")
+		if extent.x > 0.0:
+			density = clampi(roundi(district.get_width() / extent.x), 12, MAX_DENSITY)
+	target.size = Vector2i((node.mesh as PlaneMesh).size * density)
+	target.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var canvas := ColorRect.new()
+	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.size = target.size
+	canvas.material = source
+	target.add_child(canvas)
+	node.add_child(target)
+	var material := ShaderMaterial.new()
+	material.shader = MOBILE_SHADER
+	material.set_shader_parameter(&"baked", target.get_texture())
+	material.set_shader_parameter(&"roughness", source.get_shader_parameter(&"roughness"))
+	node.material_override = material
+	# 只保留停更的纹理，释放画布材质持有的街区图、地砖数组等，避免同步回读。
+	RenderingServer.frame_post_draw.connect(canvas.queue_free, CONNECT_ONE_SHOT)
+	RenderingServer.frame_post_draw.connect(
+		target.set.bind(&"render_target_update_mode", SubViewport.UPDATE_DISABLED), CONNECT_ONE_SHOT
+	)
 
 
 ## 地面材质贴图数组的各层（RGBA8、统一成第一张的尺寸）。像素取解析器留下的解码 Image（RC-409：搭建线程里
@@ -97,6 +138,14 @@ static func for_city(
 		Hd2dCityGeometry.TILE_METERS * geometry.cell_size,
 		keys
 	)
+	# 同一个材质既用于桌面实时着色，也用于移动端一次性烘焙。
+	var material := node.material_override as ShaderMaterial
+	var apron_tint := Color("b0a36f")
+	if geometry.region == &"north_europe":
+		apron_tint = Color("a5aa6c")
+	elif geometry.region in [&"islamic", &"india"]:
+		apron_tint = Color("d4b37b")
+	material.set_shader_parameter(&"apron_tint", apron_tint)
 	# 斑驳只落在空地（back 键）那一层（主导 2026-11-22 第二版：街面不斑驳，斑驳用同色系深浅、不混别的贴图）。
 	var open: Texture2D = geometry.art_texture("mat", Hd2dSceneDesc.text(keys, "back", ""))
 	apply_extras(node, keys, textures.find(open) + 1 if open != null else 0)
@@ -107,7 +156,6 @@ static func for_city(
 		var id: StringName = StringName(Hd2dSceneDesc.text(spec, "texture", ""))
 		var plan: Texture2D = Hd2dCityArt.texture(geometry, id)
 		if plan != null:
-			var material: ShaderMaterial = node.material_override as ShaderMaterial
 			var extent: Vector2 = Vector2(
 				Hd2dSceneDesc.number(spec, "width", 1.0), Hd2dSceneDesc.number(spec, "depth", 1.0)
 			)

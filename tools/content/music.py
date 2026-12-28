@@ -9,7 +9,14 @@ from .evidence import Evidence, destination, json_bytes
 from .music_sequence import parse_events, tempo_increment
 from .music_render import Sequencer
 from .sources import sha
-from .music_remaster import LICENSE, POOL, ROOT, validate_pool, validate_remaster
+from .music_remaster import (
+    LICENSE,
+    POOL,
+    ROOT,
+    validate_neon_remix,
+    validate_pool,
+    validate_remaster,
+)
 
 
 def copy_remaster(
@@ -65,6 +72,20 @@ def copy_remaster(
     if pool is not None:
         destination(project, "data/music/remaster/" + POOL, protected).write_bytes(pool)
     return tracks
+
+
+def copy_neon_remix(project: Path, protected: tuple[Path, ...]) -> None:
+    """可选本地目录仅供个人构建，不从仓库发现或发布第三方音频。"""
+    source = os.environ.get("NK2_NEON_DIR", "").strip()
+    if not source:
+        return
+    index, payloads = validate_neon_remix(Path(source).expanduser().resolve())
+    prefix = "data/music/neon_remix/"
+    for row, raw in zip(index["tracks"], payloads, strict=True):
+        destination(project, prefix + row["file"], protected).write_bytes(raw)
+    destination(project, prefix + "index.json", protected).write_bytes(
+        json_bytes(index)
+    )
 
 
 def request_map(main: bytes, expected: list[dict]) -> list[dict]:
@@ -211,6 +232,7 @@ def build_music(
         raise ValueError("请先build_music_tool.py编译，MUSIC_TOOL指向本机离线工具")
     protected = tuple(p for p in (original, research) if p is not None)
     remaster = copy_remaster(project, repo, protected, d2_mml=source)
+    copy_neon_remix(project, protected)
     if nodes:
         destination(project, "build/music/source-events.json", protected).write_bytes(
             json_bytes(nodes)

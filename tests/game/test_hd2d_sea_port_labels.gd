@@ -1,7 +1,7 @@
 # 需求：REQ-M13-PRESENT   验收：ACC-M13-PRESENT
 # 出处：docs/art/world-map.md §4.5、§4.6；DEC-HD2D-DETAILS 第 6 条；审计 NAV-17、HD2D-8、HD2D-27。
 # 海上港名牌：规则视窗内或被点选的港口显示名牌，同屏最多 4 个、按离旗舰远近取；暴风、浓雾只显示被点选的港；
-# 未知港显示“？”，补给港改名后显示自定名；鼠标点名牌驶往该港。自动航行时在舰队目标格画目的地标记，关掉自动位即隐藏。
+# 未知港不显示，补给港改名后显示自定名；鼠标点名牌驶往该港。自动航行时在舰队目标格画目的地标记，关掉自动位即隐藏。
 extends GutTest
 
 const HD2D_SEA: PackedScene = preload("res://game/scenes/hd2d/sea.tscn")
@@ -56,8 +56,8 @@ func test_text_hides_unknown_and_prefers_custom_name() -> void:
 	labels.labeler = func(ref: TextRef) -> String: return "名:" + String(ref.id)
 	var location: PortLocation = PortLocation.new()
 	location.name_text_id = "dos-zh:PORT:0"
-	assert_eq(labels.text_of(location), "？", "未知港")
-	assert_eq(labels.text_of(null), "？")
+	assert_eq(labels.text_of(location), "", "未知港")
+	assert_eq(labels.text_of(null), "")
 	location.known = true
 	assert_eq(labels.text_of(location), "名:dos-zh:PORT:0")
 	location.custom_name = "新港"
@@ -82,6 +82,8 @@ func test_view_labels_window_ports_and_marks_auto_destination() -> void:
 		return
 	var cell: Vector2i = Vector2i(port.world_x, port.world_y)
 	var state: GameState = session.ctx.state
+	var location := Hd2dSeaPortLabels.location_of(state.port_locations, port.id)
+	location.known = true
 	var flagship: Fleet = state.player_fleet()
 	flagship.world_x = cell.x + 3
 	flagship.world_y = cell.y + 3
@@ -93,17 +95,16 @@ func test_view_labels_window_ports_and_marks_auto_destination() -> void:
 	var world: WorldService = session.ctx.services.world
 	world.sea_origin = cell - Vector2i(5, 5)
 	view.enter(state)
+	while view.is_building():
+		await get_tree().process_frame
 	assert_true(view.port_labels.shown_ids().has(port.id), "视窗内的港显示名牌")
-	var location: PortLocation = null
-	for entry: PortLocation in state.port_locations:
-		if entry.id == port.id:
-			location = entry
 	var plate: PanelContainer = view.port_labels.plates[port.id]
 	var label: Label = plate.get_child(0)
 	if location != null:
 		location.known = false
 		view.refresh()
-		assert_eq(label.text, "？", "未知港显示问号")
+		assert_false(plate.visible, "未知港立即隐藏")
+		assert_eq(label.text, "", "旧名牌不保留港名")
 		location.known = true
 		location.custom_name = "补给一号"
 		view.refresh()
@@ -213,3 +214,80 @@ func test_edge_port_nameplate_clamped_inside_viewport() -> void:
 		"反序排列时上牌内缘仍命中 33 号港"
 	)
 	assert_eq(labels.hit_cell(r2.get_center()), Vector2i(220, 248), "反序排列时下牌中心命中 34 号港")
+
+
+func test_ceuta_name_and_dock_leave_narrow_channel_clickable() -> void:
+	var original: Vector2i = get_window().size
+	var probe: Callable = UiScale.touch_probe
+	var mobile: bool = UiScale.mobile_layout
+	var form: int = UiScale.form_override
+	var device: float = UiScale.device_factor
+	for layout: int in [UiScale.Form.DESKTOP, UiScale.Form.TABLET, UiScale.Form.COMPACT]:
+		UiScale.form_override = layout
+		UiScale.mobile_layout = layout != UiScale.Form.DESKTOP
+		UiScale.touch_probe = func() -> bool: return UiScale.mobile_layout
+		UiScale.device_factor = 2.0 if UiScale.mobile_layout else 1.0
+		get_window().size = Vector2i(2048, 1536) if UiScale.is_tablet() else Vector2i(1280, 720)
+		await get_tree().process_frame
+		_check_channel()
+	UiScale.touch_probe = probe
+	UiScale.mobile_layout = mobile
+	UiScale.form_override = form
+	UiScale.device_factor = device
+	get_window().size = original
+	await get_tree().process_frame
+
+
+func _check_channel() -> void:
+	var data: GameData = GameData.load_from(SyntheticData.write_package())
+	var session := GameSession.new(data, ScriptedInteraction.new([], fail_test), EventBus.new())
+	assert_true(session.reset_title())
+	var row: Dictionary = data.rows_for_test(&"ports")[0]
+	row["world_x"] = 144
+	row["world_y"] = 384
+	var id: int = row["id"]
+	Hd2dSeaPortLabels.location_of(session.ctx.state.port_locations, id).known = true
+	var tiles := PackedByteArray()
+	tiles.resize(200 * 450)
+	tiles.fill(0x40)
+	for y: int in [382, 383]:
+		for x: int in 200:
+			tiles[y * 200 + x] = 0
+	tiles[384 * 200 + 144] = 0x74
+	data._world_map = WorldMapDef.new(200, 450, tiles)
+	var hero: Fleet = session.ctx.state.player_fleet()
+	hero.world_x = 143
+	hero.world_y = 382
+	var world: WorldService = session.ctx.services.world
+	world.sea_origin = Vector2i(132, 370)
+	var stage: Node3D = HD2D_SEA.instantiate()
+	add_child_autofree(stage)
+	var view: Hd2dSeaView = stage.get_node("View")
+	view.configure(session, null, 1.0)
+	view.enter(session.ctx.state)
+	var labels: Hd2dSeaPortLabels = view.port_labels
+	labels.dock_id = id
+	labels.place(view.stage.camera())
+	var plate: Hd2dSeaPortLabels.Plate = labels.plates[id]
+	plate.modulate.a = 1.0
+	var rect := Rect2(plate.position, plate.size)
+	var way: Hd2dSeaWayfinding = Hd2dSeaWayfinding.of(view)
+	var at: Dictionary = way.dock_anchor(id)
+	var corner: Vector2 = at["corner"]
+	var button := Rect2(corner, Hd2dSeaWayfinding.quick_size())
+	for x: int in range(141, 147):
+		var lane: Vector2 = view.cell_screen_position(Vector2i(x, 382))
+		assert_lt(lane.y, rect.position.y)
+		assert_false(button.has_point(lane))
+		assert_eq(labels.hit_cell(lane), Vector2i(-1, -1))
+		assert_eq(labels.hit_cell(lane, true), Vector2i(-1, -1))
+	assert_false(button.intersects(plate.hit))
+	assert_true(plate.draw_box.encloses(rect))
+	if UiScale.mobile_layout:
+		assert_gte(plate.hit.size.y, UiScale.target())
+	assert_eq(labels.hit_cell(rect.position - Vector2.ONE), Vector2i(-1, -1))
+	assert_eq(labels.hit_cell(rect.get_center()), Vector2i(144, 384))
+	view.controls.waiting = true
+	view._target(rect.get_center())
+	assert_eq(view._queued_pick, Vector2i(144, 384))
+	view.leave()

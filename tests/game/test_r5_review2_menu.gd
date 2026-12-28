@@ -20,7 +20,7 @@ func after_each() -> void:
 	await super.after_each()
 
 
-func test_long_menu_pins_back_and_uses_frame_controls_without_scrollbar() -> void:
+func test_long_menu_pins_back_and_uses_frame_controls_with_read_only_bar() -> void:
 	# C1 第二步：HD 行距比像素皮肤小，16 行才保证有下一页。
 	var host: GameUi = _menu(16)
 	await wait_process_frames(5)
@@ -29,7 +29,8 @@ func test_long_menu_pins_back_and_uses_frame_controls_without_scrollbar() -> voi
 	assert_true(host._facility_back.is_visible_in_tree())
 	assert_gt(host._facility_back.modulate.a, 0.0)
 	assert_ne(host._facility_back.get_parent(), host._list, "返回固定在滚动区下方")
-	assert_false(host._scroll.get_v_scroll_bar().is_visible_in_tree(), "不显示引擎滑轨")
+	assert_true(host._scroll.get_v_scroll_bar().is_visible_in_tree(), "长列表显示只读进度条")
+	assert_eq(host._scroll.get_v_scroll_bar().mouse_filter, Control.MOUSE_FILTER_IGNORE)
 	var down: Button = host._root.find_child("FacilityScrollDown", true, false) as Button
 	assert_not_null(down, "嵌入式铆扣以透明44pt热区接管翻页")
 	if down != null:

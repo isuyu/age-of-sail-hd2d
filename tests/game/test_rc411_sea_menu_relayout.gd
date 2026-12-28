@@ -94,7 +94,6 @@ func test_viewport_resize_moves_fleet_bar_without_refit() -> void:
 	await use_size(Vector2i(1280, 720))
 	_hud.set_sea_open(true)
 	var safe: Rect2 = DisplayLayout.safe_rect(_hud.get_viewport().get_visible_rect().size)
-	var k: float = UiScale.factor / 1.5
 	var now_k: float = _hud.fleet_bar._fitted[0]
 	var old_k: float = basis[0]
 	if is_equal_approx(now_k, old_k):
@@ -103,9 +102,9 @@ func test_viewport_resize_moves_fleet_bar_without_refit() -> void:
 		assert_ne(_hud.fleet_bar._fitted, basis, "倍率随尺寸变了照常重 fit")
 	assert_almost_eq(
 		_hud.fleet_bar.position.y + _hud.fleet_bar.size.y,
-		safe.end.y - (1080.0 - GameHud.FLEET_BAR.end.y) * k,
+		safe.end.y - roundf(10 * UiScale.device_factor),
 		1.0,
-		"舰队栏下沿贴住新画面"
+		"舰队栏下沿保留新画面边距"
 	)
 
 

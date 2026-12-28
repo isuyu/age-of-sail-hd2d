@@ -10,7 +10,7 @@ static func life(hero: Person) -> Dictionary:
 
 
 ## 事业运：545 航海经验差、546 战斗经验差；名声差 547（fame_gap 为差值）或已达 754，
-## fame_message 为 -1 表示不念名声句（海盗国籍、没有名声缓存、爵位越表）。
+## fame_message 为 -1 表示不念名声句（海盗国籍、没有名声缓存、无下一阶，满爵另标 max_rank）。
 static func career(state: GameState, hero: Person) -> Dictionary:
 	var result: Dictionary = {
 		"kind": &"career",
@@ -23,6 +23,9 @@ static func career(state: GameState, hero: Person) -> Dictionary:
 		return result
 	var fame: HeroFame = BattleWorldCommit.fame(state)
 	if fame == null:
+		return result
+	if fame.rank >= TaskRules.MAX_RANK:
+		result["max_rank"] = true
 		return result
 	var threshold: int = FacilityRules.rank_threshold(fame.rank)
 	if threshold < 0:

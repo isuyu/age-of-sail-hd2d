@@ -87,7 +87,7 @@ static func shop_buy(ctx: FlowContext, port_id: int) -> FlowResult:
 	var economy: EconomyService = ctx.services.economy
 	var desk: TradeDeskSpec = TradeDeskSpec.start(&"shop_buy")
 	while d.valid():
-		if economy.get_money() == 0 or not ctx.state.party.item_ids.has(-1):
+		if economy.get_money() == 0 or economy.bag_full():
 			await d.show(236 if economy.get_money() == 0 else 237)
 			return d.result()
 		TradeDeskRows.shop_buy(ctx, port_id, desk)

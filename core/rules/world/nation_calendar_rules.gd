@@ -8,11 +8,15 @@ const LOAN_RATE: int = 10
 
 
 static func bank(hundreds: int, remainder: int) -> Vector2i:
-	var value: int = IntOps.s16(hundreds) * 100 + IntOps.u8(remainder)
-	var rate: int = LOAN_RATE if IntOps.s16(hundreds) < 0 else DEPOSIT_RATE
-	value = clampi(IntOps.s32(value + IntOps.div_trunc(value * rate, 100)), -1000000, 1000000)
+	var value: int = BankRules.balance(hundreds, remainder)
+	var rate: int = LOAN_RATE if IntOps.s32(hundreds) < 0 else DEPOSIT_RATE
+	value = clampi(
+		IntOps.s32(value + IntOps.div_trunc(value * rate, 100)),
+		-BankRules.LOAN_CAP,
+		BankRules.DEPOSIT_CAP
+	)
 	var high: int = IntOps.div_trunc(value - (99 if value < 0 else 0), 100)
-	return Vector2i(IntOps.s16(high), IntOps.u8(value - 100 * high))
+	return Vector2i(IntOps.s32(high), IntOps.u8(value - 100 * high))
 
 
 static func monthly_port(port: PortState, rng: GameRng) -> Dictionary:

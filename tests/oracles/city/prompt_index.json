@@ -1,8 +1,8 @@
 {
   "sources": {
-    "D:\\DK2\\references\\dos-chinese\\game\\MAIN.EXE": "5854c3fc79c53e7cdb7c6ed70ed5eb01d251786a886060c6846d468453a499bc",
-    "D:\\DK2\\references\\dos-chinese\\game\\MESSAGE.DAT": "f232fe2835b0dc216830b3bf92721b34df0932313f1deb8916a689e3089eabd8",
-    "D:\\DK2-Rebuild\\artifacts\\evidence\\parallel-dos-message-map-hints\\audit.json": "7f944b631ba12561167100fe3f05e3ee6a751052d2d07865d50f0f4382352c95"
+    "MAIN.EXE": "5854c3fc79c53e7cdb7c6ed70ed5eb01d251786a886060c6846d468453a499bc",
+    "MESSAGE.DAT": "f232fe2835b0dc216830b3bf92721b34df0932313f1deb8916a689e3089eabd8",
+    "audit.json": "7f944b631ba12561167100fe3f05e3ee6a751052d2d07865d50f0f4382352c95"
   },
   "selectors": [
     {

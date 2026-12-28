@@ -1,7 +1,7 @@
 # 需求：REQ-M05-NAV   验收：ACC-M05-NAV
 extends GutTest
 
-const ROUTE_NOT_FOUND: String = "show_text:ui:voyage.route_not_found"
+const ROUTE_NOT_FOUND: String = "show_text:ui:voyage.route_uncharted"
 
 
 func context(answers: Array[Dictionary] = []) -> FlowContext:
@@ -30,12 +30,15 @@ func context(answers: Array[Dictionary] = []) -> FlowContext:
 
 ## ACC-M05-NAV-C17
 func test_auto_port_cancel_and_id_order_then_wholeword_commit_roundtrip() -> void:
-	var ctx: FlowContext = context(
+	var ctx: FlowContext = _route_context(
 		[
 			{"expect": "voyage.auto_port", "cancelled": true},
 			{"expect": "voyage.auto_port", "choose": 0}
 		]
 	)
+	ctx.data.rows_for_test(&"ports")[0]["world_x"] = 48
+	ctx.data.rows_for_test(&"ports")[0]["world_y"] = 40
+	ctx.state.voyage.auto_navigation = false
 	NationDomain.location(ctx.state, 0).known = true
 	var fleet: Fleet = ctx.state.player_fleet()
 	fleet.route_view_preserved = true
@@ -153,17 +156,18 @@ func test_auto_arrival_service_replacement_does_not_clear_auto_or_reopen_picker(
 # 合成三节点海面，只替换推进速度；prepare/fill/resolve/local/heading/_move均走正式实现。
 class FixedSpeedVoyage:
 	extends VoyageService
+	var speed: int = 30
 	var last_effective_heading: int = -1
 
 	func get_actual_speed() -> int:
-		return 30
+		return speed
 
 	func _move(effective_heading: int) -> bool:
 		last_effective_heading = effective_heading
 		return super._move(effective_heading)
 
 
-func route_context(answers: Array[Dictionary] = []) -> FlowContext:
+func _route_context(answers: Array[Dictionary] = []) -> FlowContext:
 	var ctx: FlowContext = context(answers)
 	var graph: NpcGraph = NpcGraph.new()
 	graph.nearest_last = 2
@@ -184,7 +188,7 @@ func route_context(answers: Array[Dictionary] = []) -> FlowContext:
 
 ## ACC-M05-NAV-C16、ACC-M05-SEAMS-C11
 func test_multi_step_route_from_departure_through_cached_nodes_to_target() -> void:
-	var ctx: FlowContext = route_context()
+	var ctx: FlowContext = _route_context()
 	var fleet: Fleet = ctx.state.player_fleet()
 	var seed: int = ctx.rng.main.seed_state
 	var positions: Array[Vector2i] = []
@@ -202,53 +206,64 @@ func test_multi_step_route_from_departure_through_cached_nodes_to_target() -> vo
 
 
 ## ACC-M05-NAV-C14
-func test_unknown_intermediate_node_stops_after_local_failure() -> void:
-	var ctx: FlowContext = route_context([{"expect": ROUTE_NOT_FOUND}])
+func test_auto_port_rejects_disconnected_chart_before_committing_target() -> void:
+	var ctx: FlowContext = _route_context(
+		[{"expect": "voyage.auto_port", "choose": 0}, {"expect": ROUTE_NOT_FOUND}]
+	)
+	ctx.data.rows_for_test(&"ports")[0]["world_x"] = 48
+	ctx.data.rows_for_test(&"ports")[0]["world_y"] = 40
+	NationDomain.location(ctx.state, 0).known = true
 	ctx.state.world.charted_nodes[1] = false
-	# 中文29352/29355：fill失败继续resolve；默认旧节点0为当前点，经local失败停船。
-	var fleet: Fleet = ctx.state.player_fleet()
-	fleet.route_nodes.fill(0)  # 合成Schema记录取有符号下界，显式设置本例要求的旧节点0。
-	var result: FlowResult = await ctx.services.voyage.run_auto_step(ctx)
-	assert_eq(result.kind, FlowResult.Kind.OK)
-	assert_false(ctx.state.voyage.auto_navigation)
-	assert_true(ctx.state.voyage.anchored, "DEC-AUTOPILOT-FAIL-STOP：失败停船")
-	assert_false(fleet.route_filled.has(true))
-	assert_eq(NpcRules.position(fleet), Vector2i(40, 40))
+	ctx.state.voyage.auto_navigation = false
+	ctx.state.voyage.anchored = true
+	ctx.state.player_fleet().target_x = 38
+	var before: Dictionary = ctx.state.to_dict()
+	await AutoPilotFlow.auto_port(ctx, ctx.services.voyage)
+	assert_eq(ctx.state.to_dict(), before)
+	var ui: ScriptedInteraction = ctx.ui._interaction
+	assert_eq(ui.remaining(), 0)
+	for event: GameEvent in ctx.events.history():
+		assert_ne(event.type, &"voyage.resume")
 
 
 ## ACC-M05-NAV-C14
-func test_failed_fill_uses_reachable_old_node_then_stops_on_arrival() -> void:
-	var ctx: FlowContext = route_context([{"expect": ROUTE_NOT_FOUND}])
+func test_failed_fill_discards_old_nodes_and_stops_immediately() -> void:
+	for old_node: int in [0, 1]:
+		await _check_failed_fill(old_node)
+
+
+func _check_failed_fill(old_node: int) -> void:
+	var ctx: FlowContext = _route_context([{"expect": ROUTE_NOT_FOUND}])
 	ctx.state.world.charted_nodes[1] = false
 	var fleet: Fleet = ctx.state.player_fleet()
-	fleet.route_nodes[0] = 1  # 上段残留节点(44,40)，filled仍为false；不伪造本轮fill成功。
+	fleet.route_nodes.fill(old_node)  # 0 为当前位置，1 为本地可达的旧点 (44,40)，以前会继续追八步。
+	fleet.waypoint_x = 44
+	fleet.waypoint_y = 40
+	fleet.heading = 6
+	var seed: int = ctx.rng.main.seed_state
 	var service: FixedSpeedVoyage = ctx.services.voyage
-	for tick: int in 8:
-		await service.run_auto_step(ctx)
-		assert_true(ctx.state.voyage.auto_navigation)
-		assert_false(fleet.route_filled.has(true))
-		assert_eq(service.last_effective_heading, 2)
-		assert_eq(fleet.world_x, 40 + (tick + 1) / 2)
-	assert_eq(NpcRules.position(fleet), Vector2i(44, 40))
 	await service.run_auto_step(ctx)
 	assert_eq(service.last_effective_heading, 8)
 	assert_false(ctx.state.voyage.auto_navigation)
-	assert_eq(NpcRules.position(fleet), Vector2i(44, 40))
-	assert_eq(fleet.heading, 2, "停船使用有效方向8，不覆盖已存航向")
-	# DEC-AUTOPILOT-FAIL-STOP：原版此后按旧航向 2 继续开；改为锚位停船并提示，提示不取随机。
 	assert_true(ctx.state.voyage.anchored)
-	var seed: int = ctx.rng.main.seed_state
+	assert_false(fleet.waypoint_active)
+	assert_eq([fleet.waypoint_x, fleet.waypoint_y], [0, 0])
+	assert_eq(fleet.route_nodes, [-1, -1, -1, -1] as Array[int])
+	assert_false(fleet.route_filled.has(true))
+	assert_eq(fleet.heading, 6, "停船不覆盖已存航向")
+	assert_eq(NpcRules.position(fleet), Vector2i(40, 40))
 	service.move()
-	assert_eq(NpcRules.position(fleet), Vector2i(44, 40), "停船后手动航行不再沿旧航向漂走")
+	assert_eq(NpcRules.position(fleet), Vector2i(40, 40), "下锚后不漂走")
 	assert_eq(ctx.rng.main.seed_state, seed)
 	var ui: ScriptedInteraction = ctx.ui._interaction
-	assert_eq(String(ui.texts[-1].id), "ui:voyage.route_not_found")
 	assert_eq(ui.remaining(), 0)
+	assert_eq(ui.texts.size(), 1)
+	assert_not_null(GameState.from_dict(ctx.state.to_dict()))
 
 
 ## ACC-M05-NAV-C15
 func test_retry_success_and_failure_never_use_part_edge_or_clip() -> void:
-	var ctx: FlowContext = route_context()
+	var ctx: FlowContext = _route_context()
 	var fleet: Fleet = ctx.state.player_fleet()
 	fleet.waypoint_active = true
 	fleet.waypoint_x = 44
@@ -305,7 +320,7 @@ func test_arrival_near_port_declined_then_ends_without_reopening_destination() -
 
 ## ACC-M05-NAV-C20
 func test_auto_has_priority_over_anchor_from_cancelled_picker() -> void:
-	var ctx: FlowContext = route_context()
+	var ctx: FlowContext = _route_context()
 	ctx.state.voyage.anchored = true
 	await ctx.services.voyage.run_auto_step(ctx)
 	await ctx.services.voyage.run_auto_step(ctx)
@@ -357,10 +372,11 @@ func _clear_sites(dir: String, out: Dictionary) -> void:
 
 
 ## ACC-M05-NAV-C34
-func test_only_original_sites_clear_auto_navigation() -> void:
+func test_only_approved_sites_clear_auto_navigation() -> void:
 	# 中文DS1005 bit80：261F0手动/停船、368E4到达、3691E寻路失败、39F3A/3A044登陆待机；
 	# 遇敌、暴风、缺粮不清。新增清除点必须先有原版证据或已批准的产品差异：
 	# voyage_service 第 2 处是 RC-398 贴岸滑行停船（DEC-AUTOPILOT-FAIL-STOP 延伸，主导 2026-11-26 批准）。
+	# 第 3 处是已批准的海上方案 B 拦截结束，取消与追上目标共用。
 	var sites: Dictionary = {}
 	_clear_sites("res://core", sites)
 	assert_eq(
@@ -368,7 +384,7 @@ func test_only_original_sites_clear_auto_navigation() -> void:
 		{
 			"res://core/rules/navigation/control_rules.gd": 2,
 			"res://core/rules/navigation/auto_pilot_rules.gd": 1,
-			"res://core/flows/navigation/voyage_service.gd": 2,
+			"res://core/flows/navigation/voyage_service.gd": 3,
 			"res://core/flows/world/landing_flow.gd": 1,
 		}
 	)
@@ -478,6 +494,12 @@ func test_ux006_distant_known_port_uses_global_route_or_reports_specific_reason(
 	assert_eq(ui.remaining(), 0)
 
 
+func _register_ceuta(ctx: FlowContext) -> void:
+	ctx.data.rows_for_test(&"ports")[1]["world_x"] = 144
+	ctx.data.rows_for_test(&"ports")[1]["world_y"] = 384
+	NationDomain.location(ctx.state, 1).known = true
+
+
 func test_ceuta_boundary_finds_two_cell_strait() -> void:
 	for goal: Vector2i in [Vector2i(144, 384), Vector2i(146, 384)]:
 		var ctx: FlowContext = context(
@@ -502,6 +524,7 @@ func test_ceuta_boundary_finds_two_cell_strait() -> void:
 			tiles[(384 + (i >> 1)) * 200 + 144 + (i & 1)] = 0x74 + i
 		ctx.data._world_map = WorldMapDef.new(200, 450, tiles)
 		ctx.data._npc_graph = NpcGraph.new()
+		_register_ceuta(ctx)
 		var pos := Vector2i(119, 384)
 		assert_eq(NpcLocalRoute.clip(pos, goal, NpcRules.window(pos)), Vector2i(142, 384))
 		await AutoPilotFlow.destination(ctx, ctx.services.voyage)
@@ -537,6 +560,7 @@ func test_outside_port_skips_disconnected_first_berth() -> void:
 		tiles[385 * 200 + x] = 0x40
 	ctx.data._world_map = WorldMapDef.new(200, 450, tiles)
 	ctx.data._npc_graph = NpcGraph.new()
+	_register_ceuta(ctx)
 	assert_true(MoveRules.passable(ctx.data._world_map, Vector2i(144, 382)))
 	assert_true(AutoPilotFlow.reachable(ctx, fleet, Vector2i(144, 382)), "孤立截点可沿边绕过")
 	assert_false(AutoPilotFlow._berth_connected(ctx, fleet, Vector2i(144, 382)), "北泊位仍被隔断")
@@ -573,3 +597,99 @@ func test_sealed_pool_near_next_window_does_not_launch() -> void:
 	assert_false(ctx.state.voyage.auto_navigation)
 	assert_true(ctx.state.voyage.anchored)
 	assert_eq(NpcRules.position(fleet), Vector2i(119, 384))
+
+
+## ACC-M05-NAV-C16
+## 世界地图 (128,371) 起的海陆轮廓，保留塞维利亚河口、直布罗陀岬和摩洛哥西岸。
+func test_ceuta_crossing_both_directions_with_opposing_currents() -> void:
+	var coast: Array[String] = [
+		"##..##################.##.############",
+		"###################.##.###############",
+		"################..#.##################",
+		"##########........####################",
+		"##......##.......##################..#",
+		"............##############............",
+		"............############..............",
+		"..........#############...............",
+		"............#########.................",
+		".............######...................",
+		"..............###.....................",
+		"......................................",
+		"......................................",
+		"..............####....................",
+		"..............####....................",
+		".............######...................",
+		".............########.........##......",
+		"............###########......###....##",
+		"...........###########################",
+	]
+	var tiles := PackedByteArray()
+	tiles.resize(200 * 450)
+	tiles.fill(0x40)
+	for y: int in coast.size():
+		for x: int in coast[y].length():
+			if coast[y][x] == ".":
+				tiles[(371 + y) * 200 + 128 + x] = 0
+	var map := WorldMapDef.new(200, 450, tiles)
+	for start: Vector2i in [Vector2i(142, 374), Vector2i(136, 378), Vector2i(160, 382)]:
+		var east: bool = start.x < 144
+		var goal := Vector2i(160, 382) if east else Vector2i(140, 385)
+		for speed: int in [15, 25]:
+			var ctx: FlowContext = context(
+				[
+					{
+						"expect": "pick_on_map:voyage.destination",
+						"text": MapPickSpec.encode_world_cell(goal)
+					}
+				]
+			)
+			ctx.data._world_map = map
+			ctx.data._npc_graph = NpcGraph.new()
+			var voyage := FixedSpeedVoyage.new(ctx.state, ctx.data, ctx.events)
+			ctx.services.voyage = voyage
+			voyage.speed = speed
+			var fleet: Fleet = ctx.state.player_fleet()
+			fleet.world_x = start.x
+			fleet.world_y = start.y
+			MoveRules.commit_fraction(fleet, Vector2i(30, 30))
+			var seed_before: int = ctx.rng.main.seed_state
+			await AutoPilotFlow.destination(ctx, voyage)
+			var crossed: bool = false
+			for tick: int in 200:
+				if not ctx.state.voyage.auto_navigation:
+					break
+				ctx.state.voyage.current_direction = 5 if fleet.world_x < 144 else 0
+				ctx.state.voyage.current_speed = 2
+				await voyage.run_auto_step(ctx)
+				if fleet.world_x == 143 and fleet.world_y == 382:
+					crossed = true
+			var detail := "%s → %s 速度 %d" % [start, goal, speed]
+			assert_true(crossed, detail)
+			assert_false(ctx.state.voyage.auto_navigation, detail)
+			assert_true(ctx.state.voyage.anchored, detail)
+			assert_eq(NpcRules.position(fleet), goal if east else Vector2i(140, 384), detail)
+			assert_eq(ctx.rng.main.seed_state, seed_before)
+
+
+func test_shore_adjustment_moves_unreachable_water_inside_the_window() -> void:
+	var ctx: FlowContext = context(
+		[
+			{
+				"expect": "pick_on_map:voyage.destination",
+				"text": MapPickSpec.encode_world_cell(Vector2i(40, 72))
+			},
+			{"expect": "show_text:ui:voyage.point_unreachable"}
+		]
+	)
+	var tiles := PackedByteArray()
+	tiles.resize(10000)
+	tiles.fill(0x40)
+	for y: int in [40, 41, 71, 72]:
+		for x: int in [40, 41]:
+			tiles[y * 100 + x] = 0
+	ctx.data._world_map = WorldMapDef.new(100, 100, tiles)
+	ctx.data._npc_graph = NpcGraph.new()
+	await AutoPilotFlow.destination(ctx, ctx.services.voyage)
+	var ui: ScriptedInteraction = ctx.ui._interaction
+	assert_eq(ui.remaining(), 0)
+	assert_false(ctx.state.voyage.auto_navigation)

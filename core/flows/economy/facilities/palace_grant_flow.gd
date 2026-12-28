@@ -115,7 +115,9 @@ static func _privateer(d: FacilityDialog, location: PortLocation) -> void:
 	var identifier: int = _identifier(d, location, false)
 	if identifier < 0:
 		return
-	var reason: StringName = PermitRules.can_grant(d.state, identifier)
+	var reason: StringName = PermitRules.can_grant(
+		d.state, identifier, d.services.economy.bag_capacity()
+	)
 	if reason in [&"already_held", &"bag_full"]:
 		# 契约 29（portrait-callsites.md 2F4D9）：已有许可证由参谋（会计优先）说，2F4ED 关窗。
 		# 2F4F9：袋子满了（361h）同样由参谋（会计优先）说，跳回 2F4E1 印出、2F4ED 关窗。
@@ -143,8 +145,8 @@ static func _tax(d: FacilityDialog, location: PortLocation) -> void:
 	var identifier: int = _identifier(d, location, true)
 	if identifier < 0:
 		return
-	var bag: Array[int] = d.state.party.item_ids.slice(0, 20)
-	if bag.has(identifier) or not bag.has(-1):
+	var bag: Array[int] = d.state.party.item_ids
+	if bag.has(identifier) or d.services.economy.bag_full():
 		# 契约 29（2F5E5）：已有免税证由参谋（会计优先）说，2F5F9 关窗。
 		# 2F608：袋子满了（361h）由参谋（会计优先）说，同 2F5E5 关窗；369h 是大臣，无头像。
 		await _advisor_says(d, 872 if bag.has(identifier) else 865)

@@ -1,5 +1,5 @@
 # 验收：无（RC-262 战利品清单，用户 2026-11-10 选 A2；界面新增，规则不变）
-# HD 皮肤接管 combat.loot.desk：总览、清单（货池、数量、船队、底栏）、俘获侧栏、结果；只用鼠标能走完。
+# HD 皮肤接管 combat.loot.desk：总览、俘获、货池、分船调量、结果；只用鼠标能走完。
 extends HdReleaseTest
 
 var host: GameUi
@@ -9,6 +9,7 @@ var art: ArtResolver
 func before_each() -> void:
 	await super.before_each()
 	GameInputActions.register()
+	await use_size(Vector2i(1920, 1080))
 	UiScale.configure(1.0, 100, Vector2(1920, 1080))
 	art = HdMenuLayout.art
 	HdMenuLayout.art = ArtResolver.new()
@@ -98,9 +99,12 @@ func test_cargo_defaults_to_what_fits_and_load_answers() -> void:
 	var answers: Array[Choice] = await _open(desk)
 	assert_not_null(_found("LootSheet"))
 	assert_null(_found("LootCapture"), "分货时没有俘获侧栏")
+	await _press("Pool0")
 	assert_eq(desk.quantity, 6, "默认装到船满")
-	host.loot_desk._pick_ship(2)
+	await _press("Next")
 	assert_eq(desk.quantity, 30, "换船后默认取货池余量")
+	await RealInput.press(self, host.loot_desk.stack.top().close_button)
+	assert_eq(host.loot_desk.stack.depth(), 1)
 	await _press("Pool2")
 	assert_eq(desk.selected, 2)
 	assert_eq(desk.quantity, 12)
@@ -117,23 +121,23 @@ func test_unload_goes_negative_down_to_what_is_aboard() -> void:
 	var desk: LootDeskSpec = _desk(&"cargo")
 	desk.ships[0].cargo = [_row(&"food", -1, 4)]
 	await _open(desk)
+	await _press("Pool0")
 	host.loot_desk._set_quantity(-10)
 	assert_eq(desk.quantity, -4, "最多卸下船上现有的")
 	var button: Button = _found("LootLoad") as Button
-	assert_eq(button.text, host.label(TextRef.ui("combat.loot.unload")))
+	assert_eq(button.text, host.label(TextRef.ui("fleet.panel.confirm")))
+	assert_eq(host.loot_desk._slider.value, -4.0)
 
 
-func test_capture_sidebar_row_answers_capture_with_target() -> void:
+func test_capture_page_row_answers_capture_with_target() -> void:
 	var desk: LootDeskSpec = _desk(&"capture")
 	var answers: Array[Choice] = await _open(desk)
 	assert_not_null(_found("LootCapture"))
-	assert_not_null(_found("LootBanner"))
-	assert_true((_found("LootFinish") as Button).disabled, "俘获时完成分配不可按")
-	assert_true((_found("LootLoad") as Button).disabled)
-	var side: Node = _found("LootCapture")
-	var rows: Array[Node] = side.find_children("*", "Button", true, false)
-	assert_gt(rows.size(), 1, "敌船行与完成俘获")
-	await RealInput.press(self, rows[0] as Button)
+	assert_null(_found("LootSheet"))
+	assert_null(_found("LootLoad"))
+	assert_null(_found("LootPool"))
+	assert_not_null(_found("CargoBar"))
+	await _press("Target77")
 	await wait_process_frames(1)
 	assert_eq(desk.target, 77)
 	assert_eq(answers.size(), 1)
@@ -178,11 +182,12 @@ func test_question_overlays_dimmed_sheet_and_lists_what_is_dropped() -> void:
 	desk.ask = TextRef.ui("combat.spoils.cargo_left")
 	var answers: Array[Choice] = await _open(desk)
 	assert_not_null(_found("LootSheet"), "清单不收起")
-	assert_not_null(_found("LootDim"), "清单压暗")
+	assert_eq(host.loot_desk.stack.depth(), 2)
+	assert_true(host.loot_desk.stack.veil.visible, "清单压暗")
 	var items: Node = _found("AskItems")
 	assert_not_null(items)
 	if items != null:
-		assert_eq(items.get_child(0).get_child_count(), 3, "列出余量非 0 的三种货")
+		assert_eq(items.get_child_count(), 3, "列出余量非 0 的三种货")
 	assert_true(host.loot_desk.handle_input(_key(&"app_confirm")), "确认键答“是”")
 	await wait_process_frames(1)
 	assert_eq(answers.size(), 1)
@@ -190,7 +195,7 @@ func test_question_overlays_dimmed_sheet_and_lists_what_is_dropped() -> void:
 		assert_eq(answers[0].value, LootDeskSpec.YES)
 
 
-func test_no_button_and_sidebar_cancel() -> void:
+func test_no_button_and_capture_close() -> void:
 	var desk: LootDeskSpec = _desk(&"capture")
 	desk.ask = TextRef.ui("combat.spoils.capture_done")
 	var answers: Array[Choice] = await _open(desk)
@@ -200,30 +205,27 @@ func test_no_button_and_sidebar_cancel() -> void:
 	var ask: Callable = func() -> void: answers.append(await host.choose(desk))
 	ask.call()
 	await wait_process_frames(2)
-	await _press("LootCaptureCancel")
+	await _press("Close")
 	await wait_process_frames(1)
 	assert_eq(answers.size(), 2)
 	if answers.size() == 2:
 		assert_eq(answers[0].value, LootDeskSpec.NO)
-		assert_true(answers[1].cancelled, "侧栏取消同取消键")
+		assert_true(answers[1].cancelled, "页眉方叉同取消键")
 
 
-func test_capture_sidebar_stays_on_screen_at_1280() -> void:
+func test_capture_page_stays_on_screen_at_1280() -> void:
 	var original: Vector2i = get_window().size
 	get_window().size = Vector2i(1280, 720)
 	var desk: LootDeskSpec = _desk(&"capture")
 	await _open(desk)
 	await wait_process_frames(2)
 	var area: Rect2 = host.loot_desk.get_viewport_rect()
-	for node_name: String in ["LootSheet", "LootCapture", "LootCaptureFinish", "LootCaptureCancel"]:
+	for node_name: String in ["Target77", "LootCapture", "LootCaptureFinish", "Close"]:
 		var control: Control = _found(node_name) as Control
 		assert_not_null(control, node_name)
 		if control != null:
 			assert_true(area.encloses(control.get_global_rect()), "%s 在 1280×720 里放得下" % node_name)
-	var sheet: Control = _found("LootSheet") as Control
-	var side: Control = _found("LootCapture") as Control
-	if sheet != null and side != null:
-		assert_gt(side.global_position.x, sheet.get_global_rect().end.x, "侧栏不压主面板")
+	assert_gt((_found("LootCapture") as Control).size.x, area.size.x * 0.65)
 	get_window().size = original
 
 
@@ -238,8 +240,7 @@ func _key(action: StringName) -> InputEventAction:
 func test_rc420_capture_click_survives_scale_announce() -> void:
 	var desk: LootDeskSpec = _desk(&"capture")
 	var answers: Array[Choice] = await _open(desk)
-	var rows: Array[Node] = _found("LootCapture").find_children("*", "Button", true, false)
-	await ScaleClick.press_through_announce(self, rows[0] as Button, 125)
+	await ScaleClick.press_through_announce(self, _found("Target77") as Button, 125)
 	await wait_process_frames(1)
 	assert_eq(answers.size(), 1, "按着时来的倍率通知不吞点击")
 	if answers.size() == 1:
@@ -249,7 +250,7 @@ func test_rc420_capture_click_survives_scale_announce() -> void:
 func test_hover_does_not_switch_loot_and_click_locks() -> void:
 	var desk: LootDeskSpec = _desk(&"cargo")
 	var answers: Array[Choice] = await _open(desk)
-	host.loot_desk._pick_ship(2)
+	desk.ship = 2
 	await wait_process_frames(3)
 	var row: Button = _found("Pool2") as Button
 	await RealInput.move(get_tree(), get_viewport(), row.get_global_rect().get_center())
@@ -269,6 +270,7 @@ func test_signed_keyboard_and_overflow_hold_load() -> void:
 	var desk: LootDeskSpec = _desk(&"cargo")
 	desk.ships[0].cargo = [_row(&"food", -1, 4)]
 	var answers: Array[Choice] = await _open(desk)
+	await _press("Pool0")
 	var zero: InputEventKey = InputEventKey.new()
 	zero.keycode = KEY_0
 	zero.unicode = 48
@@ -328,6 +330,7 @@ func test_zero_keeps_disabled_cargo_open() -> void:
 	var desk: LootDeskSpec = _desk(&"cargo")
 	desk.ships[0].capacity = 94
 	var answers: Array[Choice] = await _open(desk)
+	await _press("Pool0")
 	assert_false(host.loot_desk._amount.editable)
 	await _press_zero()
 	assert_true(host.active)
@@ -339,6 +342,7 @@ func test_load_slider_amount_after_overflow() -> void:
 	var answers: Array[Choice] = []
 	var desk: LootDeskSpec = _desk(&"cargo")
 	answers = await _open(desk)
+	await _press("Pool0")
 	var box: SpinBox = host.loot_desk._amount
 	var edit: LineEdit = box.get_line_edit()
 	var ink: Color = edit.get_theme_color(&"font_color")
@@ -391,3 +395,47 @@ func test_summary_names_brooch_and_result_keeps_continue_visible_with_long_notes
 	await _press("LootContinue")
 	await wait_process_frames(1)
 	assert_eq(answers.size(), 1)
+
+
+func test_assignment_back_only_pops_and_step_changes_preview() -> void:
+	var desk := _desk(&"cargo")
+	var answers := await _open(desk)
+	await _press("Pool1")
+	await _press("Next")
+	await _press("Step-10")
+	assert_eq(desk.quantity, 15)
+	await _press("Fill")
+	assert_eq(desk.quantity, 25)
+	await RealInput.click(
+		get_tree(),
+		get_viewport(),
+		get_viewport().get_visible_rect().get_center(),
+		MOUSE_BUTTON_RIGHT
+	)
+	await wait_process_frames(2)
+	assert_true(answers.is_empty())
+	assert_eq(host.loot_desk.stack.depth(), 1)
+	assert_same(get_viewport().gui_get_focus_owner(), _found("Pool1"))
+	await _press("LootFinish")
+	assert_eq(answers[0].value, LootDeskSpec.FINISH)
+
+
+func test_load_all_waits_for_each_refresh_and_skips_rejections() -> void:
+	var desk := _desk(&"cargo")
+	var answers := await _open(desk)
+	await _press("LootAll")
+	assert_eq(answers[0].value, LootDeskSpec.LOAD)
+	assert_eq([desk.ship, desk.selected, desk.quantity], [1, 0, 6])
+	# 第一笔拒绝，下一笔仍从同船第二种货继续；提交成功后只使用刷新过的余舱。
+	answers = await _open(desk)
+	assert_eq(answers[0].value, LootDeskSpec.LOAD)
+	assert_eq([desk.ship, desk.selected, desk.quantity], [1, 1, 6])
+	desk.ships[0].used = 100
+	desk.rows[1].amount -= 6
+	answers = await _open(desk)
+	assert_eq([desk.ship, desk.selected, desk.quantity], [2, 0, 30])
+	desk.ships[1].used = 100
+	answers = await _open(desk)
+	assert_true(answers.is_empty())
+	assert_true(host.active)
+	assert_eq(host.loot_desk.stack.depth(), 1)

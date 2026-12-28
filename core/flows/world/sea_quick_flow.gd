@@ -4,7 +4,7 @@
 class_name SeaQuickFlow
 extends RefCounted
 
-enum Kind { SCOUT, NEGOTIATE, ATTACK }
+enum Kind { SCOUT, NEGOTIATE, ATTACK, INTERCEPT }
 
 const KINDS: int = 4
 ## 环上置灰的原因：夜间不能开战（781）、不在 5×5 范围内（交涉、战斗同一候选范围 1819C）。
@@ -36,6 +36,10 @@ static func blocked(
 		return &""
 	if docked(fleet, map):
 		return DOCKED
+	if kind == Kind.INTERCEPT:
+		if not fleet.status_condition_0 or SeaAttackRules.in_range(state.player_fleet(), fleet):
+			return FAR
+		return &""
 	if kind == Kind.ATTACK and not SeaAttackRules.daytime(state.calendar):
 		return NIGHT
 	return &"" if fleet in SeaAttackRules.candidates(state) else FAR
@@ -45,11 +49,17 @@ static func run(ctx: FlowContext, value: int) -> FlowResult:
 	var owner: GameState = ctx.state
 	var kind: Kind = posmod(value, KINDS) as Kind
 	var uid: int = IntOps.div_trunc(value, KINDS)
-	if blocked(owner, uid, kind, ctx.data.world_map()) != &"":
+	var reason: StringName = blocked(owner, uid, kind, ctx.data.world_map())
+	if reason != &"":
+		await ctx.ui.show_text(TextRef.ui("sea.quick." + String(reason)))
+		if ctx.state != owner:
+			return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 		return FlowResult.make()
 	var fleet: Fleet = owner.fleet(uid)
 	var result: FlowResult = FlowResult.make()
 	match kind:
+		Kind.INTERCEPT:
+			ctx.services.voyage.start_intercept(ctx, uid)
 		Kind.SCOUT:
 			await SeaScoutFlow.inspect(ctx, fleet)
 		Kind.NEGOTIATE:

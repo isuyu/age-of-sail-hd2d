@@ -70,7 +70,7 @@ def field_schema(field: dict) -> dict:
             "type": "array",
             "items": result,
             "minItems": 0 if field.get("variable_length") else field["count"],
-            "maxItems": field["count"],
+            "maxItems": field.get("max_count", field["count"]),
         }
         if field.get("variable_length"):
             result["uniqueItems"] = True
@@ -346,7 +346,10 @@ def main() -> None:
         for key, field in model["fields"].items():
             typename = field.get("model", field["type"])
             if "count" in field:
-                typename += "[" + str(field["count"]) + "]"
+                count = str(field["count"])
+                if "max_count" in field:
+                    count += ".." + str(field["max_count"])
+                typename += "[" + count + "]"
             if name == "TradeRegionDef" and key == "sell_prices":
                 typename = "Array[{goods_id:int,price:int}]；按 goods_id 升序"
             bounds = str(field.get("enum", "")) or (

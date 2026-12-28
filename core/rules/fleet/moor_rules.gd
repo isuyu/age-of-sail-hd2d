@@ -3,6 +3,8 @@
 class_name MoorRules
 extends RefCounted
 
+const PORT_LIMIT: int = 10
+
 
 static func cache(state: GameState, port: int) -> Dictionary:
 	var parked: Array[int] = []
@@ -15,12 +17,11 @@ static func cache(state: GameState, port: int) -> Dictionary:
 		if inv != null and inv.delivery_port_id == port and inv.captain_id == -1:
 			parked.append(desc.ship_uid)
 			slots.append(slot)
-	if slots.size() > 5:
-		# TODO(needs-research): 任意存档可破坏原五泊位前提；不复制缓存越界。
+	if slots.size() > PORT_LIMIT:
 		Diagnostics.warn(&"harbor.moor_cache_overflow")
 		return {"valid": false, "parked": parked, "slots": slots, "people": 0}
 	for slot: int in range(10, 40):
-		if slots.size() >= 5:
+		if slots.size() >= PORT_LIMIT:
 			break
 		var desc: FleetShip = ShipSlotRules.at_slot(state, slot)
 		if desc == null or desc.activity not in [1, 2]:

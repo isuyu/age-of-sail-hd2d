@@ -282,19 +282,22 @@ func test_battle_top_bar_leaves_corner_for_gear() -> void:
 	await get_tree().process_frame
 
 
-func test_wind_vane_sits_above_own_bar_and_points_with_wind() -> void:
+func test_wind_vane_docks_in_map_and_points_with_wind() -> void:
 	var host: CombatViewHost = _combat_host()
 	host.speed = 0.0
 	host.on_event(_event(&"combat.started"))
 	var view: Hd2dBattleView = host.battle as Hd2dBattleView
 	await view.drain_events()
+	view.flush_hud()
 	var vane: BattleWindVane = view.wind_vane
-	var own: Rect2 = host.battle_hud.own_panel.get_global_rect()
-	var rect: Rect2 = vane.get_global_rect()
-	assert_almost_eq(rect.end.y, own.position.y - BattleWindVane.GAP, 0.5, "在我方舰栏上方")
-	assert_eq(rect.position.x, own.position.x, "与舰栏左缘对齐")
+	var map := host.battle_hud.minimap
+	var rect := vane.get_global_rect()
+	assert_true(map.get_global_rect().encloses(rect))
+	assert_true(rect.has_area())
+	assert_lt(rect.end.y, map.global_position.y + map.chart.position.y)
 	for hud_rect: Rect2 in host.battle_hud.rects():
-		assert_false(rect.intersects(hud_rect), "不压面板")
+		if hud_rect != map.get_global_rect():
+			assert_false(rect.intersects(hud_rect), "不压其他面板")
 	var battle: BattleState = (host.session.ctx.services.combat as CombatService).get_battle_state()
 	assert_eq(vane.direction, posmod(battle.wind_direction, 6))
 	# 镜头不转向（yaw 0）：规则“上”在画面朝上，“下”朝下，右上偏右。焦点相对视窗中心有 framing 偏移，

@@ -139,7 +139,8 @@ func test_fleet_menu_split_options_masks_and_panel_headings() -> void:
 	state.world.current_port_id = 0
 	var ctx: FlowContext = _ctx(state, [])
 	var org: MenuSpec = OrganizationMenuFlow.menu(ctx, &"city.sidebar.menu27")
-	assert_eq(org.options.size(), 2, "人事仅留船长变更、人事变更")
+	assert_eq(org.options.size(), 3, "人事追加酬金入口")
+	assert_eq(org.options[2].label.id, InformationText.menu(WageSetFlow.TITLE_OFFSET).id)
 	assert_eq([org.options[0].value, org.options[1].value], [0, 1])
 	var fleet: MenuSpec = FleetMenuFlow.menu(ctx, &"city.sidebar.fleet")
 	assert_eq(fleet.options.size(), 5, "舰队收拢五项船只与水手操作")

@@ -74,6 +74,10 @@ func test_quit_confirm_clears_logo_and_key_hints_at_all_sizes() -> void:
 			title._layout()
 			await _open()
 			var tag: String = "%dx%d 倍率 %d%%" % [size.x, size.y, percent]
+			var dim := host._root.get_node(^"ConfirmDim") as HdConfirmLayout.MobilePaper
+			assert_true(dim.is_visible_in_tree())
+			assert_not_null(dim.seal)
+			assert_not_null(dim.paper)
 			var box: Rect2 = host._panel.get_global_rect()
 			var k: float = UiScale.factor / 1.5
 			var hints: Rect2 = title.key_hints.get_global_rect()

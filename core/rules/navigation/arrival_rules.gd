@@ -29,6 +29,28 @@ static func port_at(
 	return -1
 
 
+## 普通港与补给港的四格共用左上原点，横向跨世界接缝时回绕。
+static func port_origin(target: Vector2i, tile: int, width: int) -> Vector2i:
+	if tile < 0x74 or tile > 0x7b:
+		return Vector2i(-1, -1)
+	var base: int = 0x74 if tile <= 0x77 else 0x78
+	var x: int = target.x - ((tile - base) & 1)
+	return Vector2i(posmod(x, width) if width > 0 else x, target.y - ((tile - base) >> 1))
+
+
+## 查 2×2 港口左上原点对应的已知港口编号；未知或非港口返回 -1。
+static func known_port_at(owner: GameState, data: GameData, origin: Vector2i) -> int:
+	if owner == null or data == null or origin.x < 0 or origin.y < 0:
+		return -1
+	for location: PortLocation in owner.port_locations:
+		if not location.known:
+			continue
+		var port: PortDef = data.port(location.id)
+		if port != null and Vector2i(port.world_x, port.world_y) == origin:
+			return location.id
+	return -1
+
+
 static func land_tile(tile: int) -> bool:
 	return tile in [0x41, 0x49, 0x51, 0x59, 0x7c, 0x7d, 0x7e, 0x7f]
 

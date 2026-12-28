@@ -147,3 +147,16 @@ def test_generated_godot_manifest_accepts_exact_license_payload():
         "C:/secret.md",
     ]:
         assert not validator.is_valid(path)
+
+
+@pytest.mark.parametrize("pack", ["neon_remix", "another_pack"])
+def test_music_pack_uses_encoded_sha_alongside_fm(tmp_path, pack):
+    data = _payload(tmp_path)
+    _music_payload(data)
+    track = data / "music" / pack / "track_00.ogg"
+    track.parent.mkdir()
+    track.write_bytes(b"first")
+    first = content_version(data, {}, {}, ["music"])
+    track.write_bytes(b"second")
+    assert content_version(data, {}, {}, ["music"]) != first
+    assert not re.fullmatch(PAYLOAD_PATTERN, f"music/{pack}/licenses/author.md")

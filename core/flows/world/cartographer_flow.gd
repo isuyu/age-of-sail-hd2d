@@ -16,7 +16,10 @@ static func run(ctx: FlowContext, world: WorldService, resident: Notable) -> Flo
 				MenuOption.make(
 					1,
 					TextRef.ui("world.learn"),
-					not ctx.state.person(ctx.state.player.hero_id).skills.has("cartography")
+					(
+						ctx.extended.officer_skills
+						or not ctx.state.person(ctx.state.player.hero_id).skills.has("cartography")
+					)
 				),
 				MenuOption.make(2, TextRef.ui("world.chart_report"), active and not reported),
 				MenuOption.make(3, TextRef.ui("world.locate"), has_map)

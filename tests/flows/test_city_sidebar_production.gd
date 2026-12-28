@@ -159,6 +159,8 @@ func test_menu27_original_captain_post_and_ratio_positions_open_existing_flows()
 			{"expect": "fleet.captain.ship", "cancelled": true},
 			{"expect": "city.sidebar.menu27", "choose": 1},
 			{"expect": "fleet.post", "cancelled": true},
+			{"expect": "city.sidebar.menu27", "choose": 2},
+			{"expect": "city.sidebar.wage.person", "cancelled": true},
 			{"expect": "city.sidebar.menu27", "cancelled": true},
 			{"expect": "city_input", "action": "side_menu", "choose": 8},
 			{"expect": "city.sidebar.fleet", "choose": FleetMenuFlow.RATIO},
@@ -183,8 +185,13 @@ func test_menu27_original_captain_post_and_ratio_positions_open_existing_flows()
 	assert_true(identifiers.has(&"fleet.captain.ship"))
 	assert_true(identifiers.has(&"fleet.post"))
 	assert_true(identifiers.has(&"fleet.crew.ratio"))
-	assert_eq(input.menus[0].options.size(), 2, "人事只保留船长变更与人事变更")
-	assert_eq(session.ctx.state.to_dict(), before, "三种子入口取消无状态写入")
+	assert_eq(input.menus[0].options.size(), 3)
+	var wage := input.menus[5] as FleetPanelSpec
+	assert_eq(wage.kind, FleetPanelSpec.WAGE)
+	assert_eq(wage.section.id, input.menus[0].title.id)
+	assert_eq(wage.heading.id, input.menus[0].options[2].label.id)
+	assert_eq(input.menus[6].initial_focus, 2, "返回人事的酬金行")
+	assert_eq(session.ctx.state.to_dict(), before, "四种子入口取消无状态写入")
 
 
 ## ACC-M05-CITY、ACC-M07-PEOPLE：比例族统一传播终态，正常返回继续选船。

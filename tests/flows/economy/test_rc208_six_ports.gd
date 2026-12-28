@@ -81,10 +81,12 @@ func test_every_category_lists_goods_with_prices() -> void:
 					var goods: String = _text.plain(goods_ref)
 					assert_gt(paying, 0, "%s %s 买价" % [name, goods])
 					assert_string_contains(shown, goods, "%s 表里有 %s" % [name, goods])
-					assert_string_contains(shown, str(paying), "%s %s 买价" % [name, goods])
+					assert_string_contains(shown, _text.money(paying), "%s %s 买价" % [name, goods])
 					if asking >= 0:
 						sold += 1
-						assert_string_contains(shown, str(asking), "%s %s 卖价" % [name, goods])
+						assert_string_contains(
+							shown, _text.money(asking), "%s %s 卖价" % [name, goods]
+						)
 		assert_gt(sold, 0, "%s 本港有在卖的商品" % name)
 
 

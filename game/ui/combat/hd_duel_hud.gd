@@ -151,6 +151,17 @@ func _layout() -> void:
 	if not is_inside_tree():
 		return
 	var k: float = _k()
+	var viewport: Vector2 = get_viewport().get_visible_rect().size
+	var safe: Rect2 = DisplayLayout.safe_rect(viewport)
+	var floor_px := ceili(12 * UiScale.device_factor) if UiScale.mobile_layout else 0
+	var edge: float = 0.0
+	if UiScale.mobile_layout:
+		safe = DisplayLayout.control_safe_rect(viewport)
+		# 两侧名牌对称收进齿轮内侧，回合牌始终在安全区中线。
+		edge = maxf(ceilf(safe.size.x * 0.055), PreferenceGear.slot_width() + 2)
+		# 窄屏优先留出中央回合数，两侧名牌按剩余空间对称收紧。
+		var span: float = 2 * PLAYER.size.x + ROUND.size.x + 96
+		k = minf(k, minf((safe.size.x - 2 * edge) / span, safe.size.y / 960.0))
 	_place(plates[0], PLAYER)
 	_place(plates[1], OPPONENT)
 	for index: int in 2:
@@ -165,22 +176,43 @@ func _layout() -> void:
 		row.add_theme_constant_override(&"separation", roundi(16 * k))
 		names[index].add_theme_font_override(&"font", UiSkinHd.font(true))
 		names[index].add_theme_font_size_override(
-			&"font_size", ceili(UiSkinHd.TITLE_SIZE * 1.5 * k)
+			&"font_size", maxi(floor_px, ceili(UiSkinHd.TITLE_SIZE * 1.5 * k))
 		)
 		bars[index].fit(k)
+		if UiScale.mobile_layout:
+			outline_reading(bars[index].value_label)
 		bars[index].bar_width(BAR * k)
-		bars[index].bar_height(44 * k)
+		bars[index].bar_height(maxf(44 * k, floor_px * 1.5))
 		bars[index].value_label.add_theme_font_override(&"font", UiSkinHd.font(true))
 		bars[index].value_label.add_theme_font_size_override(
-			&"font_size", ceili(UiSkinHd.TOPBAR_SIZE * 1.5 * k)
+			&"font_size", maxi(floor_px, ceili(UiSkinHd.TOPBAR_SIZE * 1.5 * k))
 		)
 	_place(round_plate, ROUND)
 	round_plate.add_theme_font_override(&"font", UiSkinHd.font(true))
-	round_plate.add_theme_font_size_override(&"font_size", ceili(UiSkinHd.TOPBAR_SIZE * 1.5 * k))
+	round_plate.add_theme_font_size_override(
+		&"font_size", maxi(floor_px, ceili(UiSkinHd.TOPBAR_SIZE * 1.5 * k))
+	)
 	_place(message, MESSAGE)
+	if UiScale.mobile_layout:
+		var top: float = safe.position.y + ceilf(safe.size.y * 0.055)
+		for index: int in 2:
+			var panel: PanelContainer = plates[index]
+			panel.size = (PLAYER.size * k).ceil()
+			panel.position = Vector2(safe.position.x + edge, top)
+			if index == 1:
+				panel.position.x = safe.end.x - edge - panel.size.x
+		round_plate.size = Vector2(ROUND.size.x * k, plates[0].size.y)
+		round_plate.position = Vector2(
+			safe.get_center().x - round_plate.size.x * 0.5,
+			top + (plates[0].size.y - round_plate.size.y) * 0.5
+		)
+		message.size.x = minf(safe.size.x - 2 * edge, MESSAGE.size.x * k)
+		message.position = Vector2(safe.get_center().x - message.size.x * 0.5, top)
 	message.add_theme_font_override(&"font", UiSkinHd.serif(true))
 	message.add_theme_stylebox_override(&"normal", UiSkinHd.parchment_strip(k))
-	message.add_theme_font_size_override(&"font_size", ceili(UiSkinHd.MENU_SIZE * 1.5 * k))
+	message.add_theme_font_size_override(
+		&"font_size", maxi(floor_px, ceili(UiSkinHd.MENU_SIZE * 1.5 * k))
+	)
 	# 名牌按内容撑高时会超过设计稿的 152；结果行压在两块名牌实际下沿之下，不被挡住（RC-103）。
 	var below: float = 0.0
 	for plate: PanelContainer in plates:
@@ -188,14 +220,11 @@ func _layout() -> void:
 		below = maxf(below, plate.position.y + height)
 	# 8 即线 4 的 UiSkin.HD_INNER_PAD（ui/hd-text-padding 合并后改引用该常量）。
 	message.position.y = maxf(message.position.y, below + 8.0 * k)
-	center_if_spills(
-		message, DisplayLayout.safe_rect(get_viewport().get_visible_rect().size), 16.0 * k
-	)
+	center_if_spills(message, safe, 16.0 * k)
 	message.size.y = 0.0
 	# 按钮行横向居中，宽度随按钮数增减；底边对齐设计稿。
 	var count: int = buttons.size()
 	var width: float = (count * BUTTON.x + maxi(0, count - 1) * BUTTON_GAP) * k
-	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
 	button_row.add_theme_constant_override(&"separation", roundi(BUTTON_GAP * k))
 	button_row.size = Vector2(width, BUTTON.y * k)
 	button_row.position = Vector2(
@@ -209,8 +238,33 @@ func _layout() -> void:
 		button.add_theme_constant_override(&"h_separation", roundi(12 * k))
 		button.add_theme_font_override(&"font", UiSkinHd.font(true))
 		# 字号对齐确认稿（用户 2026-10-22 看 #453）。
-		button.add_theme_font_size_override(&"font_size", ceili(UiSkinHd.TITLE_SIZE * 2.0 * k))
+		button.add_theme_font_size_override(
+			&"font_size", maxi(floor_px, ceili(UiSkinHd.TITLE_SIZE * 2.0 * k))
+		)
 		_focus_fill(button)
+	if UiScale.mobile_layout:
+		# 保留金框与武器图标，触屏缩短过高的底板，避免三枚方块挤占人物下方空间。
+		var action := touch_action_size(96 * k)
+		action.x = maxf(action.x, ceilf(BUTTON.x * k))
+		for button: Button in buttons:
+			button.custom_minimum_size = action
+			# 宽按钮上图标与文字作为一组居中，选中和普通状态保留相同缩进。
+			var font := button.get_theme_font(&"font")
+			var text_width := (
+				font.get_string_size(button.text, 0, -1, button.get_theme_font_size(&"font_size")).x
+			)
+			var content := text_width + (BUTTON_ICON + 12) * k
+			var padding := maxf(0, floorf((action.x - content) * 0.5))
+			for part: StringName in [&"normal", &"hover", &"focus", &"pressed", &"disabled"]:
+				var style := button.get_theme_stylebox(part).duplicate() as StyleBox
+				style.content_margin_left = padding
+				style.content_margin_right = padding
+				button.add_theme_stylebox_override(part, style)
+		button_row.reset_size()
+		button_row.position = Vector2(
+			safe.get_center().x - button_row.size.x * 0.5,
+			safe.end.y - ceilf(safe.size.y * 0.065) - button_row.size.y
+		)
 
 
 ## 选中按钮：button.focus 框加金底（§6.9），字用深色。

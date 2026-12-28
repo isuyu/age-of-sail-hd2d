@@ -1,5 +1,5 @@
 # A2 海战子层帧 17（定稿 local/ui-spec/a2-battle/final/17_敌舰队名单.png，用户 11-11 选 B）：敌舰队名单。
-# 底部羊皮纸通栏“敌舰队”：舰队卡横排（圆像章头像、提督名、艘数、敌方／友军签），选中卡金底，友军卡淡绿底；
+# 底部羊皮纸通栏“敌舰队”：舰队卡横排（圆像章头像、提督名、艘数、敌方／友军签），选中卡朱线，友军卡淡绿底；
 # 操作提示照定稿帧写在通栏右上角（羊皮纸上的深墨小字，按设备给键位；主导 11-16：不压深底提示条）。用户 11-16 定：
 # 不画总耐久条（原版没有的情报不加）。船全沉／全撤出的舰队照原版仍列出，卡片内容压暗（同道具灰行），仍可选中、作答。
 # 光标移上或点一下＝选中（视图在地图上标出该舰队），再点或按确认＝作答；右键或取消键＝关闭。
@@ -23,11 +23,9 @@ const PROMPT_SIZE: int = 20
 const PROMPT_INSET: Vector2 = Vector2(28, 18)
 ## 提示里各项之间的分隔（两个全角空格）；最后一项是“关闭”（右键关闭／Esc 关闭／Ⓑ 关闭）。
 const PROMPT_GAP: String = "　　"
-## 提示里“关闭”那一项悬停时的字色（金，同选中卡金底的色相；RC-354：不加下划线、字样与位置不变）。
-const CLOSE_HOVER: Color = Color(0.78, 0.56, 0.16)
-## 选中卡金底（定稿帧 17 首张的金色）。
-const CHOSEN_TINT: Color = Color(1.0, 0.86, 0.5)
-## 友军卡淡绿底（与选中金底叠用时以选中为准）。
+## 关闭提示悬停转为焦茶色，名单以朱线标出当前项。
+const CLOSE_HOVER: Color = Color("87491f")
+## 友军卡淡绿底。
 const ALLY_TINT: Color = Color(0.78, 0.92, 0.72)
 
 ## 宿主面板：偏好打开时（paused）不接键。
@@ -35,11 +33,20 @@ var host: HdCombatHud
 var strip: PanelContainer
 var title: PanelContainer
 var prompt: Label
-## 盖在提示最后一项上的可点字（平时透明，悬停时金色），点了关闭名单（RC-354）。
+## 盖在提示最后一项上的可点字（平时透明，悬停时焦茶色），点了关闭名单（RC-354）。
 var close_hint: Label
+var back_button: Button
 var cards: Array[Button] = []
 var open: bool = false
 var current: int = 0
+var _scroll: ScrollContainer
+var _entries: Array[Dictionary]
+var _heading: String
+var _desktop_scale: float
+var _mobile_size: Vector2
+var _mobile_scale: float
+var _step: int
+var _capacity: int
 var _art: ArtResolver
 var _k: float = 1.0
 var _allies: Array[bool] = []
@@ -61,19 +68,34 @@ func set_art(art: ArtResolver, k: float) -> void:
 func show_list(heading: String, entries: Array[Dictionary]) -> void:
 	_clear()
 	open = true
-	strip = (HdWidgets.panel(_art, &"s", _k) if _art != null else PanelContainer.new())
+	_entries = entries.duplicate()
+	_heading = heading
+	current = clampi(current, 0, maxi(entries.size() - 1, 0))
+	if UiScale.mobile_layout:
+		_build_mobile()
+	else:
+		_build_desktop()
+		_layout()
+	show()
+	_select(current)
+
+
+func _build_desktop() -> void:
+	_desktop_scale = _k
+	strip = HdBattleSkin.panel(_art, _k)
 	strip.mouse_filter = Control.MOUSE_FILTER_STOP
 	strip.gui_input.connect(_on_click)
 	add_child(strip)
-	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", roundi(8 * _k))
-	strip.add_child(column)
+	_scroll = ScrollContainer.new()
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	strip.add_child(_scroll)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", roundi(CARD_GAP * _k))
-	column.add_child(row)
-	for index: int in entries.size():
-		row.add_child(_card(index, entries[index]))
-	title = HdWidgets.title(self, _art, heading, _k, 30)
+	_scroll.add_child(row)
+	for index: int in _entries.size():
+		row.add_child(_card(index, _entries[index]))
+	title = HdBattleSkin.title(self, _art, _heading, _k)
 	prompt = Label.new()
 	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prompt.add_theme_font_override(&"font", UiSkinHd.font(false))
@@ -95,10 +117,6 @@ func show_list(heading: String, entries: Array[Dictionary]) -> void:
 	close_hint.mouse_exited.connect(func() -> void: hint.modulate.a = 0.0)
 	close_hint.gui_input.connect(_on_close_hint)
 	add_child(close_hint)
-	show()
-	_layout()
-	current = clampi(current, 0, maxi(cards.size() - 1, 0))
-	_select(current)
 	if not cards.is_empty():
 		cards[current].grab_focus.call_deferred()
 
@@ -106,6 +124,9 @@ func show_list(heading: String, entries: Array[Dictionary]) -> void:
 ## 通栏右上角的操作提示（视图按最近的输入设备给字）。
 func set_prompt(text: String) -> void:
 	_prompt_text = text
+	if back_button != null:
+		_mobile_prompt()
+		return
 	if prompt != null and is_instance_valid(prompt):
 		prompt.text = text
 		_layout()
@@ -113,18 +134,22 @@ func set_prompt(text: String) -> void:
 
 func close() -> void:
 	open = false
+	_entries.clear()
 	_clear()
 	hide()
 
 
 func _clear() -> void:
-	for node: Control in [strip, title, prompt, close_hint]:
+	for node: Control in [strip, title, prompt, close_hint, back_button]:
 		if node != null and is_instance_valid(node):
+			node.hide()
 			node.queue_free()
 	strip = null
 	title = null
 	prompt = null
 	close_hint = null
+	back_button = null
+	_scroll = null
 	cards.clear()
 	_allies.clear()
 
@@ -135,8 +160,10 @@ func _card(index: int, entry: Dictionary) -> Button:
 	card.focus_mode = Control.FOCUS_ALL
 	card.custom_minimum_size = CARD * _k
 	card.pressed.connect(_press.bind(index))
-	card.mouse_entered.connect(_select.bind(index))
-	card.focus_entered.connect(_select.bind(index))
+	# 触摸生成的悬停和焦点先于松手。只能由 pressed 改变选中项，否则第一次点击就会打开详情。
+	if not UiScale.mobile_layout:
+		card.mouse_entered.connect(_select.bind(index))
+		card.focus_entered.connect(_select.bind(index))
 	var ally: Variant = entry.get("ally", false)
 	var is_ally: bool = false
 	if ally is bool:
@@ -162,9 +189,10 @@ func _card(index: int, entry: Dictionary) -> Button:
 	TextFit.apply(caption, TextFit.Mode.ELLIPSIS)
 	caption.clip_text = true
 	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	caption.resized.connect(
-		func() -> void: card.tooltip_text = caption.text if TextFit.overflows(caption) else ""
-	)
+	if not UiScale.mobile_layout:
+		caption.resized.connect(
+			func() -> void: card.tooltip_text = caption.text if TextFit.overflows(caption) else ""
+		)
 	var meta: HBoxContainer = HBoxContainer.new()
 	meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	facts.add_child(meta)
@@ -172,7 +200,17 @@ func _card(index: int, entry: Dictionary) -> Button:
 		meta, str(entry.get("count", "")), COUNT_SIZE, ParchmentSkin.INK, _k
 	)
 	count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	HdWidgets.tag(meta, _art, str(entry.get("side", "")), &"paper_warn", _k)
+	var tag := HdWidgets.tag(meta, _art, str(entry.get("side", "")), &"paper_warn", _k)
+	if UiScale.mobile_layout:
+		var floor_px := ceili(12 * UiScale.device_factor)
+		for field: Label in [caption, count, tag.get_child(0) as Label]:
+			var px := maxi(field.get_theme_font_size(&"font_size"), floor_px)
+			field.add_theme_font_size_override(&"font_size", px)
+		var font := caption.get_theme_font(&"font")
+		var full := font.get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, floor_px)
+		card.custom_minimum_size.x = maxf(card.custom_minimum_size.x, full.x + (MEDAL + 48) * _k)
+		var base := caption.get_theme_font_size(&"font_size")
+		TextFit.apply(caption, TextFit.Mode.SHRINK, floor_px / float(base), base)
 	var empty: Variant = entry.get("empty", false)
 	if empty is bool and empty:
 		line.modulate = HdBattleItems.TEXT_DISABLED
@@ -204,7 +242,7 @@ func _medal(face: Variant) -> Control:
 	return slot
 
 
-## 选中一张卡：金底；其余卡普通底（友军卡淡绿）。发 selected 让视图在地图上标出。
+## 选中一张卡：朱线；其余卡普通底（友军卡淡绿）。发 selected 让视图在地图上标出。
 func _select(index: int) -> void:
 	if not open or index < 0 or index >= cards.size():
 		return
@@ -217,10 +255,19 @@ func _select(index: int) -> void:
 func _style_card(card: Button, chosen: bool, ally: bool) -> void:
 	var box: StyleBox = StyleBoxEmpty.new()
 	if _art != null:
-		box = UiSkin.box(_art, &"hd2d.list.row.selected" if chosen else &"hd2d.list.row.hover")
+		if chosen:
+			# 仅取旧选中行留白（左边距比普通行大），不画金底。
+			var spacing := UiSkin.box(_art, &"hd2d.list.row.selected")
+			box = HdBattleSkin.mark(_k)
+			for side: int in 4:
+				box.set_content_margin(side, spacing.get_margin(side))
+		else:
+			var paper := UiSkin.box(_art, &"hd2d.list.row.hover")
+			paper.modulate_color.a = 0.62
+			box = paper
 	for part: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"focus"]:
 		card.add_theme_stylebox_override(part, box)
-	card.self_modulate = CHOSEN_TINT if chosen else (ALLY_TINT if ally else Color.WHITE)
+	card.self_modulate = ALLY_TINT if ally and not chosen else Color.WHITE
 
 
 func _press(index: int) -> void:
@@ -228,6 +275,7 @@ func _press(index: int) -> void:
 		return
 	if index != current:
 		_select(index)
+		_reveal()
 		return
 	picked.emit(index)
 
@@ -235,9 +283,26 @@ func _press(index: int) -> void:
 func _layout() -> void:
 	if strip == null:
 		return
+	if UiScale.mobile_layout:
+		var area := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+		if _mobile_size != area.size or _mobile_scale != _mobile_k():
+			_clear()
+			_build_mobile()
+			for index: int in cards.size():
+				_style_card(cards[index], index == current, _allies[index])
+		else:
+			_position_mobile(area)
+		return
 	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport_rect().size)
+	if _desktop_scale != _k:
+		_clear()
+		_build_desktop()
+		for index: int in cards.size():
+			_style_card(cards[index], index == current, _allies[index])
+	# 只收窄纸面，卡片与文字保持用户倍率。横向溢出由滚动区跟随焦点。
+	var fit_k := minf(_k, safe.size.x / STRIP.size.x)
 	strip.position = Vector2(safe.position.x, safe.end.y - STRIP.size.y * _k)
-	strip.size = Vector2(STRIP.size.x * _k, STRIP.size.y * _k)
+	strip.size = Vector2(minf(STRIP.size.x * fit_k, safe.size.x), STRIP.size.y * _k)
 	title.reset_size()
 	title.position = Vector2(
 		strip.position.x + (strip.size.x - title.size.x) * 0.5,
@@ -249,7 +314,119 @@ func _layout() -> void:
 			strip.position.x + strip.size.x - prompt.size.x - PROMPT_INSET.x * _k,
 			strip.position.y + PROMPT_INSET.y * _k
 		)
+		# 短名单沿用原位。末卡会伸入提示区时，把卡行放在纸面中间。
+		var span := (CARD.x + CARD_GAP) * cards.size() - CARD_GAP
+		var end := strip.position.x + (HdWidgets.PANEL_PAD[&"s"].x + span) * _k
+		_scroll.size_flags_vertical = (
+			Control.SIZE_SHRINK_CENTER if end > prompt.position.x else Control.SIZE_FILL
+		)
 		_place_close_hint()
+
+
+func _mobile_k() -> float:
+	return clampf(UiScale.factor / 1.5, 0.51 * UiScale.device_factor, 0.72 * UiScale.device_factor)
+
+
+## 横向滑动名单，标题和出口不随卡片移动。短名单按实际卡片数居中收宽。
+func _build_mobile() -> void:
+	var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	_mobile_size = safe.size
+	_mobile_scale = _mobile_k()
+	_k = _mobile_scale
+	strip = HdBattleSkin.panel(_art, _k)
+	add_child(strip)
+	var frame := strip.get_theme_stylebox(&"panel")
+	frame.set_content_margin_all(20 * _k)
+	frame.set_content_margin(SIDE_TOP, 44 * _k)
+	strip.add_theme_stylebox_override(&"panel", frame)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", ceili(10 * _k))
+	strip.add_child(column)
+	_scroll = ScrollContainer.new()
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.scroll_deadzone = ceili(6 * UiScale.device_factor)
+	_scroll.scroll_ended.connect(_align_cards)
+	column.add_child(_scroll)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", roundi(CARD_GAP * _k))
+	_scroll.add_child(row)
+	for index: int in _entries.size():
+		row.add_child(_card(index, _entries[index]))
+	var footer := HBoxContainer.new()
+	column.add_child(footer)
+	prompt = HdWidgets.line(footer, "", 23, ParchmentSkin.MUTED, _k)
+	prompt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	prompt.add_theme_font_size_override(
+		&"font_size", ceili(maxf(23 * _k, 12 * UiScale.device_factor))
+	)
+	back_button = HdWidgets.button(footer, _art, "", &"secondary", _k, Vector2(164, 60))
+	back_button.focus_mode = Control.FOCUS_NONE
+	back_button.custom_minimum_size = HdCombatHud.touch_action_size()
+	back_button.pressed.connect(back)
+	_mobile_prompt()
+	var limit := floori(HdBattleHud._inner(safe).size.x - 40 * _k) - 2
+	var width := 0
+	for card: Button in cards:
+		width = maxi(width, ceili(card.get_combined_minimum_size().x))
+	var gap := row.get_theme_constant(&"separation")
+	_step = width + gap
+	for card: Button in cards:
+		card.custom_minimum_size.x = width
+	_capacity = maxi(1, floori(float(limit + gap) / maxi(1, _step)))
+	var span := _capacity * _step - gap
+	var total := row.get_combined_minimum_size()
+	var extra := 0.0
+	var heading := _heading
+	if cards.size() > _capacity:
+		extra = _scroll.get_h_scroll_bar().get_combined_minimum_size().y
+		heading = _range_text(0)
+		_scroll.get_h_scroll_bar().value_changed.connect(_range_changed)
+	title = HdBattleSkin.title(self, _art, heading, _k)
+	_scroll.custom_minimum_size = Vector2(minf(span, total.x), total.y + extra)
+	_position_mobile(safe)
+	_reveal.call_deferred()
+
+
+func _range_text(offset: float) -> String:
+	var first := clampi(roundi(offset / _step), 0, cards.size() - _capacity)
+	return "%s  %d–%d/%d" % [_heading, first + 1, first + _capacity, cards.size()]
+
+
+func _range_changed(offset: float) -> void:
+	if title != null and _step > 0 and cards.size() > _capacity:
+		(title.get_child(0) as Label).text = _range_text(offset)
+
+
+func _align_cards() -> void:
+	if _step > 0 and _scroll != null:
+		_scroll.scroll_horizontal = snappedi(_scroll.scroll_horizontal, _step)
+
+
+func _position_mobile(safe: Rect2) -> void:
+	strip.reset_size()
+	var inner := HdBattleHud._inner(safe)
+	strip.position = Vector2(inner.get_center().x - strip.size.x / 2, inner.end.y - strip.size.y)
+	title.reset_size()
+	title.position = Vector2(
+		inner.get_center().x - title.size.x / 2, strip.position.y - title.size.y * 0.45
+	)
+
+
+func _mobile_prompt() -> void:
+	var at := _prompt_text.rfind(PROMPT_GAP)
+	prompt.text = _prompt_text.left(at) if at >= 0 else _prompt_text
+	back_button.text = (
+		_prompt_text.substr(at + PROMPT_GAP.length())
+		if at >= 0
+		else (host.label(TextRef.ui("common.back")) if host != null else "")
+	)
+
+
+func _reveal() -> void:
+	if _scroll != null and open and current < cards.size():
+		cards[current].grab_focus()
+		_scroll.ensure_control_visible(cards[current])
 
 
 func _on_click(event: InputEvent) -> void:
@@ -269,11 +446,9 @@ func _place_close_hint() -> void:
 	var head: String = text.substr(0, at + PROMPT_GAP.length()) if at >= 0 else ""
 	close_hint.text = text.substr(head.length())
 	close_hint.visible = not close_hint.text.is_empty()
-	var font: Font = prompt.get_theme_font(&"font")
-	var points: int = prompt.get_theme_font_size(&"font_size")
-	var left: float = font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x
 	close_hint.reset_size()
-	close_hint.position = prompt.position + Vector2(left, 0)
+	# 从同一右缘回推，避免前半句和末词各自量宽取整后错开一个像素。
+	close_hint.position = prompt.position + Vector2(prompt.size.x - close_hint.size.x, 0)
 	close_hint.size = Vector2(close_hint.size.x, prompt.size.y)
 
 
@@ -318,4 +493,9 @@ func _input(event: InputEvent) -> void:
 		delta = 1
 	if delta != 0:
 		get_viewport().set_input_as_handled()
-		cards[posmod(current + delta, cards.size())].grab_focus()
+		var next := posmod(current + delta, cards.size())
+		if UiScale.mobile_layout:
+			_select(next)
+			_reveal()
+		else:
+			cards[next].grab_focus()

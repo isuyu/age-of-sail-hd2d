@@ -10,6 +10,8 @@ const PENDING_TINT: Color = Color(1.0, 0.95, 0.78, 0.55)
 var value_label: Label
 ## 低于 25% 时数值标红（耐久、水手等，§2）；补给条按货舱占比画，不适用。
 var warn_low: bool = true
+## 酒馆无人船的空槽告警，不伪造非零进度。
+var empty_warn := false
 ## 只写当前值（海上粮食、水：用户 2026-10-21 定“进度条加存量数字”），否则写“当前/上限”。
 var stock_only: bool = false
 ## 数值常态颜色；顶栏的存量数字用奶油色。
@@ -111,6 +113,10 @@ func _draw_bar() -> void:
 		return
 	var area: Rect2 = Rect2(Vector2.ZERO, _bar.size)
 	_track.draw(_bar.get_canvas_item(), area)
+	if empty_warn and _ratio <= 0:
+		var edge := maxf(1, roundf(area.size.y * 0.16))
+		_bar.draw_rect(area, Color("ffada59a"))
+		_bar.draw_rect(area.grow(-edge * 0.5), Color("ba2116"), false, edge)
 	if _pending == null:
 		_draw_fill(_bar, _ratio)
 

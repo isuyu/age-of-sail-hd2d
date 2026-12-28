@@ -11,10 +11,15 @@
 //   浪、水纹与离岸距离都按格算，起伏高度再换回米。
 shader_type spatial;
 
+#if CURRENT_RENDERER == RENDERER_MOBILE
+render_mode shadows_disabled;
+varying vec3 v_swell;
+#else
 #include "hd2d_sea_lamps.gdshaderinc"
+#endif
 
 uniform sampler2D depth_tex : filter_linear, repeat_disable;  // R：离岸格数 / 6（0 岸边 → 1 外海）
-uniform sampler2D normal_tex : hint_normal, filter_linear, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D river_tex : filter_linear, repeat_disable;  // 每格 8 像素：R 河道内，G 离岸深度（0 岸边 → 1 河心）
 uniform bool river_on = false;
 uniform sampler2D pw_open : source_color, filter_linear, repeat_disable;  // RGB sea_open，A shore_width/4
@@ -52,6 +57,7 @@ uniform float wave_amp_sum = 1.0;
 uniform float swell_rest = 0.0;
 uniform bool wake_on = true;
 uniform vec4 trail[16];  // xz 世界坐标，z 时间先后（0 新 1 旧），w 当时的速度比
+uniform vec4 trail_aabb;  // 世界格坐标，左上和右下，含漂移、船首浪及尾迹宽度
 uniform int trail_n = 0;
 uniform vec2 ship_pos = vec2(0.0);
 uniform vec2 ship_fwd = vec2(1.0, 0.0);
@@ -95,6 +101,8 @@ vec3 swell(vec2 x) {
 // 区块外的离岸距离：false（海上、海战）一律当外海；true（城市港内水面向地图外延伸，hd2d.md §6）取最近的边缘，
 // 延伸部分与地图边的水色、浪线连成一片，不在地图边出现深浅分界。
 uniform bool clamp_outside = false;
+// 仅极行分块启用。跨过极线的扇区在整格边界收口，界外交给静态冰原，港内与海战仍为 0。
+uniform float polar_height = 0.0;
 
 // 贴岸碎浪另用一份离岸距离（depth_tex 的 G）：只有海战绘制岸图打开（RC-372）；海上航行、城市港内不开，一切照旧。
 uniform bool surf_own = false;
@@ -160,10 +168,20 @@ float shore_dist(vec2 l) {
 
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / cell_meters;
+	if (polar_height > 0.0) {
+		VERTEX.z += (clamp(w.z, 0.0, polar_height) - w.z) * cell_meters;
+	}
 	gxz = w.xz;
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	v_swell = swell(w.xz);
+#endif
 	if (detail >= 1) {
 		float att = smoothstep(0.4, 2.5, shore_dist(w.xz - tile_off.xz));
+#if CURRENT_RENDERER == RENDERER_MOBILE
+		VERTEX.y += (v_swell.z + wave_amp_sum * swell_rest) * att * cell_meters;
+#else
 		VERTEX.y += (swell(w.xz).z + wave_amp_sum * swell_rest) * att * cell_meters;
+#endif
 	}
 }
 
@@ -236,9 +254,19 @@ void fragment() {
 	float t = wave_time + 7.3;
 	// 水深：像素台阶（每格 32 像素）取一份给色带，平滑坐标取一份给浅水与浪花
 	vec2 p = (floor(q * 32.0) + 0.5) / 32.0;
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	float ds = shore_dist(l);
+	float dist = ds;
+	// 航行不扭岸；城内港池仍按像素台阶和原岸线偏移取色。
+	if (shore_warp != 0.0) {
+		dist = shore_dist(p - tile_off.xz);
+		dist = max(dist + shore_bend(p, dist), 0.0);
+	}
+#else
 	float dist = shore_dist(p - tile_off.xz);
 	dist = max(dist + shore_bend(p, dist), 0.0);
 	float ds = shore_dist(l);
+#endif
 	// 固定在接收像素的原始岸距，严禁使用扭曲岸线或航迹采样点的岸距。
 	float sea_mask = current_strength > 0. ? smoothstep(detail == 0 ? .55 : .4, 2.5, ds) : 0.;
 	float ds_w = ds + shore_bend(q, ds);  // 不截断：渐隐的内缘也跟着扭
@@ -249,11 +277,12 @@ void fragment() {
 	vec3 col = mix(mock_open, mock_deep, smoothstep(1.0, 6.0, dist + jitter * 3.0));
 	vec3 deep_c = col;
 	// 浅水：贴岸潟湖色 → 浅水色 → 外海（全球区域三段；与 S1 两段写法按 shore3 权重混合）
-	float dsn = ds + (vnoise(q * 2.3) - 0.5) * 0.25 * max(1.0, shore_width / 0.7);
+	float shore_noise = (vnoise(q * 2.3) - 0.5) * 0.25;
+	float dsn = ds + shore_noise * max(1.0, shore_width / 0.7);
 	vec3 shallow_c = mix(lagoon, mock_shore, smoothstep(0.0, shore_width * 0.55, dsn));
 	float sh3 = smoothstep(shore_width * (1.0 - shore_edge), shore_width, dsn);
 	vec3 col3 = mix(shallow_c, col, sh3);
-	float sh1 = smoothstep(0.0, 0.7, ds + (vnoise(q * 2.3) - 0.5) * 0.25);
+	float sh1 = smoothstep(0.0, 0.7, ds + shore_noise);
 	vec3 col1 = mix(mock_shore, col, sh1);
 	float sh = mix(sh1, sh3, shore3);
 	col = mix(col1, col3, shore3);
@@ -278,30 +307,41 @@ void fragment() {
 		ripple_amount *= 1.0 - 0.7 * rin;
 	}
 	// 贴岸碎浪
-	float surf_w = 0.05 + 0.13 * vnoise(q * 1.1 + 2.0);
-	float fleck = vnoise(q * 14.0 * fleck_scale + vec2(t * 0.15, 0.0)) * 0.6 + vnoise(q * 31.0 * fleck_scale) * 0.4;
 	float surf_d = surf_dist(l, ds);
-	float fleck_cut = step(0.5, fleck);
-	if (surf_own) {
-		// RC-424：位置跟岸图边缘扭动并加小扰动；宽度随沿岸变化；低频门成簇留空；斑点有深有浅、靠岸更密。
-		float bend = (vnoise(q * shore_warp_freq + vec2(17.3, 5.1)) - 0.5) * 1.5
-			+ (vnoise(q * shore_warp_freq * 2.7 + vec2(3.7, 41.9)) - 0.5) * 0.5;
-		// 只取扭动的一部分：离岸距离在岸图边缘以内截成 0，整份扭动往外推会把整段碎浪推出带外（第一轮实拍几乎一粒不剩）。
-		surf_d = max(
-			surf_d + surf_warp * 0.4 * clamp(bend * 2.0, -1.0, 1.0) + (vnoise(q * 0.9 + 7.0) - 0.5) * 2.0 * surf_jitter, 0.0
-		);
-		surf_w = mix(surf_width.x, surf_width.y, vnoise(q * 0.7 + 2.0));
-		// 成簇留空：低处只稀不断（下限 0.45），空档不超过约 2 格。
-		float gate = mix(0.45, 1.0, smoothstep(0.3, 0.55, vnoise(q * surf_gate_freq + vec2(11.0, 3.0))));
-		fleck_cut = smoothstep(0.42, 0.62, fleck) * (1.0 - 0.5 * smoothstep(0.0, surf_w, surf_d)) * gate;
+	// 港内另有扭动的岸线和独立浪宽；外海有洋流时也要复用细沫。
+	bool near_surf = surf_own || surf_d < 0.3;
+	float fleck = 0.0;
+	if (near_surf || current_strength * sea_mask > 0.0) {
+		fleck = vnoise(q * 14.0 * fleck_scale + vec2(t * 0.15, 0.0)) * 0.6 + vnoise(q * 31.0 * fleck_scale) * 0.4;
 	}
-	float surf = (1.0 - smoothstep(surf_w * 0.4, surf_w, surf_d)) * fleck_cut;
-	col = mix(col, vec3(0.9, 0.95, 0.96) * surf_hue * surf_gain, surf * 0.7 * surf_amount * (1.0 - rin));
+	if (near_surf) {
+		float surf_w = 0.05 + 0.13 * vnoise(q * 1.1 + 2.0);
+		float fleck_cut = step(0.5, fleck);
+		if (surf_own) {
+			// RC-424：位置跟岸图边缘扭动并加小扰动；宽度随沿岸变化；低频门成簇留空；斑点有深有浅、靠岸更密。
+			float bend = (vnoise(q * shore_warp_freq + vec2(17.3, 5.1)) - 0.5) * 1.5
+				+ (vnoise(q * shore_warp_freq * 2.7 + vec2(3.7, 41.9)) - 0.5) * 0.5;
+			// 只取扭动的一部分：离岸距离在岸图边缘以内截成 0，整份扭动往外推会把整段碎浪推出带外（第一轮实拍几乎一粒不剩）。
+			surf_d = max(
+				surf_d + surf_warp * 0.4 * clamp(bend * 2.0, -1.0, 1.0) + (vnoise(q * 0.9 + 7.0) - 0.5) * 2.0 * surf_jitter, 0.0
+			);
+			surf_w = mix(surf_width.x, surf_width.y, vnoise(q * 0.7 + 2.0));
+			// 成簇留空：低处只稀不断（下限 0.45），空档不超过约 2 格。
+			float gate = mix(0.45, 1.0, smoothstep(0.3, 0.55, vnoise(q * surf_gate_freq + vec2(11.0, 3.0))));
+			fleck_cut = smoothstep(0.42, 0.62, fleck) * (1.0 - 0.5 * smoothstep(0.0, surf_w, surf_d)) * gate;
+		}
+		float surf = (1.0 - smoothstep(surf_w * 0.4, surf_w, surf_d)) * fleck_cut;
+		col = mix(col, vec3(0.9, 0.95, 0.96) * surf_hue * surf_gain, surf * 0.7 * surf_amount * (1.0 - rin));
+	}
 	col = mix(col, col * vec3(0.55, 0.6, 0.65), storm);
 	// 浪涌
 	float foam_add = 0.0;
 	float att = smoothstep(0.4, 2.5, dist) * (1.0 - rin);
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	vec3 sw = v_swell;
+#else
 	vec3 sw = swell(q);
+#endif
 	vec3 swn = normalize(vec3(-sw.x * att, 1.0, -sw.y * att));
 	float hn = sw.z / max(wave_amp_sum, 1e-4);
 	col *= 1.0 + hn * att * (0.07 + 0.1 * storm);
@@ -352,13 +392,15 @@ void fragment() {
 		foam_add = max(foam_add, (crest_f * 0.9 + streak * 0.22) * storm * att + splash * 0.45 * storm);
 	}
 	// 近岸浪线：随浪涌节奏一道道推向岸边，宽窄断续（暴风时更宽更密）
-	float sl = sin(dist * 6.5 + wave_time * (1.4 + storm) + vnoise(q * 0.6) * 5.0);
-	float band = (1.0 - smoothstep(0.1, 0.8 + storm * 1.4, dist)) * smoothstep(0.03, 0.15, dist);
-	float brk = smoothstep(0.4, 0.65, vnoise(q * 2.2 + 3.0)) * (0.5 + 0.5 * vnoise(q * 9.0));
-	// line_min_surf（港内按区给，缺省 0 不起作用）：浪花量低于它的近岸不画浪线（北欧港静水面上一道道淡色弧线，
-	// 主导 2026-11-21 斯德哥尔摩 37）。海上视图不设，画面不变。
-	float line_gate = line_min_surf > 0.0 ? smoothstep(line_min_surf * 0.6, line_min_surf, surf_amount) : 1.0;
-	foam_add = max(foam_add, smoothstep(0.9, 0.99, sl) * band * brk * (0.35 + 0.45 * storm) * surf_amount * line_gate * shore_lines * (1.0 - rin));
+	if (dist < 0.8 + storm * 1.4) {
+		float sl = sin(dist * 6.5 + wave_time * (1.4 + storm) + vnoise(q * 0.6) * 5.0);
+		float band = (1.0 - smoothstep(0.1, 0.8 + storm * 1.4, dist)) * smoothstep(0.03, 0.15, dist);
+		float brk = smoothstep(0.4, 0.65, vnoise(q * 2.2 + 3.0)) * (0.5 + 0.5 * vnoise(q * 9.0));
+		// line_min_surf（港内按区给，缺省 0 不起作用）：浪花量低于它的近岸不画浪线（北欧港静水面上一道道淡色弧线，
+		// 主导 2026-11-21 斯德哥尔摩 37）。海上视图不设，画面不变。
+		float line_gate = line_min_surf > 0.0 ? smoothstep(line_min_surf * 0.6, line_min_surf, surf_amount) : 1.0;
+		foam_add = max(foam_add, smoothstep(0.9, 0.99, sl) * band * brk * (0.35 + 0.45 * storm) * surf_amount * line_gate * shore_lines * (1.0 - rin));
+	}
 	if (flow > 0.) {
 		vec3 ridge = current_crest(q, fleck);
 		float power = sea_mask * (.20 + .80 * current_strength);
@@ -368,7 +410,7 @@ void fragment() {
 		vec2 slope = current_dir * (ridge.x - ridge.y * .6) * power * .125;
 		swn = normalize(vec3(swn.xz * (1. - .68 * quiet) + slope, swn.y).xzy);
 	}
-	if (wake_on && trail_n > 1) {
+	if (wake_on && trail_n > 1 && all(greaterThanEqual(q, trail_aabb.xy)) && all(lessThanEqual(q, trail_aabb.zw))) {
 		float along = dot(current_dir, ship_fwd) * flow;
 		vec2 side = vec2(-ship_fwd.y, ship_fwd.x);
 		float across = dot(current_dir, side) * flow;
@@ -396,32 +438,47 @@ void fragment() {
 		}
 		age *= 1. - .24 * max(0., along);
 		float w = ship_len * (0.07 + 0.3 * age);
-		float arm = exp(-pow(abs(bd - w) / (0.04 + 0.07 * age), 2.0)) * 0.55;
-		float wash = (1.0 - smoothstep(0.0, w * 0.6, bd)) * (1.0 - age) * 0.45;
+		float arm = exp(-pow(abs(bd - w) / (0.05 + 0.08 * age), 2.0)) * 0.42;
+		float wash = (1.0 - smoothstep(0.0, w * 0.68, bd)) * (1.0 - age) * 0.32;
 		float wk = (arm + wash) * (1.0 - age) * (1.0 - age) * spd;
-		wk *= smoothstep(0.25, 0.6, vnoise(q * 11.0 + vec2(wave_time * 0.5, 0.0)) * 0.6 + vnoise(q * 27.0) * 0.4 + 0.12);
-		// 船首浪：船体两侧贴着一圈白浪，船头最浓、往后渐淡，随船速变宽
+		// 船首浪在水线内外分别羽化。逆流只推开外缘，横流只在迎流舷补一条细沫。
 		vec2 rel = q - ship_pos;
-		float al = dot(rel, ship_fwd);
-		float ac = dot(rel, vec2(-ship_fwd.y, ship_fwd.x));
-		float e = length(vec2(al / (ship_len * 0.5), ac / (ship_len * 0.13)));
-		float bow = (1.0 - smoothstep(1.0, 1.25 + 0.35 * ship_speed + .57 * max(0., -along), e)) * step(0.9, e) * smoothstep(-0.7, 0.9, al / (ship_len * 0.5)) * ship_speed;
-		bow *= 1. - .35 * max(0., along);
+		float al = dot(rel, ship_fwd) / (ship_len * 0.5);
+		float ac = dot(rel, side) / (ship_len * 0.13);
+		float e = length(vec2(al, ac));
+		// 椭圆长轴的同一增量会伸出更远，靠近船尖时再把浪带收细。
+		float width = mix(0.18, 0.10, smoothstep(0.65, 1.0, al));
+		float outer = 1.06 + width * ship_speed + 0.07 * max(0., -along);
+		float bow = smoothstep(0.90, 1.0, e) * (1.0 - smoothstep(1.0, outer, e));
+		bow *= smoothstep(-0.7, 0.9, al) * ship_speed * (1.0 - 0.35 * max(0., along));
 		if (detail >= 1) {
-			bow += max(0., -clamp(ac / (.07 * ship_len), -1., 1.) * across) * .65 * (1. - smoothstep(.0, .42, abs(e - 1.08)));
+			float facing = max(0., -clamp(ac, -1., 1.) * across);
+			bow += (1.0 - bow) * 0.18 * facing * (1.0 - smoothstep(0.0, 0.18, abs(e - 1.0)));
 		}
-		bow *= smoothstep(0.2, 0.5, vnoise(q * 14.0 + vec2(wave_time, 0.0)) + 0.15);
-		foam_add = max(foam_add, max(wk, bow * 0.9) * (1.0 - rin));
+		// 船首和尾迹共用两层细沫，低谷保留底色，避免在连续的浪线里挖出暗洞。
+		float bubbles = mix(vnoise(q * 26.0 + vec2(wave_time, 0.0)), vnoise(q * 53.0 - vec2(0.0, wave_time)), 0.4);
+		foam_add = max(foam_add, max(wk, bow * 0.55) * mix(0.55, 1.0, bubbles) * (1.0 - rin));
 	}
 	foam_add = clamp(foam_add, 0.0, 1.0);
 	col = mix(col, vec3(0.9, 0.94, 0.95), foam_add);
 	// 细碎波光（效果图 A0）：法线纹理的明暗起伏，外海细亮纹，随时间闪烁的高光点（画面上方更密）
+	// 细纹的明暗直接驱动闪点、白沫阈值，保留近景频率，拉远时才过滤。
 	vec2 sc = q * 0.9;
-	vec3 n1 = texture(normal_tex, sc + wind_dir * t * 0.02).rgb;
-	vec3 n2 = detail >= 1 ? texture(normal_tex, sc * 1.7 - wind_dir.yx * t * 0.015).rgb : n1;
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	vec3 n1 = texture(normal_tex, sc + wind_dir * t * 0.02, -0.5).rgb;
+	vec3 n2 = detail >= 1 ? texture(normal_tex, sc * 1.7 - wind_dir.yx * t * 0.015, -0.5).rgb : n1;
+#else
+	vec3 n1 = texture(normal_tex, sc + wind_dir * t * 0.02, -3.5).rgb;
+	vec3 n2 = detail >= 1 ? texture(normal_tex, sc * 1.7 - wind_dir.yx * t * 0.015, -3.5).rgb : n1;
+#endif
 	float rip = (n1.x + n2.y - 1.0) * (1. - quiet * .65);
 	float glare = clamp((1.0 - SCREEN_UV.x) * (1.0 - SCREEN_UV.y) * 1.8, 0.0, 1.0);
-	vec3 n3 = texture(normal_tex, q * 2.3 + wind_dir * t * 0.03).rgb;
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	// 复用另两个法线分量，保留细浪和浪尖明暗。
+	vec3 n3 = vec3(0.5 + (n1.y + n2.x - 1.0) * 0.7);
+#else
+	vec3 n3 = texture(normal_tex, q * 2.3 + wind_dir * t * 0.03, -3.5).rgb;
+#endif
 	vec3 alb = col + (rip * 0.9 + (n3.x - 0.5) * 1.1 * (1. - .40 * sea_mask)) * vec3(0.08, 0.13, 0.2) * ripple_amount;
 	float crest = smoothstep(0.62, 0.8, n3.x * 0.6 + rip * 0.4 + 0.2) * max(0.0, ripple_amount - 1.0) * smoothstep(1.0, 2.5, dist);
 	alb += vec3(0.16, 0.2, 0.22) * crest * (0.5 + glare);
@@ -437,9 +494,11 @@ void fragment() {
 	float gf = pow(1.0 - smoothstep(0.0, 0.95, gd), 1.6) * glare_sea * (1.0 - storm);
 	EMISSION += mix(ALBEDO * 1.6, glare_sea_col, 0.3) * gf;
 	EMISSION *= 1.0 - foam_add;
+#if CURRENT_RENDERER != RENDERER_MOBILE
 	if (lamp_count > 0) {
 		EMISSION += alb * lamp_light(vec3(gxz.x, 0.0, gxz.y), swn);
 	}
+#endif
 	NORMAL = normalize((VIEW_MATRIX * vec4(swn, 0.0)).xyz);
 	NORMAL_MAP = normalize(mix(n1, n2, 0.5));
 	NORMAL_MAP_DEPTH = (0.9 + wind * 0.4 + storm) * (1. - quiet * .72);

@@ -1,5 +1,5 @@
 # 验收：无（RC-306 P2，RCW-0178：读档“载入此存档？”与海战“待机”是／否问句不吃 Return、KP_Enter、空格）
-# HD 是／否小窗把两个作答按钮挪进底部按钮行后，确认键要能作答。系统确认默认焦点在“否”
+# HD 是／否小窗把两个作答按钮挪进底部按钮行后，确认键要能作答。游戏内读档默认焦点在“否”
 # （A2 城市 17，用户定：误按确认不执行不可撤销的操作），确认键答“否”；方向键移到“是”再确认答“是”。
 extends GutTest
 
@@ -33,9 +33,8 @@ func after_each() -> void:
 	await get_tree().process_frame
 
 
-func _ask() -> void:
-	var ask: Callable = func() -> void:
-		answers.append(await host.confirm(TextRef.ui("save.load_confirm")))
+func _ask(key: String = "save.load_confirm") -> void:
+	var ask: Callable = func() -> void: answers.append(await host.confirm(TextRef.ui(key)))
 	ask.call()
 	await wait_process_frames(4)
 
@@ -68,6 +67,24 @@ func _check_key(code: Key, what: String) -> void:
 
 func test_return_answers_default_no() -> void:
 	await _check_key(KEY_ENTER, "Return")
+
+
+func test_only_title_load_defaults_to_yes() -> void:
+	var mobile: bool = UiScale.mobile_layout
+	UiScale.mobile_layout = true
+	await _ask("save.load_title_confirm")
+	assert_same(_focused(), host._buttons[0], "标题页读档默认选“是”")
+	assert_eq(host._buttons[0].get_theme_color(&"font_color"), ParchmentSkin.INK, "“是”用金钮墨字")
+	assert_eq(host._buttons[1].get_theme_color(&"font_color"), ParchmentSkin.WOOD_TEXT, "“否”用木钮浅字")
+	UiScale.mobile_layout = mobile
+	await _key(KEY_ENTER)
+	assert_eq(answers.size(), 1)
+	if answers.size() == 1:
+		assert_eq(answers[0].value, 1)
+	for key: String in ["save.load_confirm", "save.load_ending_confirm", "title.quit_confirm"]:
+		await _ask(key)
+		assert_same(_focused(), host._buttons[1], key)
+		host.cancel()
 
 
 func test_keypad_enter_answers_default_no() -> void:

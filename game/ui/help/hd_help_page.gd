@@ -22,13 +22,6 @@ const KEY_NAME: float = 120.0
 ## 文字页（存档、时限、设置、致谢）与许可证页的正文区。
 const TEXT_VIEW: Rect2 = Rect2(380, 362, 1160, 496)
 const LONG_VIEW: Rect2 = Rect2(340, 336, 1200, 522)
-## 翻页铆扣中心（RC-387）：操作页落在两栏之间的竖线上，长文页落在正文区上下沿正中。
-const KEYS_RIVETS: Array[Vector2] = [Vector2(950, 268), Vector2(950, 916)]
-const TEXT_RIVETS: Array[Vector2] = [Vector2(960, 341), Vector2(960, 874)]
-const LONG_RIVETS: Array[Vector2] = [Vector2(940, 335), Vector2(940, 874)]
-## 长文滚轮、上下键一次滚几行。
-const LINES: int = 3
-const FOOT: Rect2 = Rect2(1392, 878, 220, 64)
 ## 触点下限（像素）：1280 档按 2/3 缩后不到 44 的按钮补到 44。
 const TOUCH: float = 44.0
 ## 操作页的十二行：动作与取键位的输入动作（全屏是系统键，固定不能改）。
@@ -57,7 +50,7 @@ const MOUSE_CAPS: Dictionary[StringName, String] = {
 const DEVICE_KEYS: Array[StringName] = [&"mouse", &"keyboard", &"controller"]
 
 ## 操作页显示哪种设备的键位：跟着最近一次输入走，点小页签可改。
-var device: StringName = &"keyboard"
+var device: StringName = &"touch" if UiScale.mobile_layout else &"keyboard"
 ## RC-470：指针按着时收到的换设备请求（空表示没有待换的）。
 var _pending_device: StringName = &""
 var _art: ArtResolver
@@ -68,11 +61,16 @@ var _canvas: Control
 var _page_root: Control
 var _tabs: Array[Button] = []
 var _device_tabs: Array[Button] = []
-var _clip: Control
+var _clip: ScrollContainer
 var _keys: Control
 var _units: Array[Vector2] = []
-var _body_clip: Control
-var _pager: RivetPager
+var _body_clip: ScrollContainer
+var _jump := RivetInput.new()
+var _paper: Rect2
+var _progress: VScrollBar
+var _finger := -1
+var _press_y := 0.0
+var _scroll_from := 0.0
 var _hints: HdKeyHints
 
 
@@ -102,7 +100,6 @@ func turn_page(direction: int) -> void:
 	var previous: int = page
 	page = clampi(page + direction, 0, PAGES.size() - 1)
 	ui_sound.emit(&"cursor" if previous != page else &"reject")
-	_pager.first = 0
 	_refresh()
 
 
@@ -137,7 +134,10 @@ func row_caps(action: StringName) -> Array[PackedStringArray]:
 ## RC-470：指针按着时不换（“操作”页换设备会重建整页，按中的设备分页被换掉，键盘操作过后第一次用鼠标
 ## 点分页没反应）；与提示条同一做法，推迟到松开后那一帧，按住期间只认最后一次请求。
 func set_device(value: StringName) -> void:
-	_pending_device = &"mouse" if value == &"touch" else value
+	if UiScale.mobile_layout:
+		_pending_device = &"controller" if value == &"controller" else &"touch"
+	else:
+		_pending_device = &"mouse" if value == &"touch" else value
 	_settle_device()
 
 
@@ -146,7 +146,7 @@ func _settle_device() -> void:
 		return
 	var value: StringName = _pending_device
 	_pending_device = &""
-	if value == device or value not in DEVICE_KEYS:
+	if value == device or (value not in DEVICE_KEYS and value != &"touch"):
 		return
 	device = value
 	if is_instance_valid(_canvas) and PAGES[page] == "controls":
@@ -178,8 +178,13 @@ func _build() -> void:
 	size = _area.size
 	_k = minf(_area.size.x / 1920.0, _area.size.y / 1080.0)
 	_origin = ((_area.size - Vector2(1920, 1080) * _k) * 0.5).round()
+	if UiScale.is_compact():
+		var safe: Rect2 = DisplayLayout.control_safe_rect(_area.size)
+		_k = minf(safe.size.x / 1920, safe.size.y / 1080)
+		_origin = (safe.get_center() - Vector2(960, 540) * _k).round()
 	_canvas = Control.new()
 	_canvas.name = "Canvas"
+	_canvas.size = size
 	_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_canvas)
 	# 背后画面模糊压暗，与设置面板同一处理（设置面板此时已收起）。
@@ -198,7 +203,13 @@ func _build() -> void:
 	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	paper.add_theme_stylebox_override(&"panel", HdPaper.panel(_art, _k, Vector2.ZERO))
 	_canvas.add_child(paper)
-	_put(paper, PANEL)
+	var usable := DisplayLayout.control_safe_rect(size)
+	var extent := (usable.size * Vector2(0.86, 0.85)).min(Vector2(920, 556) * UiScale.ui_unit())
+	if UiScale.is_compact():
+		extent.x = minf(extent.x, usable.size.x - 2 * ceilf(PreferenceGear.slot_width() + 1))
+	_paper = Rect2((usable.get_center() - extent / 2).round(), extent.round())
+	paper.position = _paper.position
+	paper.size = _paper.size
 	_build_title()
 	_build_tabs()
 	_page_root = Control.new()
@@ -217,20 +228,9 @@ func _build() -> void:
 	_body.add_theme_stylebox_override(&"normal", StyleBoxEmpty.new())
 	_body.add_theme_font_override(&"normal_font", UiSkinHd.font(false))
 	_body.add_theme_color_override(&"default_color", ParchmentSkin.INK)
-	# 正文按全高排好放进裁切区，只停在整行上（RC-387）。
-	_body_clip = Control.new()
-	_body_clip.name = "BodyClip"
-	_body_clip.clip_contents = true
-	_body_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_canvas.add_child(_body_clip)
+	_body_clip = _scroll(_canvas, "BodyClip")
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_body_clip.add_child(_body)
-	_pager = RivetPager.make(_art, _k)
-	_pager.inward = true
-	_pager.writer = func(now: int, all: int) -> String:
-		return _text.plain(TextRef.ui("shipyard.detail_page", [now, all]))
-	_canvas.add_child(_pager)
-	_pager.moved.connect(_show_units)
 	_done = _foot_button()
 	# 页签取代了“上一页”“下一页”；两个钮留着不显示，给按钮口径的调用方（走查、验收用例）用。
 	_previous = Button.new()
@@ -250,34 +250,27 @@ func _build() -> void:
 
 
 func _build_title() -> void:
-	var bar: PanelContainer = PanelContainer.new()
-	bar.name = "Title"
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_theme_stylebox_override(&"panel", HdPaper.scroll(_art, _k, 75.0))
-	_title = HdWidgets.line(bar, _label("heading"), 28, ParchmentSkin.INK, _k, true)
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_canvas.add_child(bar)
-	var wide: float = maxf(220.0 * _k, bar.get_combined_minimum_size().x)
-	bar.size = Vector2(wide, TITLE_HEIGHT * _k).round()
-	bar.position = (
-		(_origin + Vector2(960.0 * _k - wide * 0.5, (PANEL.position.y - TITLE_LIFT) * _k)).round()
-	)
+	_title = HdWidgets.line(_canvas, _label("heading"), 28, ParchmentSkin.HEADING, _k, true)
+	ParchmentSkin.text(_title, ParchmentSkin.HEADING, ParchmentSkin.type_px(21), true)
+	_title.name = "Title"
+	_title.position = _paper.position + Vector2(UiScale.ui_px(20), UiScale.ui_px(8))
+	_title.size = Vector2(_paper.size.x - UiScale.ui_px(94), UiScale.ui_px(44))
 
 
 func _build_tabs() -> void:
 	_tabs.clear()
-	var count: int = PAGES.size()
-	var span: float = count * TAB.x + (count - 1) * TAB_GAP
-	var left: float = PANEL.position.x + (PANEL.size.x - span) * 0.5
-	for index: int in count:
-		var tab: Button = _tab(_label("tab." + PAGES[index]), 26)
+	var pad := UiScale.ui_px(16)
+	var width := (_paper.size.x - 2 * pad) / PAGES.size()
+	var h := maxf(UiScale.target(), ceilf(44 * UiScale.ui_unit()))
+	var y := _paper.position.y + UiScale.ui_px(56)
+	for index: int in PAGES.size():
+		var tab := _tab(_label("tab." + PAGES[index]), 26)
 		tab.name = "Tab_" + PAGES[index]
 		_canvas.add_child(tab)
-		_put(tab, Rect2(left + index * (TAB.x + TAB_GAP), TAB_Y, TAB.x, TAB.y))
+		tab.position = Vector2(_paper.position.x + pad + roundf(width * index), y)
+		tab.size = Vector2(roundf(width * (index + 1)) - roundf(width * index), h)
 		tab.pressed.connect(_pick_page.bind(index))
 		_tabs.append(tab)
-	var rule: Control = HdWidgets.rule(_canvas, _art, _k)
-	_put(rule, Rect2(PANEL.position.x + 40.0, RULE_Y, PANEL.size.x - 80.0, 3))
 
 
 func _tab(text: String, size: int) -> Button:
@@ -294,30 +287,31 @@ func _tab(text: String, size: int) -> Button:
 
 
 func _dress_tab(tab: Button, chosen: bool) -> void:
-	var key: String = "tab.selected" if chosen else "tab.idle"
-	if not HdWidgets.has_cut(_art, key):
-		HdWidgets.style_button(tab, _art, &"primary" if chosen else &"quiet", _k)
-		return
-	var style: StyleBoxTexture = HdPaper.nine(_art, key, 0.7, _k)
-	style.set_content_margin_all(0)
-	for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"focus"]:
-		tab.add_theme_stylebox_override(state, style)
+	HdWidgets.dress_action(tab, _art, &"wood" if chosen else &"ivory", ParchmentSkin.type_px(15))
+	tab.add_theme_font_override(&"font", UiSkinHd.font(chosen))
 
 
 func _foot_button() -> Button:
-	var button: Button = Button.new()
+	var button := Button.new()
 	button.name = "CloseHelp"
-	button.text = _text.plain(TextRef.ui("common.back"))
-	button.focus_mode = Control.FOCUS_ALL
-	ParchmentSkin.button(button, _art, "primary", TextFit.font_size(26, _k))
-	button.add_theme_stylebox_override(&"focus", HdKeyCell.frame(_k, 4.0))
+	button.accessibility_name = _text.plain(TextRef.ui("common.back"))
 	_canvas.add_child(button)
-	_put(button, FOOT)
-	if button.size.y < TOUCH:
-		button.position.y -= TOUCH - button.size.y
-		button.size.y = TOUCH
+	HdWidgets.dress_close(button, _art)
+	button.size = button.custom_minimum_size
+	button.position = Vector2(
+		_paper.end.x - UiScale.ui_px(12) - button.size.x, _paper.position.y + UiScale.ui_px(8)
+	)
 	button.pressed.connect(_close)
 	return button
+
+
+func _scroll(parent: Control, id: String) -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = id
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(scroll)
+	FrameScrollController.dress_bar(scroll.get_v_scroll_bar(), _art)
+	return scroll
 
 
 func _pick_page(index: int) -> void:
@@ -343,71 +337,67 @@ func _refresh() -> void:
 	_body_clip.visible = _body.visible
 	match kind:
 		"controls":
-			_body.text = controls_text()
+			_body.text = "" if device == &"touch" else controls_text()
 			_controls_page()
 		"licenses":
 			_long_page()
 		_:
 			_text_page(kind)
-	_lay_units()
-	_lay_units.call_deferred()
+	_progress = (_clip if _clip != null else _body_clip).get_v_scroll_bar()
+	_finger = -1
+	_progress.value = 0
 	_refresh_hints()
 
 
-## 文字页：分区小标题、细线，下面正文（字号 26、行距 1.5）。
 func _text_page(kind: String) -> void:
-	var title: Label = HdWidgets.line(
-		_page_root, _label("tab." + kind), 28, ParchmentSkin.INK, _k, true
-	)
-	title.name = "Section"
-	_put(title, Rect2(TEXT_VIEW.position.x, 286, TEXT_VIEW.size.x, 44))
-	var rule: Control = HdWidgets.rule(_page_root, _art, _k)
-	_put(rule, Rect2(TEXT_VIEW.position.x, 338, TEXT_VIEW.size.x, 3))
 	_body.text = _label(kind)
 	_dress_body(26, 13, 22)
-	_put(_body_clip, TEXT_VIEW)
 
 
-## 许可证页：一句说明，下面是很长的许可全文（小一号字，1280 档仍不低于 16）。
 func _long_page() -> void:
-	var intro: Label = HdWidgets.line(_page_root, _label("licenses"), 24, ParchmentSkin.INK, _k)
-	intro.name = "Intro"
-	TextFit.apply(intro, TextFit.Mode.ELLIPSIS)
-	_put(intro, Rect2(LONG_VIEW.position.x, 276, LONG_VIEW.size.x, 44))
-	var rule: Control = HdWidgets.rule(_page_root, _art, _k)
-	_put(rule, Rect2(LONG_VIEW.position.x, 324, LONG_VIEW.size.x, 2))
-	var whole: String = licenses_text()
-	var head: String = _label("licenses") + "\n"
-	_body.text = whole.trim_prefix(head)
+	_body.text = licenses_text()
 	_dress_body(24, 12, 12)
-	_put(_body_clip, LONG_VIEW)
 
 
 func _dress_body(size: int, line_gap: int, paragraph_gap: int) -> void:
-	_body.add_theme_font_size_override(&"normal_font_size", TextFit.font_size(size, _k))
+	_body_clip.position = _reading_view().position
+	_body_clip.size = _reading_view().size
+	_body.custom_minimum_size.x = _content_width(_body_clip)
+	_body.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_body.size.x = _body.custom_minimum_size.x
+	_body.add_theme_font_size_override(
+		&"normal_font_size", ParchmentSkin.type_px(15 if size == 26 else 14)
+	)
 	_body.add_theme_constant_override(&"line_separation", roundi(line_gap * _k))
 	_body.add_theme_constant_override(&"paragraph_separation", roundi(paragraph_gap * _k))
 
 
 ## 操作页：左上“键位”、右上设备小页签；两栏键位表；下面三段说明。
 func _controls_page() -> void:
-	_clip = Control.new()
-	_clip.name = "Keys"
-	_clip.clip_contents = true
-	_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_page_root.add_child(_clip)
-	_put(_clip, KEYS_VIEW)
+	_clip = _scroll(_page_root, "Keys")
+	_clip.position = _reading_view().position
+	_clip.size = _reading_view().size
 	_keys = Control.new()
 	_keys.name = "Content"
 	_keys.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_clip.add_child(_keys)
-	var wide: float = _clip.size.x
-	var head: float = maxf(DEVICE_TAB.y * _k, TOUCH)
+	_keys.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var wide := _content_width(_clip)
+	var head: float = maxf(DEVICE_TAB.y * _k, UiScale.ui_px(44))
 	var title: Label = HdWidgets.line(_keys, _label("keys"), 26, ParchmentSkin.INK, _k, true)
 	title.position = Vector2(0, 14.0 * _k).round()
 	title.size = Vector2(300.0 * _k, head)
-	var tab_wide: float = DEVICE_TAB.x * _k
-	for index: int in DEVICE_KEYS.size():
+	if UiScale.mobile_layout:
+		title.text = _label("device.touch" if device == &"touch" else "device.controller")
+		if device == &"touch":
+			# 设备名是静态小标题，无需额外撑到按钮热区高度。
+			title.position.y = roundf(4 * _k)
+			title.size.y = DEVICE_TAB.y * _k
+			_touch_rows(wide, title.size.y)
+			_keys.custom_minimum_size = _keys.size
+			return
+	var tab_wide: float = maxf(DEVICE_TAB.x * _k, UiScale.ui_px(100))
+	for index: int in 0 if UiScale.mobile_layout else DEVICE_KEYS.size():
 		var tab: Button = _tab(_label("device." + String(DEVICE_KEYS[index])), 24)
 		tab.name = "Device_" + String(DEVICE_KEYS[index])
 		_keys.add_child(tab)
@@ -439,7 +429,36 @@ func _controls_page() -> void:
 	_units.assign([Vector2(0, head_bottom)])
 	for index: int in per:
 		_units.append(Vector2(rows_top + index * row_tall, rows_top + (index + 1) * row_tall))
-	_keys.size = Vector2(wide, _notes(y, wide) + 4.0 * _k)
+	_keys.custom_minimum_size = Vector2(wide, _notes(y, wide) + 4.0 * _k)
+
+
+## 按任务说明手势，窄屏让说明自然换行，翻页始终以完整任务为单位。
+func _touch_rows(wide: float, head: float) -> void:
+	var y: float = head + 16 * _k
+	var inset: float = 28 * _k
+	var gap: float = (clampf(12 * _k, 8, 12) if UiScale.is_compact() else 20) * _k
+	_units.assign([Vector2(0, y)])
+	for key: String in ["menu", "travel", "city", "number"]:
+		var start: float = y
+		y = _line(0, y, wide, 2, 0.35) + gap
+		var title: Label = HdWidgets.line(
+			_keys, _label(key + ".touch"), 30, ParchmentSkin.INK, _k, true
+		)
+		title.position = Vector2(inset, y)
+		var note: String = key + "_body.touch"
+		if key == "travel" and TravelInput.touch_mode != "tap":
+			note = "travel_" + TravelInput.touch_mode + ".touch"
+		# 先定换行宽度再填字，避免入树时的单行最小宽度撑破裁切区。
+		var body: Label = HdWidgets.line(_keys, "", 28, ParchmentSkin.INK, _k)
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# 宽纸上按比例分栏，单行以约 33 个汉字为限，长手势仍能分两行读完。
+		body.position = Vector2(maxf(272 * _k, wide * 0.26), y).round()
+		body.size.x = floorf(minf(wide - body.position.x - inset, 33 * 28 * _k))
+		body.text = _label(note)
+		body.size.y = body.get_minimum_size().y
+		y = body.position.y + maxf(56 * _k, body.size.y) + gap
+		_units.append(Vector2(start, y))
+	_keys.size = Vector2(wide, y)
 
 
 func _line(x: float, y: float, wide: float, thick: float, alpha: float) -> float:
@@ -538,6 +557,8 @@ func _notes(top: float, wide: float) -> float:
 		["note.number", "note.number_pad" if pad else "note.number_keys"],
 		["note.mouse", "note.mouse_text"],
 	]:
+		if UiScale.mobile_layout and pair[0] == "note.mouse":
+			continue
 		var line_top: float = y
 		_note_line(8.0 * _k, y, name_wide, _label(str(pair[0])), true, line_tall)
 		y = _note_line(
@@ -607,50 +628,25 @@ func _direction_picture() -> Control:
 	return box
 
 
-## 量出当前页的单元（操作页按行与说明段，其余页按文字行），交给铆扣；停在整行上（RC-387）。
-func _lay_units() -> void:
-	if not is_instance_valid(_pager) or not is_inside_tree():
-		return
-	var controls: bool = PAGES[page] == "controls"
-	var units: Array[Vector2] = []
-	var view: Rect2 = KEYS_VIEW
-	var rivets: Array[Vector2] = KEYS_RIVETS
-	if controls:
-		units.assign(_units)
-	else:
-		var long: bool = PAGES[page] == "licenses"
-		view = LONG_VIEW if long else TEXT_VIEW
-		rivets = LONG_RIVETS if long else TEXT_RIVETS
-		_body.position = Vector2.ZERO
-		_body.size = Vector2(view.size.x * _k, 0).round()
-		var count: int = _body.get_line_count()
-		for index: int in count:
-			var bottom: float = (
-				_body.get_line_offset(index + 1)
-				if index + 1 < count
-				else _body.get_content_height()
-			)
-			units.append(Vector2(_body.get_line_offset(index), bottom))
-	_pager.overlap = 0 if controls else 1
-	_pager.place(_origin + rivets[0] * _k, _origin + rivets[1] * _k)
-	_pager.set_units(units, view.size.y * _k)
+## 手机页签为满足触高会撑宽纸面，正文和阅读进度都以实际纸宽为准。
+func _reading_view() -> Rect2:
+	var edge := _paper.grow(-UiScale.ui_px(20))
+	var top := _tabs[0].get_rect().end.y + UiScale.ui_px(10)
+	return Rect2(edge.position.x, top, edge.size.x, edge.end.y - top)
 
 
-func _show_units() -> void:
-	var content: Control = _keys if PAGES[page] == "controls" else _body
-	var clip: Control = _clip if PAGES[page] == "controls" else _body_clip
-	if not is_instance_valid(content) or not is_instance_valid(clip):
-		return
-	content.position.y = -roundf(_pager.offset())
-	clip.size.y = ceilf(_pager.shown_height())
+func _content_width(scroll: ScrollContainer) -> float:
+	return scroll.size.x - scroll.get_v_scroll_bar().custom_minimum_size.x - UiScale.ui_px(8)
 
 
-## 滚轮、上下键：操作页一次一行，长文一次三行。
 func _step(direction: int) -> void:
-	_pager.go(_pager.first + direction * (1 if PAGES[page] == "controls" else LINES))
+	_progress.value += direction * UiScale.ui_px(48)
 
 
-## 许可证这类长文页：翻页键改作整屏翻，换页用左右。
+func _page_scroll(direction: int) -> void:
+	_progress.value += direction * maxf(1, _progress.page - UiScale.ui_px(24))
+
+
 func _whole_screen_keys() -> bool:
 	return PAGES[page] == "licenses"
 
@@ -697,14 +693,44 @@ func _refresh_hints() -> void:
 	_hints.set_device(device)
 	_hints.show_hints(sets)
 	_hints.fit(Rect2(Vector2.ZERO, size), _k)
+	HdWidgets.dress_key_strip(_hints, _art)
+	for words: Label in _hints.find_children("Words", "Label", true, false):
+		words.add_theme_color_override(&"font_color", ParchmentSkin.CREAM)
+		var restore := words.add_theme_color_override.bind(&"font_color", ParchmentSkin.CREAM)
+		var group := words.get_parent_control()
+		if group.name == &"Back" and not group.mouse_exited.is_connected(restore):
+			group.mouse_exited.connect(restore)
 
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
+	# 手指按下时记住当前滚动位置，拖动和松手交给同一滚动区。
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.index == _finger and not touch.pressed:
+			_finger = -1
+		elif (
+			touch.pressed
+			and _finger < 0
+			and (_progress.get_parent() as Control).get_global_rect().has_point(touch.position)
+			and not _progress.get_global_rect().has_point(touch.position)
+		):
+			_finger = touch.index
+			_press_y = touch.position.y
+			_scroll_from = _progress.value
+	elif event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		if _finger == drag.index and absf(_press_y - drag.position.y) >= UiScale.ui_px(6):
+			_progress.value = _scroll_from + _press_y - drag.position.y
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseButton:
 		var click: InputEventMouseButton = event
 		if not click.pressed:
+			return
+		# 触屏模拟的左键仍交给 GUI 拾取，避免按下时切换设备重建操作页。
+		if UiScale.mobile_layout and click.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		set_device(&"mouse")
 		if click.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -739,7 +765,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if GameInputActions.pressed(event, &"app_cancel"):
 		_close()
 	elif paging and _whole_screen_keys():
-		_pager.page(-1 if back else 1)
+		_page_scroll(-1 if back else 1)
 	elif back or forth:
 		if not event.is_echo():
 			turn_page(-1 if back else 1)
@@ -752,8 +778,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		or GameInputActions.pressed(event, &"app_down", true)
 	):
 		_step(-1 if GameInputActions.pressed(event, &"app_up", true) else 1)
-	elif _pager.jump(event):
-		pass
+	elif RivetInput.jump_key(event):
+		var jump := _jump.jump(event)
+		if jump != 0:
+			_progress.value = _progress.max_value if jump > 0 else 0
 	else:
 		return
 	get_viewport().set_input_as_handled()

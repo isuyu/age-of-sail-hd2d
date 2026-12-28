@@ -24,6 +24,7 @@ var _pitch: int = 100
 var _available_height: float = 0.0
 ## 重建后要回到的选项下标；玩家翻页或改选别的档后作废。
 var _restore: int = -1
+var _single_page_load := false
 
 
 func build(spec: SaveMenuSpec, labeler: Callable) -> void:
@@ -53,7 +54,11 @@ func build(spec: SaveMenuSpec, labeler: Callable) -> void:
 	_rows = VBoxContainer.new()
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override("separation", 0)
-	_row_scroll.add_child(_rows)
+	var margin := MarginContainer.new()
+	margin.name = "Gutter"
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_row_scroll.add_child(margin)
+	margin.add_child(_rows)
 	_frame_scroll = FrameScrollController.new()
 	_frame_scroll.name = "FrameScroll"
 	_frame.add_child(_frame_scroll)
@@ -84,7 +89,19 @@ func _resize() -> void:
 	var border: float = _frame.get_theme_stylebox(&"panel").get_minimum_size().y
 	rows_per_page = maxi(1, floori((height - border) / _pitch))
 	_row_scroll.custom_minimum_size = Vector2(44 * UiScale.device_factor, rows_per_page * _pitch)
+	_frame_scroll.use_bar_only = true
 	_frame_scroll.layout(UiScale.factor, _pitch)
+	FrameScrollController.dress_bar(_row_scroll.get_v_scroll_bar(), art)
+	_rows.get_parent_control().add_theme_constant_override(
+		&"margin_right", UiScale.ui_px(ParchmentSkin.GUTTER)
+	)
+	# 短读档列表只显示有文件的槽（含损坏档），保留原始槽号与回答值。
+	var occupied := 0
+	if _spec.id == &"app.load":
+		for status: SaveSlotStatus in _spec.slots:
+			if status.exists or status.valid:
+				occupied += 1
+	_single_page_load = occupied > 0 and occupied <= rows_per_page
 	page = mini(page, page_count() - 1)
 	_render_page()
 
@@ -105,7 +122,7 @@ func refresh_ui_scale() -> void:
 
 
 func page_count() -> int:
-	return maxi(1, ceili(float(_spec.options.size()) / rows_per_page))
+	return 1 if _single_page_load else maxi(1, ceili(float(_spec.options.size()) / rows_per_page))
 
 
 func turn_page(delta: int) -> void:
@@ -142,7 +159,8 @@ func _render_page() -> void:
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.autowrap_mode = TextServer.AUTOWRAP_OFF
 		button.clip_text = true
-		button.disabled = not option.enabled
+		button.visible = not _single_page_load or status.exists or status.valid
+		button.disabled = not option.enabled or not button.visible
 		UiScale.touch_minimum(button, Vector2(44, 100))
 		button.custom_minimum_size.y = _pitch
 		button.focus_mode = Control.FOCUS_NONE if button.disabled else Control.FOCUS_ALL
@@ -159,14 +177,17 @@ func _render_page() -> void:
 		button.gui_input.connect(_button_input)
 		_rows.add_child(button)
 		_all_buttons.append(button)
-	_rows.custom_minimum_size.y = page_count() * rows_per_page * _pitch
+	# 读档只按实际行高滚动，末页不足一页时不补空行。
+	_rows.custom_minimum_size.y = (
+		0 if _spec.id == &"app.load" else page_count() * rows_per_page * _pitch
+	)
 	var restore: Button = (
 		_all_buttons[_restore]
 		if _restore >= 0 and _restore < _all_buttons.size() and not _all_buttons[_restore].disabled
 		else null
 	)
 	if restore != null:
-		page = floori(float(_restore) / rows_per_page)
+		page = 0 if _single_page_load else floori(float(_restore) / rows_per_page)
 	_sync_buttons()
 	_row_scroll.scroll_vertical = page * rows_per_page * _pitch
 	if restore != null:
@@ -254,7 +275,7 @@ func handle_event(event: InputEvent) -> bool:
 			var index: int = available.find(get_viewport().gui_get_focus_owner())
 			var next: int = (
 				posmod(index + delta, available.size())
-				if _all_buttons.size() <= rows_per_page
+				if page_count() == 1
 				else clampi(index + delta, 0, available.size() - 1)
 			)
 			available[next].grab_focus()
@@ -270,6 +291,12 @@ func handle_event(event: InputEvent) -> bool:
 ## 与ListPanel相同：buttons仅为兼容页视图，所有实际行始终留在共用滚动内容中。
 func _sync_buttons() -> void:
 	buttons.clear()
+	if _single_page_load:
+		page = 0
+		for row: Button in _all_buttons:
+			if row.visible:
+				buttons.append(row)
+		return
 	for index: int in range(
 		page * rows_per_page, mini((page + 1) * rows_per_page, _all_buttons.size())
 	):

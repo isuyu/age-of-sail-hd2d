@@ -130,3 +130,22 @@ func _options() -> Array[MenuOption]:
 	var options: Array[MenuOption] = []
 	options.append(MenuOption.make(0, TextRef.ui("common.yes")))
 	return options
+
+
+## 关窗与返回标题不同，不回答遣散剩员的问句，也不能重新取已废弃的船队。
+func test_quit_during_reassign_confirmation() -> void:
+	var ctx: FlowContext = _main.session.ctx
+	var pool: CrewRules = CrewRules.new(4, 60)
+	var run: Callable = func() -> void:
+		await CrewAssignFlow.run_reassign(ctx, ctx.services.fleet, pool)
+		_done = true
+	run.call()
+	assert_eq(_main.ui.menu_id, &"fleet.crew.ship")
+	_main.ui.submit(Choice.cancel())
+	assert_eq(_main.ui._kind, &"confirm")
+	_main.session.abandon_for_quit()
+	_main.ui.release_for_quit()
+	await wait_process_frames(2)
+	assert_true(_done)
+	assert_false(_main.ui.active)
+	assert_eq(pool.people, 4)

@@ -12,8 +12,8 @@ const MENUS: Array[StringName] = [&"world.village", &"world.land"]
 const DISCOVERY: StringName = &"world.discovery_card"
 ## 用居中发现物卡画的发现物详情：海上登陆发现，以及 A3 酒-11 女侍讲述见闻（分镜 4.7“居中出发现物卡（现有）”）。
 const DISCOVERY_CARDS: Array[StringName] = [DISCOVERY, &"pub.waitress.discovery"]
-## 面板里点出的确认卡问句：赠礼、出航（卡片版一句问句）；掠夺用原文 436。
-const PANEL_ASKS: Array[StringName] = [&"ui:sea.gift.ask", &"ui:sea.depart.ask"]
+## 面板里点出的确认卡问句：出航（卡片版一句问句）；掠夺用原文 436。
+const PANEL_ASKS: Array[StringName] = [&"ui:sea.depart.ask"]
 const PLUNDER: int = 436
 ## 补水选船菜单（帧 19）：画成一张表，各船数量定好后逐船交回。
 const WATER_MENU: StringName = &"world.water.ship"
@@ -137,12 +137,34 @@ func _init() -> void:
 func _ready() -> void:
 	UiScale.listen(_place)
 	panel.resized.connect(_place)
+	note.minimum_size_changed.connect(_place, CONNECT_DEFERRED)
 	card.resized.connect(_place)
 	water.resized.connect(_place)
 	water.confirmed.connect(_water_confirmed)
 	water.cancelled.connect(func() -> void: host.submit(Choice.cancel()))
 	if host != null:
 		host.confirm_card.visibility_changed.connect(_card_toggled)
+		host.answered.connect(_water_answered)
+	visibility_changed.connect(_clear_transient)
+
+
+## 退出会话只发 answered。普通提交则先收父面板，确认后的逐船队列仍由流程依次取走。
+func _water_answered(_choice: Choice) -> void:
+	if visible and _menu != null and _menu.id == WATER_MENU:
+		hide()
+
+
+func _clear_transient() -> void:
+	if not visible:
+		water.hide()
+		_clear_gain()
+
+
+func _clear_gain() -> void:
+	if is_instance_valid(gain):
+		gain.hide()
+		gain.queue_free()
+	gain = null
 
 
 ## 规则层事件：登陆菜单打开前报村落与友好度。
@@ -245,6 +267,7 @@ func showing_card() -> bool:
 ## 补水表（帧 19）：第一次打开建表，面板留在后面（“搜索”钮保持按下）；确定后规则层每问一次船，
 ## 就交回队列里的下一条（数量放在 Choice.text），交完再问时取消，流程回到登陆菜单。
 func _present_water(menu: MenuSpec) -> void:
+	_clear_gain()
 	if not _water_queue.is_empty() or _water_done:
 		var answer: Choice = Choice.cancel()
 		if not _water_queue.is_empty():
@@ -271,7 +294,10 @@ func _present_water(menu: MenuSpec) -> void:
 	water.show()
 	card.hide()
 	reveal.hide()
-	dim.hide()
+	dim.visible = UiScale.mobile_layout
+	if UiScale.mobile_layout:
+		panel.hide()
+		title.hide()
 	for button: Button in buttons:
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		button.focus_mode = Control.FOCUS_NONE
@@ -330,6 +356,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _show_discovery(found: InfoPanelSpec) -> void:
+	water.hide()
+	_hold(false)
 	var texts: Dictionary = {
 		"kicker": host.label(TextRef.ui("sea.discovery.kicker")),
 		"name": host.label(found.title) if found.title != null else "",
@@ -342,9 +370,7 @@ func _show_discovery(found: InfoPanelSpec) -> void:
 			texts["body"] = host.label(value)
 	panel.hide()
 	title.hide()
-	if is_instance_valid(gain):
-		gain.queue_free()
-	gain = null
+	_clear_gain()
 	var wide: Texture2D = HdLandmarkReveal.picture_for(InfoWindow.art, found.discovery_id)
 	if wide != null:
 		# RC-319：名胜铺满全屏，不出羊皮纸卡。
@@ -374,30 +400,38 @@ func _build(menu: MenuSpec) -> void:
 	_commands.clear()
 	var art: ArtResolver = HdMenuLayout.art
 	var k: float = _k()
-	var paper: StyleBoxTexture = HdPaper.panel(art, k, PAD)
+	var mobile: bool = UiScale.mobile_layout
+	var paper: StyleBoxTexture = HdPaper.panel(art, k, Vector2(36, 38) if mobile else PAD)
 	# 顶上骑着卷轴标题：头条让到卷轴下面。
-	paper.content_margin_top = (TITLE_HEIGHT * 0.5 + 12) * k
+	paper.content_margin_top = (TITLE_HEIGHT * 0.5 + (22 if mobile else 12)) * k
 	panel.add_theme_stylebox_override(&"panel", paper)
 	var column: VBoxContainer = panel.get_child(0) as VBoxContainer
-	column.add_theme_constant_override(&"separation", roundi(14 * k))
+	column.add_theme_constant_override(&"separation", roundi((22 if mobile else 14) * k))
 	var top: HBoxContainer = head.get_parent() as HBoxContainer
 	top.add_theme_constant_override(&"separation", roundi(10 * k))
-	var vertical: bool = _vertical()
+	# 横屏手机可用高度不足五个触点加标题，改用与村落共用的一排指令。
+	var vertical: bool = _vertical() and not (mobile and UiScale.is_compact())
 	_columned = vertical
 	_row.visible = not vertical
 	_list.visible = vertical
-	note.visible = not vertical
+	note.visible = village
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if mobile else TextServer.AUTOWRAP_OFF
+	note.clip_text = not mobile
+	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	note.custom_minimum_size.y = ceilf(42 * k) if mobile else 0.0
 	_list.add_theme_constant_override(&"separation", roundi(ROW_GAP * k))
-	var heading: String = "sea.landing.spring" if vertical and spring else "menu." + String(menu.id)
+	var heading: String = (
+		"sea.landing.spring" if _vertical() and spring else "menu." + String(menu.id)
+	)
 	title.text = host.label(TextRef.ui(heading))
-	ParchmentSkin.text(title, ParchmentSkin.INK, TextFit.font_size(TITLE_SIZE, k), true)
+	ParchmentSkin.text(title, ParchmentSkin.INK, _font(TITLE_SIZE, k), true)
 	if HdWidgets.has_cut(art, "panel.title_scroll"):
 		title.add_theme_stylebox_override(&"normal", HdPaper.scroll(art, k))
 	head_icon.texture = UiSkinHd.icon_or_blank(art, "facility.lodge" if village else "status.water")
 	head_icon.custom_minimum_size = Vector2(HEAD_ICON, HEAD_ICON) * k
 	head.text = _head_text()
-	ParchmentSkin.text(head, ParchmentSkin.INK, TextFit.font_size(HEAD_SIZE, k), true)
-	ParchmentSkin.text(note, ParchmentSkin.MUTED, TextFit.font_size(NOTE_SIZE, k))
+	ParchmentSkin.text(head, ParchmentSkin.INK, _font(HEAD_SIZE, k), true)
+	ParchmentSkin.text(note, ParchmentSkin.MUTED, _font(26 if mobile else NOTE_SIZE, k))
 	_row.add_theme_constant_override(&"separation", roundi(GAP * k))
 	for index: int in menu.options.size():
 		var option: MenuOption = menu.options[index]
@@ -408,6 +442,11 @@ func _build(menu: MenuSpec) -> void:
 		button.text = UiSkinHd.tighten(host.label(option.label))
 		button.disabled = not option.enabled
 		button.custom_minimum_size = (ROW if vertical else BUTTON) * k
+		if mobile:
+			var hit: float = ceilf(44 * UiScale.device_factor)
+			button.custom_minimum_size = Vector2(
+				maxf(hit, (272 if vertical else 184) * k), maxf(hit, 68 * k)
+			)
 		if vertical:
 			_dress_row(button, art, k)
 		else:
@@ -419,9 +458,14 @@ func _build(menu: MenuSpec) -> void:
 		button.focus_entered.connect(_noted.bind(index))
 		(_list if vertical else _row).add_child(button)
 		buttons.append(button)
-	if not buttons.is_empty():
-		buttons[0].grab_focus.call_deferred()
-		_noted(0)
+	if mobile and village:
+		# 首次布置时说明没有宽度，先按指令行排字，避免误判为一字一行。
+		note.size.x = _row.get_combined_minimum_size().x
+	for index: int in buttons.size():
+		if not buttons[index].disabled:
+			buttons[index].grab_focus.call_deferred()
+			_noted(index)
+			break
 	_show_gain(art, k)
 
 
@@ -441,7 +485,7 @@ func _dress(button: Button, art: ArtResolver, k: float) -> void:
 		var down: StyleBoxTexture = ParchmentSkin.box(art, "primary.pressed")
 		down.set_content_margin_all(roundi(8 * k))
 		button.add_theme_stylebox_override(state, down)
-	button.add_theme_font_size_override(&"font_size", TextFit.font_size(BUTTON_SIZE, k))
+	button.add_theme_font_size_override(&"font_size", _font(BUTTON_SIZE, k))
 	button.add_theme_constant_override(&"h_separation", roundi(14 * k))
 	button.add_theme_constant_override(&"icon_max_width", roundi(BUTTON_ICON * k))
 	button.focus_mode = Control.FOCUS_ALL
@@ -474,7 +518,7 @@ func _dress_row(button: Button, art: ArtResolver, k: float) -> void:
 	]:
 		button.add_theme_color_override(color, ParchmentSkin.INK)
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.add_theme_font_size_override(&"font_size", TextFit.font_size(BUTTON_SIZE, k))
+	button.add_theme_font_size_override(&"font_size", _font(BUTTON_SIZE, k))
 	button.add_theme_constant_override(&"h_separation", roundi(14 * k))
 	button.add_theme_constant_override(&"icon_max_width", roundi(BUTTON_ICON * k))
 	button.focus_mode = Control.FOCUS_ALL
@@ -500,8 +544,7 @@ func _noted(index: int) -> void:
 	var command: String = String(_commands[index])
 	if command == "search" and not village:
 		command = "water"
-	var args: Array = [SupplyRules.shown(ExploreRules.GIFT_FOOD)] if command == "gift" else []
-	note.text = UiSkinHd.tighten(host.label(TextRef.ui("sea.landing.note." + command, args)))
+	note.text = UiSkinHd.tighten(host.label(TextRef.ui("sea.landing.note." + command)))
 
 
 func _head_text() -> String:
@@ -514,14 +557,15 @@ func _head_text() -> String:
 
 ## 友好度刚涨：面板上方浮出“友好度 +N ▲”纸签，过一会儿自己收。
 func _show_gain(art: ArtResolver, k: float) -> void:
-	if is_instance_valid(gain):
-		gain.queue_free()
-	gain = null
+	_clear_gain()
 	if not village or friendship <= _shown:
 		return
 	var text: String = host.label(TextRef.ui("sea.landing.friendship_gain", [friendship - _shown]))
 	gain = HdWidgets.tag(self, art, text, &"paper", k)
 	gain.name = "Gain"
+	if UiScale.mobile_layout:
+		for node: Node in gain.find_children("*", "Label", true, false):
+			(node as Label).add_theme_font_size_override(&"font_size", _font(24, k))
 	# 到时自己收：补间挂在纸签本身，纸签先被换掉或随界面释放时补间一起没了，不会再回调。
 	# 不用 SceneTree 计时器加 lambda 捕获节点：节点先释放时引擎在调用前报
 	# “Lambda capture at index 0 was freed”，is_instance_valid 拦不住（结局过场用例偶发失败的来源）。
@@ -535,15 +579,26 @@ func _place() -> void:
 	if not is_inside_tree() or not visible:
 		return
 	var k: float = _k()
-	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport().get_visible_rect().size)
 	if card.visible:
 		card.reset_size()
 		card.position = safe.position + ((safe.size - card.size) * 0.5).max(Vector2.ZERO)
+		return
+	if UiScale.mobile_layout and water.visible:
+		# 补水独占输入，避开横屏手机上上下堆叠的两层指令。
+		water.reset_size()
+		water.position = (
+			(safe.get_center() - water.size * 0.5 + Vector2.DOWN * TITLE_HEIGHT * k * 0.25).round()
+		)
 		return
 	panel.reset_size()
 	var vertical: bool = _columned
 	var bottom: float = (LAND_BOTTOM if vertical else BOTTOM) * k
 	var x: float = minf(safe.position.x + LEFT * k, safe.end.x - panel.size.x)
+	if UiScale.mobile_layout:
+		# 留出海上舰队条和系统手势区，保留面板上方的海岸视野。
+		bottom = ceilf(maxf(safe.size.y * 0.11, 44 * UiScale.device_factor + 20 * k))
+		x = safe.get_center().x - panel.size.x * 0.5
 	panel.position = Vector2(maxf(x, safe.position.x), safe.end.y - bottom - panel.size.y)
 	title.reset_size()
 	var width: float = title.get_combined_minimum_size().x
@@ -552,6 +607,11 @@ func _place() -> void:
 	if is_instance_valid(gain):
 		gain.reset_size()
 		gain.position = panel.position + Vector2(220 * k, -(TITLE_HEIGHT * 0.5 + 44) * k)
+		if UiScale.mobile_layout:
+			gain.position = Vector2(
+				roundf(panel.get_rect().get_center().x - gain.size.x * 0.5),
+				title.position.y - gain.size.y - 8 * k
+			)
 	if water.visible and vertical:
 		# 帧 19（主导 11-21 定）：补水表贴在竖排菜单右侧、同一底边。
 		water.reset_size()
@@ -568,5 +628,18 @@ func _place() -> void:
 		)
 
 
+static func _font(design: int, k: float) -> int:
+	var px: int = TextFit.font_size(design, k)
+	return maxi(px, ceili(12 * UiScale.device_factor)) if UiScale.mobile_layout else px
+
+
 func _k() -> float:
-	return UiScale.factor / 1.5
+	var k: float = UiScale.factor / 1.5
+	if UiScale.mobile_layout and is_inside_tree():
+		var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+		# 约束五枚指令及纸边的总宽。独立发现物卡维持原布局。
+		if _menu != null and (_menu.id in MENUS or _menu.id == WATER_MENU):
+			k = maxf(k, UiScale.device_factor * (0.34 if UiScale.is_compact() else 0.46))
+			return minf(k, minf(safe.size.x / 1320, safe.size.y / 830))
+		k = minf(k, minf(safe.size.x / 1200, safe.size.y / 830))
+	return k

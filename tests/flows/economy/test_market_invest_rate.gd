@@ -142,7 +142,7 @@ func test_invest_prompt_and_result_text() -> void:
 	assert_true(_plain(asked).ends_with("\n本港工业 770，金额单位：金币"), asked)
 	var reply: TextRef = TextRef.ui("common.yes")
 	var shown: String = text.format(MarketInvestFlow.done(reply, 1, 1001)).text
-	assert_true(_plain(shown).ends_with("\n已投资 1 金币，本港累计 1,001 / 50,000。"), shown)
+	assert_true(_plain(shown).ends_with("\n已投资 1 金币，本港本月累计 1,001 / 50,000。"), shown)
 
 
 func _plain(value: String) -> String:
@@ -192,13 +192,13 @@ func test_cancelled_investment_and_refusal_never_commit() -> void:
 	assert_eq(ctx.state.to_dict(), before)
 	assert_eq(_input.remaining(), 0)
 	# 中文2A2B6：首都MESSAGE2，已投资满50000 MESSAGE7，都不进输入。
-	ctx = _context([{"expect": "show_text:dos-zh:MESSAGE.DAT:byte:00000822"}])
+	ctx = _context([{"expect": "show_text:ui:market.invest_refused"}])
 	ctx.state.nations[0].capital_port_id = 0
 	before = ctx.state.to_dict()
 	await ctx.services.economy.run_facility_command(ctx, &"market", &"invest", 0)
 	assert_eq(ctx.state.to_dict(), before)
 	assert_eq(_input.remaining(), 0)
-	ctx = _context([{"expect": "show_text:dos-zh:MESSAGE.DAT:byte:0000086F"}])
+	ctx = _context([{"expect": "show_text:ui:market.invest_full"}])
 	ctx.state.ports[0].commerce_investment = 50000
 	before = ctx.state.to_dict()
 	await ctx.services.economy.run_facility_command(ctx, &"market", &"invest", 0)
@@ -344,3 +344,40 @@ func test_investment_without_control_change_has_no_ally_hint() -> void:
 	ctx.state.port_locations[0].nation_id = 0
 	await MarketInvestFlow.run(ctx, 0)
 	assert_eq(_input.remaining(), 0, "本来就是本国港，不再提示")
+
+
+## ACC-M06-TRADE-C36
+func test_buy_tax_note_tracks_permit_and_live_controller() -> void:
+	var ctx: FlowContext = _context()
+	var rows: Array = ctx.data.rows_for_test(&"items")
+	rows[35]["permit_nation_id"] = 0
+	rows[36]["permit_nation_id"] = 1
+	var bag: Array[int] = ctx.state.party.item_ids
+	bag.fill(-1)
+	var desk := TradeDeskSpec.start(&"market_buy")
+	TradeDeskRows.market_buy(ctx, 0, desk)
+	assert_eq(desk.note[0].id, &"ui:trade.need_permit")
+	var required: TextRef = desk.note[0].args[0]
+	var spain: TextRef = CombatText.nation(1)
+	assert_eq(required.id, spain.id)
+	bag[0] = 36
+	TradeDeskRows.market_buy(ctx, 0, desk)
+	assert_eq(desk.note[0].id, &"ui:trade.exempt")
+	assert_true(ctx.services.economy.has_permit(0))
+	bag[0] = 35
+	TradeDeskRows.market_buy(ctx, 0, desk)
+	assert_eq(desk.note[0].id, &"ui:trade.need_permit")
+	assert_false(ctx.services.economy.has_permit(0))
+	assert_true(ctx.services.economy.invest_commerce(0, 400))
+	assert_eq(ctx.state.port(0).support[0], 74)
+	TradeDeskRows.market_buy(ctx, 0, desk)
+	assert_eq(desk.note[0].id, &"ui:trade.neutral")
+	assert_false(ctx.services.economy.has_permit(0))
+	assert_true(ctx.services.economy.invest_commerce(0, 100))
+	assert_eq(ctx.state.port(0).support[0], 75)
+	TradeDeskRows.market_buy(ctx, 0, desk)
+	assert_eq(desk.note[0].id, &"ui:trade.exempt")
+	var controller: TextRef = desk.note[0].args[0]
+	var portugal: TextRef = CombatText.nation(0)
+	assert_eq(controller.id, portugal.id)
+	assert_true(ctx.services.economy.has_permit(0))

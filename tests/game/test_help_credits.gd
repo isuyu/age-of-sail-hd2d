@@ -24,7 +24,7 @@ func test_credits_page_shows_engine_font_and_soundfont_acknowledgements() -> voi
 	for locale: String in ["zh_Hans", "zh_Hant"]:
 		var help: ModernHelp = _open(locale)
 		help.turn_page(ModernHelp.PAGES.find("credits"))
-		for token: String in ["Godot Engine", "Fusion Pixel Font", "MuseScore_General"]:
+		for token: String in ["Godot Engine", "Fusion Pixel Font", "MuseScore_General", "霓虹回路"]:
 			assert_string_contains(help._body.text, token, "%s 致谢页" % locale)
 		for line: String in CREDITS:
 			assert_string_contains(help._body.text, line, "%s 原样保留音色库致谢" % locale)

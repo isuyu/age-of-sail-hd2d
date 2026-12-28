@@ -89,6 +89,7 @@ func test_select_empty_then_view_detail_then_cancel() -> void:
 	assert_eq(first.port_names.size(), 1)
 	assert_eq(first.port_names[0].id, StringName(location.name_text_id))
 	assert_eq(first.port_custom, [location.custom_name] as Array[String])
+	assert_eq(first.port_emblems, [PortInfoCard.emblem(location.nation_id)] as Array[StringName])
 	var retry: SeaChartSpec = ui.menus[1]
 	assert_eq(retry.cell, Vector2i(5, 6), "四格都没测绘：静默回选择器，光标退回上一次的单元")
 	var detail: SeaChartSpec = ui.menus[2]

@@ -119,6 +119,24 @@ static func auto_captain_candidates(state: GameState) -> Array[int]:
 	return result
 
 
+## DEC-03：只在新船落位时优先待命伙伴。俘船和剧情赠船沿用主角前置；
+## 不改变离队劝阻共用的候选表、重复槽或名册顺序。
+static func new_ship_captain(state: GameState, hero_first: bool = false) -> Person:
+	var ids: Array[int] = auto_captain_candidates(state) if hero_first else state.party.person_ids
+	var fallback: Person
+	for id: int in ids:
+		var person: Person = state.person(id)
+		if person == null:
+			continue
+		if hero_first and id == state.player.hero_id:
+			return person
+		if person.post == Person.Post.UNASSIGNED:
+			return person
+		if fallback == null and person.post > Person.Post.CAPTAIN:
+			fallback = person
+	return fallback
+
+
 ## 通用发言者（EN 0:8F64）：岗位优先序3、4、5、2、6，各取名册首个匹配；
 ## 无匹配取最后一个非空槽，空名册返回-1。出处：economy-facilities
 ## upstream/game-details/buildings.md「Crew spokesmen」（0:8ED9查表）。

@@ -12,6 +12,7 @@ signal turned
 
 ## 铆扣触点高（1920 设计值的 2/3 档也不低于它）。
 const HOT: float = 44.0
+const SWIPE_THRESHOLD_PT: float = 36.0
 ## 页数到这么多才写页码（如许可证全文）。
 const COUNTED: int = 100
 
@@ -25,6 +26,8 @@ var down: FacilityScrollHint
 ## 页码“当前／总数”，写在下沿铆扣右边；writer 由宿主给：func(当前: int, 总数: int) -> String，没给不写。
 var count: Label
 var writer: Callable
+## 宿主有弹窗时可暂时关闭滑动；起手和实际翻页都要通过。
+var swipe_gate: Callable
 var _units: Array[Vector2] = []
 var _view: float = 1.0
 var _art: ArtResolver
@@ -34,6 +37,12 @@ var _down_at: Vector2 = Vector2.ZERO
 var _starts: Array[int] = []
 ## 跳首末、按住连翻的判定（与整行列表共用）。
 var _keys: RivetInput = RivetInput.new()
+var _swipe_target: Control
+var _swipe_start: Vector2
+var _finger: int = -1
+var _touches: Array[int] = []
+var _swiped_touch: int = -1
+var _eat_mouse_release: bool = false
 
 
 static func make(art: ArtResolver, k: float) -> RivetPager:
@@ -56,6 +65,10 @@ static func make(art: ArtResolver, k: float) -> RivetPager:
 	pager.count.name = "Pages"
 	pager.count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return pager
+
+
+func _ready() -> void:
+	set_process_input(is_instance_valid(_swipe_target))
 
 
 ## 两颗铆扣中心（本节点坐标，像素）。
@@ -175,6 +188,111 @@ func jump(event: InputEvent) -> bool:
 	return true
 
 
+## 宿主可指定内容裁剪区，传 null 解绑。只接管已越过阈值的单指纵向拖动。
+func bind_swipe(target: Control) -> void:
+	_swipe_target = target
+	_clear_swipe()
+	set_process_input(target != null)
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_EXIT_TREE:
+			_clear_swipe()
+		NOTIFICATION_VISIBILITY_CHANGED:
+			if not is_visible_in_tree():
+				_clear_swipe()
+
+
+func _clear_swipe() -> void:
+	_finger = -1
+	_touches.clear()
+	_swiped_touch = -1
+	_eat_mouse_release = false
+
+
+func _swipe_allowed() -> bool:
+	return (
+		is_instance_valid(_swipe_target)
+		and _swipe_target.is_visible_in_tree()
+		and is_visible_in_tree()
+		and overflowing()
+		and (swipe_gate.is_null() or (swipe_gate.is_valid() and swipe_gate.call() == true))
+	)
+
+
+static func swipe_direction(distance: Vector2, device_factor: float) -> int:
+	if not distance.is_finite() or not is_finite(device_factor):
+		return 0
+	var threshold: float = SWIPE_THRESHOLD_PT * maxf(1.0, device_factor)
+	if absf(distance.y) <= threshold or absf(distance.y) <= absf(distance.x):
+		return 0
+	return 1 if distance.y < 0 else -1
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
+		var mouse: InputEventMouseButton = event as InputEventMouseButton
+		if mouse.button_index == MOUSE_BUTTON_LEFT:
+			if _eat_mouse_release and not mouse.pressed:
+				get_viewport().set_input_as_handled()
+			_eat_mouse_release = false
+	elif event is InputEventScreenTouch:
+		_track_finger(event as InputEventScreenTouch)
+	elif event is InputEventScreenDrag:
+		_drag_finger(event as InputEventScreenDrag)
+
+
+func _drag_finger(drag: InputEventScreenDrag) -> void:
+	if drag.index == _swiped_touch:
+		get_viewport().set_input_as_handled()
+		return
+	if drag.index != _finger:
+		return
+	if not _swipe_allowed():
+		_finger = -1
+		return
+	var direction: int = swipe_direction(drag.position - _swipe_start, UiScale.device_factor)
+	if direction == 0:
+		return
+	_finger = -1
+	# 首末页的越界滑动也要取消行按钮的按下态，吞掉随后到来的触摸和模拟鼠标释放。
+	_swiped_touch = drag.index
+	_eat_mouse_release = true
+	get_viewport().set_input_as_handled()
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	if focus == _swipe_target or (focus != null and _swipe_target.is_ancestor_of(focus)):
+		focus.release_focus()
+	_swipe_target.propagate_notification(Control.NOTIFICATION_SCROLL_BEGIN)
+	_swipe_target.propagate_notification(Control.NOTIFICATION_SCROLL_END)
+	if (direction > 0 and can_on()) or (direction < 0 and can_back()):
+		page(direction)
+		turned.emit()
+
+
+func _track_finger(finger: InputEventScreenTouch) -> void:
+	# 第二指按下即取消，松手、系统取消或翻过一页后都须重新起手。
+	_finger = -1
+	if not finger.pressed or finger.canceled:
+		_touches.erase(finger.index)
+		if _swiped_touch == finger.index:
+			_swiped_touch = -1
+			get_viewport().set_input_as_handled()
+		return
+	if not _touches.has(finger.index):
+		_touches.append(finger.index)
+	if _touches.size() != 1:
+		return
+	_eat_mouse_release = false
+	if not _swipe_allowed():
+		return
+	var inverse: Transform2D = _swipe_target.get_global_transform_with_canvas().affine_inverse()
+	var local: Vector2 = inverse * finger.position
+	if Rect2(Vector2.ZERO, _swipe_target.size).has_point(local):
+		_finger = finger.index
+		_swipe_start = finger.position
+
+
 func _process(delta: float) -> void:
 	if up == null:
 		return
@@ -195,16 +313,33 @@ func _refresh() -> void:
 		return
 	# 触点往列表外偏（上沿那颗向上、下沿那颗向下），不压住列表里的行；贴图中心不动。
 	var hot: float = maxf(HOT, HOT * _k)
+	var wide: float = hot * 4.0
+	var safe: Rect2
+	var touch: bool = UiScale.touch_probe.call()
+	if touch:
+		hot = maxf(hot, UiScale.target())
+		wide = maxf(wide, hot)
+		if is_inside_tree():
+			var viewport: Vector2 = get_viewport().get_visible_rect().size
+			var inverse: Transform2D = get_global_transform_with_canvas().affine_inverse()
+			safe = inverse * DisplayLayout.control_safe_rect(viewport)
 	var half: float = FacilityScrollHint.SLOT_SIZE.y * 1.5 * _k * 0.5
 	for hint: FacilityScrollHint in [up, down]:
 		var below: bool = hint == down
 		var at: Vector2 = _down_at if below else _up_at
-		var wide: float = hot * 4.0
 		var top: float = at.y - half if below or inward else at.y + half - hot
+		var height: float = hot
+		if safe.has_area():
+			# 外侧空间不足时裁掉越界的透明部分，内沿与贴图位置保持不变。
+			var bottom: float = minf(top + hot, safe.end.y)
+			top = maxf(top, safe.position.y)
+			height = maxf(0.0, bottom - top)
+		else:
+			top = roundf(top)
 		hint.visible = overflowing()
 		hint.project(
 			_art,
-			Rect2(Vector2(at.x - wide * 0.5, top).round(), Vector2(wide, hot)),
+			Rect2(roundf(at.x - wide * 0.5), top, wide, height),
 			1.5 * _k,
 			can_on() if below else can_back(),
 			at

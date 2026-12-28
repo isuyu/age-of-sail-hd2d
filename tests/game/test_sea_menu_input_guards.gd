@@ -40,7 +40,7 @@ func _at_sea(enable_idle: bool = false, delay: int = 1, custom_clock: SeaClock =
 	_run_sea()
 	var elapsed: float = 0.0
 	while elapsed < 20.0:
-		if main.interaction.is_waiting_step_input():
+		if main.interaction.is_waiting_step_input() and not view.is_building():
 			return true
 		await get_tree().process_frame
 		elapsed += get_process_delta_time()
@@ -166,6 +166,9 @@ func test_r2_sea_menu_pauses_idle_and_autopilot_timers_without_catchup() -> void
 	var view: Hd2dSeaView = main.presentation.view as Hd2dSeaView
 	var hud: GameHud = main.presentation.hud
 	var tick0: int = session.ctx.state.calendar.tick
+	clock.advance(120.0)
+	await wait_process_frames(3)
+	assert_eq(session.ctx.state.calendar.tick, tick0, "出港待命不空转")
 	# 打开命令列：推进远超多个漂航周期（2.0 秒）均不得走航步。
 	await _push_axis(JOY_AXIS_TRIGGER_LEFT, 0.95)
 	await _push_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
@@ -186,13 +189,21 @@ func test_r2_sea_menu_pauses_idle_and_autopilot_timers_without_catchup() -> void
 	clock.advance(0.6)
 	await wait_process_frames(4)
 	assert_eq(session.ctx.state.calendar.tick, tick0, "命令列展开期间自动航行同样暂停")
-	session.ctx.state.voyage.auto_navigation = false
-	# 收起后重新计时：只推进 0.1 秒不应立即触发（满周期 0.5 秒才触发）。
+	# 自动航行收栏也要等满新周期，不能因自动航行特判立即交一步。
 	await _push_key(KEY_ESCAPE)
 	assert_false(hud.sea_menu.open)
 	clock.advance(0.1)
 	await wait_process_frames(3)
 	assert_eq(session.ctx.state.calendar.tick, tick0, "收列后重新计时，不追补列内经过的时间")
+	session.ctx.state.voyage.auto_navigation = false
+	await _push_axis(JOY_AXIS_TRIGGER_LEFT, 0.95)
+	await _push_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	assert_true(hud.sea_menu.open)
+	await _push_key(KEY_ESCAPE)
+	assert_false(hud.sea_menu.open)
+	clock.advance(0.1)
+	await wait_process_frames(3)
+	assert_eq(session.ctx.state.calendar.tick, tick0, "漂航与自动航行收列后的起步等待相同")
 	clock.advance(0.5)
 	await wait_process_frames(6)
 	assert_gt(session.ctx.state.calendar.tick, tick0, "满新漂航周期后恢复正常漂航")

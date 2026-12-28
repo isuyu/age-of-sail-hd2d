@@ -24,9 +24,9 @@ const AMMUNITION_WARN: int = 10
 const HEALTH_WARN: int = 40
 
 const ARROWS: String = "↑↗→↘↓↙←↖"
-const OPPOSING := Color("9e2f24")
-const HELPING := Color("28624b")
-const NEUTRAL := Color("2c1d10")
+const OPPOSING := Color("ff6b5a")
+const HELPING := Color("5ce0a8")
+const NEUTRAL := Color("f4e7c8")
 
 
 static func reading(direction: int, strength: int) -> String:

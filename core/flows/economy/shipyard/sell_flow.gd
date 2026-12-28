@@ -11,7 +11,8 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 	# 只剩一艘时 208 句不收起旧名单，先说完 208、回到造船厂菜单再发。
 	var sold: Dictionary = {}
 	var cursor: MenuSpec.Cursor = MenuSpec.Cursor.new()
-	while true:
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
 		var active: Array[FleetShip] = SupplyRules.active(ctx.state)
 		if active.size() <= 1:
 			if active.size() == 1:
@@ -28,7 +29,7 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 		if choice.cancelled:
 			return FlowResult.make(FlowResult.Kind.CANCELLED)
 		sold = await _sell_one(ctx, choice.value, port_id)
-	return FlowResult.make()
+	return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 
 
 ## 发上一笔卖船的成交通知（只通知）；没有成交时不发。
@@ -66,6 +67,7 @@ static func _sell_one(ctx: FlowContext, uid: int, port_id: int) -> Dictionary:
 	var replacement: int = -1
 	if hero_ship:
 		# A3 船-11（定稿帧 22，用户 11-21 批）：卖的是旗舰时，确认前先选新旗舰；取消回选船。
+		await ShipyardUi.message(ctx, 210)
 		var choice: Choice = await ShipyardUi.pick_ship(ctx, &"shipyard.sell.flagship", uid)
 		if choice.cancelled:
 			return {}

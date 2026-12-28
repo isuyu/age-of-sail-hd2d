@@ -150,6 +150,8 @@ static func button(
 
 
 static func style_button(target: Button, art: ArtResolver, kind: StringName, k: float) -> void:
+	if UiScale.mobile_layout and target.is_inside_tree():
+		MenuPress.watch_prompt(target)
 	var size: int = TextFit.font_size(30 if kind != &"quiet" else 26, k)
 	var parchment: String = {&"primary": "primary", &"quiet": "quiet"}.get(kind, "step")
 	if kind == &"round":
@@ -309,3 +311,156 @@ static func _texture(art: ArtResolver, key: String) -> Texture2D:
 	if art == null:
 		return null
 	return art.resolve(StringName("ui:hd2d." + key), &"shared") as Texture2D
+
+
+## 仅供新页面显式采用。保留按钮的命令、禁用守卫、焦点顺序和宿主的排版。
+## 默认按 16 单位重采样；其他字号可传原始 units，避免从钳位、取整后的 px 反推。
+static func dress_action(
+	b: Button, art: ArtResolver, role: StringName, px: int, units: float = 16.0
+) -> void:
+	if px != ParchmentSkin.type_px(units):
+		units = px / (UiScale.ui_unit() * UiScale.user_factor)
+	b.set_meta(&"ui_dress", _action.bind(b, art, role, units))
+	_action(b, art, role, units)
+
+
+static func _action(b: Button, art: ArtResolver, role: StringName, units: float) -> void:
+	var dark := role in [&"wood", &"danger"]
+	b.add_theme_font_override(&"font", UiSkinHd.font(true))
+	b.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(units))
+	for pair: Array in ParchmentSkin.STATES:
+		var state: StringName = pair[0]
+		var style: StyleBox
+		if state == &"focus":
+			style = FocusStyle.ring(dark)
+		elif role == &"brass":
+			style = ParchmentSkin.brass(art, state)
+		elif role == &"ivory":
+			style = ParchmentSkin.ivory(art, state)
+		else:
+			style = ParchmentSkin.accent(art, role, state)
+		b.add_theme_stylebox_override(state, style)
+		var ink := ParchmentSkin.CREAM if dark else ParchmentSkin.BODY_INK
+		if state == &"disabled" and role == &"ivory":
+			ink = ParchmentSkin.NOTE
+		_ink(b, state, ink)
+
+
+static func _ink(b: Button, state: StringName, ink: Color) -> void:
+	var font_key := "font_color" if state == &"normal" else "font_%s_color" % state
+	b.add_theme_color_override(font_key, ink)
+	b.add_theme_color_override("icon_%s_color" % state, ink)
+
+
+## 叉号画线，避免依赖简繁子集的特殊字形。调用者传入本地化关闭名称。
+static func dress_close(b: Button, art: ArtResolver, slim := false) -> void:
+	if b.accessibility_name.is_empty():
+		b.accessibility_name = b.text
+	b.text = ""
+	b.icon = null
+	_action(b, art, &"wood", 16)
+	var side := ceili(maxf(UiScale.target(), ParchmentSkin.ACTION * UiScale.ui_unit()))
+	b.custom_minimum_size = Vector2.ONE * side
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for pair: Array in ParchmentSkin.STATES:
+		var state: StringName = pair[0]
+		var surface := b.get_theme_stylebox(state) as HdSurface
+		surface.inset_skin(Vector2.ONE * floorf((side - UiScale.ui_px(36 if slim else 40)) * 0.5))
+	var cross := _cross.bind(b)
+	if not b.draw.is_connected(cross):
+		b.draw.connect(cross)
+	b.set_meta(&"ui_dress", dress_close.bind(b, art, slim))
+
+
+static func _cross(b: Button) -> void:
+	var at := b.size * 0.5
+	var radius := UiScale.ui_px(7)
+	for sign_x: int in [-1, 1]:
+		var arm := Vector2(sign_x, 1) * radius
+		b.draw_line(at - arm, at + arm, ParchmentSkin.CREAM, UiScale.ui_px(2), true)
+
+
+static func dress_row(b: Button, art: ArtResolver, selected: bool) -> void:
+	b.set_meta(&"ui_dress", dress_row.bind(b, art, selected))
+	b.add_theme_font_override(&"font", UiSkinHd.font(selected))
+	b.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(16))
+	for pair: Array in ParchmentSkin.STATES:
+		var state: StringName = pair[0]
+		var style := ParchmentSkin.well(art, selected)
+		if state == &"focus":
+			style = FocusStyle.ring(false)
+		elif state == &"hover":
+			style.body.bg_color = Color(ParchmentSkin.GOLD, 0.38)
+		elif state in [&"pressed", &"hover_pressed"]:
+			style.body.bg_color = Color(ParchmentSkin.COPPER, 0.22)
+		elif state == &"disabled":
+			style.body.bg_color = Color(ParchmentSkin.CREAM, 0.36)
+		b.add_theme_stylebox_override(state, style)
+		_ink(b, state, ParchmentSkin.NOTE if state == &"disabled" else ParchmentSkin.INK)
+
+
+static func dress_slider(s: HSlider, art: ArtResolver) -> void:
+	s.set_meta(&"ui_dress", dress_slider.bind(s, art))
+	var height := UiScale.ui_px(6)
+	var track := UiSkin.facility_frame(ParchmentSkin.box(art, "slider.track"), height / 12.0)
+	var fill := UiSkin.facility_frame(ParchmentSkin.box(art, "slider.fill"), height / 12.0)
+	for part: StyleBoxTexture in [track, fill]:
+		part.set_content_margin_all(0)
+		part.content_margin_top = height * 0.5
+		part.content_margin_bottom = height * 0.5
+	s.add_theme_stylebox_override(&"slider", track)
+	s.add_theme_stylebox_override(&"grabber_area", fill)
+	s.add_theme_stylebox_override(&"grabber_area_highlight", fill)
+	var knob := ParchmentSkin.icon(art, "slider.knob", UiScale.ui_px(20))
+	s.add_theme_icon_override(&"grabber", knob)
+	s.add_theme_icon_override(&"grabber_disabled", knob)
+	s.add_theme_icon_override(
+		&"grabber_highlight", ParchmentSkin.icon(art, "slider.knob.hover", UiScale.ui_px(20))
+	)
+	s.add_theme_stylebox_override(&"focus", FocusStyle.ring(false))
+	s.custom_minimum_size.y = UiScale.target()
+
+
+static func dress_seal(node: Label, art: ArtResolver, tone: StringName = &"crimson") -> void:
+	node.set_meta(&"ui_dress", dress_seal.bind(node, art, tone))
+	node.add_theme_stylebox_override(&"normal", ParchmentSkin.accent(art, &"seal", tone))
+	ParchmentSkin.text(node, ParchmentSkin.CREAM, ParchmentSkin.type_px(12), true)
+	node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+static func dress_toast(panel_node: Control, art: ArtResolver) -> void:
+	panel_node.set_meta(&"ui_dress", dress_toast.bind(panel_node, art))
+	panel_node.add_theme_stylebox_override(&"panel", ParchmentSkin.accent(art, &"wood", &"normal"))
+	panel_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## 内容仍由 HdKeyHints / HdKeycap 按实际键位创建。
+static func dress_key_strip(panel_node: Control, art: ArtResolver) -> void:
+	panel_node.set_meta(&"ui_dress", dress_key_strip.bind(panel_node, art))
+	var strip := HdSurface.new(
+		Color(ParchmentSkin.BODY_INK, 0.58), Color(ParchmentSkin.HEADING, 0.35)
+	)
+	panel_node.add_theme_stylebox_override(&"panel", strip)
+	panel_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+static func popup_actions(buttons: Array[Button], room: float, gap: int, columns := 0) -> void:
+	if buttons.is_empty():
+		return
+	if columns == 0:
+		columns = buttons.size()
+	var face := ParchmentSkin.popup_face(buttons, (room - gap * (columns - 1)) / columns)
+	var hit := Vector2(face.x, maxf(face.y, maxf(UiScale.target(), HdNumberInput.touch_side())))
+	# 高度差为奇数时把多出的一像素留给命中框，五态共用整数内缩。
+	hit.y += int(hit.y - face.y) % 2
+	for button: Button in buttons:
+		button.custom_minimum_size = hit
+		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for pair: Array in ParchmentSkin.STATES:
+			var key: StringName = pair[0]
+			var surface := button.get_theme_stylebox(key) as HdSurface
+			surface.inset_skin(((hit - face) * 0.5).floor())

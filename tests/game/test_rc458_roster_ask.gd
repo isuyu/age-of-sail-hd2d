@@ -1,6 +1,4 @@
-# 验收：无（RC-458：150% 船长变更问句框“要换哪条船的船长？”压住选船名单第三行）
-# 人事一屏（RosterBoard）：三档窗口 × 三档倍率，选船、选人两段，问句框不压任何一栏，提示条不压问句框，
-# 整屏（含问句框与提示条）在安全区内。
+# 验收：无（RC-458，问句并入页眉，150% 下与名单、纸外键位带互不遮挡）
 extends HdReleaseTest
 
 const SIZES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440)]
@@ -68,7 +66,7 @@ func _people(parent: RosterPickSpec) -> RosterPickSpec:
 	return spec
 
 
-func test_ask_box_clears_columns_at_all_scales() -> void:
+func test_header_and_external_hints_clear_rows_at_all_scales() -> void:
 	for window: Vector2i in SIZES:
 		get_window().size = window
 		await get_tree().process_frame
@@ -88,30 +86,19 @@ func test_ask_box_clears_columns_at_all_scales() -> void:
 				await wait_process_frames(4)
 				var board: RosterBoard = A3Screens.of(ui).roster
 				var tag: String = "%dx%d %d%% %s" % [window.x, window.y, percent, menu.id]
-				var ask: Control = board.get_node_or_null(^"AskBox") as Control
-				assert_not_null(ask, "%s：有问句框" % tag)
-				if ask != null:
-					var box: Rect2 = ask.get_global_rect()
-					assert_true(safe.encloses(box), "%s：问句框在屏内 %s" % [tag, box])
-					for name: String in ["Side", "Live", "Parent"]:
-						var column: Control = board.get_node_or_null(NodePath(name)) as Control
-						if column == null:
-							continue
-						var rect: Rect2 = column.get_global_rect()
-						assert_true(safe.encloses(rect), "%s：%s 在屏内 %s" % [tag, name, rect])
-						if name != "Side":
-							assert_false(
-								rect.intersects(box), "%s：问句框不压 %s %s ∩ %s" % [tag, name, rect, box]
-							)
-					var hints: HdKeyHints = board.get_node_or_null(^"KeyHints") as HdKeyHints
-					if hints != null and hints.is_visible_in_tree():
-						var strip: Rect2 = hints.get_global_rect()
-						assert_false(strip.intersects(box), "%s：提示条不压问句框" % tag)
-						# 实拍：换成键盘键帽后提示条按摆放区重摆，仍不压问句框。
-						hints.set_device(&"keyboard")
-						await wait_process_frames(2)
-						strip = hints.get_global_rect()
-						assert_false(strip.intersects(box), "%s：换设备后提示条不压问句框" % tag)
+				var card := board.stack.top()
+				assert_true(safe.encloses(card.get_global_rect()), tag)
+				assert_null(board.find_child("AskBox", true, false))
+				assert_false(
+					card.heading.get_global_rect().intersects(card.scroll.get_global_rect()), tag
+				)
+				assert_false(TextFit.overflows(card.heading), tag)
+				for device: StringName in [&"mouse", &"keyboard", &"controller"]:
+					board._hints.set_device(device)
+					await wait_process_frames(3)
+					var strip := board._hints.get_global_rect()
+					assert_true(safe.encloses(strip), tag)
+					assert_gt(strip.position.y, card.get_global_rect().end.y, tag)
 				host.release_for_quit()
 				await wait_process_frames(2)
 

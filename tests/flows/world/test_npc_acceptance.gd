@@ -400,6 +400,60 @@ func test_daily_give_up_bounds_by_position_and_personality_twenty() -> void:
 
 
 ## ACC-M08-NPC-C11
+func test_near_daily_only_rolls_for_ordinary_pirates_chasing_player() -> void:
+	for row: Array in [
+		[63, 5, false, 0, 15],
+		[65, 6, false, 0, 30],
+		[67, 5, false, 0, 60],
+		[65, 4, false, 0, 0],
+		[65, 7, false, 0, 0],
+		[65, 5, true, 0, 0],
+		[65, 6, false, 40, 0],
+		[15, 5, false, 0, 0],
+		[60, 5, false, 0, 0],
+	]:
+		var ctx: FlowContext = context(24)
+		var slot: int = row[0]
+		var fleet: Fleet = npc(ctx, slot, 20)
+		npc(ctx, 3, 40)
+		ctx.state.person(20).pursuit_roll_variant = slot != 63
+		fleet.world_x = 29
+		fleet.world_y = 30
+		fleet.objective = row[1]
+		fleet.status_condition_6 = row[2]
+		fleet.objective_argument = row[3]
+		ctx.rng.main.seed_state = 1
+		ctx.rng.main.set_trace(true)
+		var expected: Dictionary = fleet.to_dict()
+		expected["waypoint_active"] = true
+		await NpcFlow.daily(ctx, ctx.services.world as WorldService, fleet)
+		assert_eq(fleet.to_dict(), expected, str(row))
+		var draws: Array[RngTraceEntry] = ctx.rng.main.trace()
+		var bound: int = row[4]
+		assert_eq(draws.size(), 1 if bound > 0 else 0, str(row))
+		if not draws.is_empty():
+			assert_eq(draws[0].bound, bound)
+			assert_eq(draws[0].tag, &"world.npc.give_up")
+
+
+## ACC-M08-NPC-C11
+func test_near_give_up_drops_stale_waypoint_without_daily_movement() -> void:
+	var ctx: FlowContext = context(24)
+	var fleet: Fleet = npc(ctx, 65, 20)
+	fleet.world_x = 29
+	fleet.world_y = 30
+	fleet.objective = 5
+	NpcRouteRules.set_waypoint(fleet, Vector2i(30, 30))
+	ctx.rng.main.seed_state = 0
+	await NpcFlow.daily(ctx, ctx.services.world as WorldService, fleet)
+	assert_eq(fleet.objective, 0)
+	assert_eq(fleet.target_x, 200)
+	assert_true(fleet.waypoint_active)
+	assert_eq(NpcRules.position(fleet), Vector2i(29, 30))
+	assert_eq(Vector2i(fleet.waypoint_x, fleet.waypoint_y), NpcRules.position(fleet))
+
+
+## ACC-M08-NPC-C11
 func test_pursuit_invalid_target_redirects_home_and_mode_ten_refreshes() -> void:
 	for mode: int in [5, 6, 7, 8, 10]:
 		var ctx: FlowContext = context()
@@ -690,14 +744,16 @@ func test_npc_speed_floor_two_caps_and_current_adjustments() -> void:
 	assert_eq(NpcRules.ship_speed(strong, 5, 0), 40, "×Seamanship/75后封40")
 	# 船队取最慢船。
 	assert_eq(NpcRules.speed([strong, weak], 5, 0, 0, 2, 0), 2)
-	# 无风：无桨帆船返回0；有桨船（风下限3）不为0。
+	# 无风：无桨帆船返回0；有桨船按实际风力乘帆力，保留舰队下限2（中文1FF87、1FFF3）。
 	assert_eq(NpcRules.speed([strong], 0, 0, 0, 2, 0), 0)
 	var oared: SailingShip = SailingShip.new()
 	oared.coefficient = 10
 	oared.power = 30
 	oared.seamanship = 75
 	oared.wind_floor_disabled = false
-	assert_eq(NpcRules.speed([oared], 0, 0, 0, 2, 0), 6)
+	assert_eq(NpcRules.speed([oared], 0, 0, 0, 2, 0), 2)
+	assert_eq(NpcRules.speed([oared], 1, 0, 0, 2, 0), 2)
+	assert_eq(NpcRules.speed([oared], 2, 0, 0, 2, 0), 4)
 
 
 ## ACC-M08-NPC-C29

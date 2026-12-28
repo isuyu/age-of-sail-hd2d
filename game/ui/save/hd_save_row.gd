@@ -21,13 +21,17 @@ const BADGE_PAD: Vector2 = Vector2(6.0, 1.0)
 
 ## 列表行高（1920 像素）。
 static func height() -> float:
-	return HdSaveRowPaper.HEIGHT if HdSaveLayout.paper() else HEIGHT
+	var base := HdSaveRowPaper.HEIGHT if HdSaveLayout.paper() else HEIGHT
+	if UiScale.mobile_layout:
+		var k := UiScale.factor / 1.5
+		return maxf(base, ceilf(54 * UiScale.device_factor) / k)
+	return base
 
 
 ## 行字号（1920 下 30，随界面倍率）。先扣掉浮点误差再向上取整：80% 时 30×0.8 算出 24.000001，
 ## 原先取成 25，比列宽放大得多，五字港名、六字姓名就放不下（RC-059 余差）。
 static func font_size(k: float) -> int:
-	return ceili(UiSkinHd.MENU_SIZE * 1.5 * k - 0.001)
+	return maxi(TextFit.readable(0, k), ceili(UiSkinHd.MENU_SIZE * 1.5 * k - 0.001))
 
 
 ## 有效存档与空槽分列，损坏槽保留整句。
@@ -46,8 +50,8 @@ static func dress(
 		HdSaveRowPaper.dress(button, summary, status, labeler, art, k)
 		return
 	if art != null:
-		SystemPage.row(button, art, k, 48.0)
-	button.custom_minimum_size.y = roundi(HEIGHT * k)
+		HdWidgets.dress_row(button, art, false)
+	button.custom_minimum_size.y = roundi(height() * k)
 	var cells: Array[String] = []
 	if (
 		status.valid
@@ -80,7 +84,7 @@ static func dress(
 	button.add_child(holder)
 	var labels: Array[Label] = []
 	for index: int in cells.size():
-		var ink: Color = ParchmentSkin.MUTED if index == 3 else ParchmentSkin.INK
+		var ink: Color = ParchmentSkin.NOTE if index == 3 else ParchmentSkin.INK
 		var label: Label = HdWidgets.line(
 			holder, cells[index], 30, ParchmentSkin.OFF if button.disabled else ink, k, index == 0
 		)
@@ -117,9 +121,13 @@ static func dress(
 static func _place(
 	holder: Control, labels: Array[Label], k: float, number_width: float, port_width: float
 ) -> void:
+	if UiScale.mobile_layout:
+		_mobile(holder, labels, k)
+		return
 	var width: float = holder.size.x / k
 	var wide: bool = width >= 1040
-	var left: float = 248 if wide else 54
+	var has_thumb := holder.has_node(^"ThumbFrame/Thumbnail")
+	var left: float = 248 if wide and has_thumb else 54
 	var number: float = maxf(number_width, _ink(labels[0]) / k)
 	var date: float = left + maxf(226 if wide else 172, number + NUMBER_GAP)
 	var right: float = width - (164 if wide else 122)
@@ -137,7 +145,7 @@ static func _place(
 		labels[index].position = Vector2(city * k, holder.size.y * (0.12 if index == 1 else 0.5))
 		labels[index].size = Vector2(maxf(0, right - city) * k, holder.size.y * 0.38)
 	var thumb: Control = holder.get_node(^"ThumbFrame")
-	thumb.visible = wide
+	thumb.visible = wide and has_thumb
 	var medal: DialogMedallion = holder.get_node(^"DialogMedallion")
 	var center: Vector2 = Vector2((width - (94 if wide else 60)) * k, holder.size.y * 0.5)
 	var scale: float = FACE * k / DialogMedallion.CANVAS.size.x
@@ -145,6 +153,43 @@ static func _place(
 	var badge: Label = holder.get_node_or_null(^"LatestBadge") as Label
 	if badge != null:
 		badge.position = center + Vector2(-badge.size.x * 0.5, 46 * k - badge.size.y * 0.5)
+
+
+## 先为日期、编号和像章留出实际字宽，空间不足时撤下缩略图并将日期移至编号下方。
+static func _mobile(holder: Control, labels: Array[Label], k: float) -> void:
+	var h := holder.size.y
+	var w := holder.size.x
+	var em := float(font_size(k))
+	var pad := ceilf(0.65 * em)
+	var x := pad
+	var right := w - h - pad
+	var wide := w >= 29 * em + h
+	if labels.size() == 4:
+		var thumb := holder.get_node(^"ThumbFrame") as Control
+		thumb.visible = wide and thumb.has_node(^"Thumbnail")
+		if thumb.visible:
+			thumb.size = THUMB * minf(k, h * 0.72 / THUMB.y)
+			thumb.position = Vector2(x, (h - thumb.size.y) * 0.5)
+			x = thumb.get_rect().end.x + pad
+		var medal := holder.get_node(^"DialogMedallion") as DialogMedallion
+		var center := Vector2(w - h * 0.5 - pad, h * 0.5)
+		var ratio := h * 0.8 / DialogMedallion.CANVAS.size.x
+		medal.place(center - DialogMedallion.CANVAS.get_center() * ratio, ratio)
+		var badge := holder.get_node_or_null(^"LatestBadge") as Label
+		if badge != null:
+			badge.position = Vector2(center.x - badge.size.x * 0.5, h - badge.size.y - 2 * k)
+	var split := x + (right - x) * 0.55
+	for i: int in labels.size():
+		var label := labels[i]
+		var first := i in [0, 2]
+		label.position = Vector2(x if first else split, h * 0.5 if i >= 2 else 0.0)
+		label.size = Vector2(
+			maxf(0, split - x - pad if first else right - split),
+			h * (0.5 if labels.size() == 4 else 1.0)
+		)
+		if i != 3:
+			TextFit.fit_line(label, font_size(k))
+			label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 ## 标签文字按字体字号量出的宽度（像素）。
@@ -233,14 +278,10 @@ static func _badge(text: String, slot: Rect2, k: float) -> Label:
 	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	badge.add_theme_font_override(&"font", UiSkinHd.font(true))
 	badge.add_theme_font_size_override(
-		&"font_size", ceili(UiSkinHd.MENU_SIZE * 1.5 * BADGE_SCALE * k)
+		&"font_size", TextFit.readable(UiSkinHd.MENU_SIZE * 1.5 * BADGE_SCALE, k)
 	)
 	badge.add_theme_color_override(&"font_color", UiSkinHd.PRIMARY_INK)
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = UiSkinHd.PRIMARY_FILL
-	style.border_color = UiSkinHd.TRIANGLE_EDGE
-	style.set_border_width_all(maxi(1, roundi(k)))
-	style.set_corner_radius_all(roundi(4.0 * k))
+	var style := HdSurface.new(UiSkinHd.PRIMARY_FILL, UiSkinHd.TRIANGLE_EDGE, maxi(1, roundi(k)))
 	style.content_margin_left = BADGE_PAD.x * k
 	style.content_margin_right = BADGE_PAD.x * k
 	style.content_margin_top = BADGE_PAD.y * k

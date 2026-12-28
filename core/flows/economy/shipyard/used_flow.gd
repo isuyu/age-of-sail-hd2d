@@ -75,8 +75,9 @@ static func purchase(
 		)
 		sub = TextRef.ui("shipyard.deal.new", [days])
 	var deal: Dictionary = {"type_id": type_id, "sub": sub, "old_uid": gate.old_uid}
+	var owner: GameState = ctx.state
 	var quote: FlowResult = await ShipyardUi.negotiate(ctx, price, credit, new_ship, name, deal)
-	if quote.kind != FlowResult.Kind.OK:
+	if ctx.state != owner or quote.kind != FlowResult.Kind.OK:
 		return -1
 	ctx.services.economy.add_money(credit - quote.value, &"shipyard.purchase")
 	var pool: ShipCargoPool = ctx.services.fleet.extract_cargo(gate.old_uid)
@@ -96,9 +97,11 @@ static func purchase(
 		var renamed: FlowResult = await RenameShipFlow.new().run(
 			ctx, ctx.services.fleet, uid, initial
 		)
+		if ctx.state != owner:
+			return -1
 		if renamed.kind == FlowResult.Kind.OK:
 			break
 		if initial != null and renamed.kind == FlowResult.Kind.CANCELLED:
 			break
 	await ShipCargoAllocateFlow.run(ctx, pool)
-	return uid
+	return uid if ctx.state == owner else -1

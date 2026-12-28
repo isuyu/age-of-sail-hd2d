@@ -255,6 +255,21 @@ func flush() -> void:
 			]
 		)
 	)
+	if not sink.is_valid():
+		print(
+			(
+				"NK2_MEM_STAGE static_mem=%d texture_mem=%d buffer_mem=%d"
+				% [
+					OS.get_static_memory_usage(),
+					RenderingServer.get_rendering_info(
+						RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED
+					),
+					RenderingServer.get_rendering_info(
+						RenderingServer.RENDERING_INFO_BUFFER_MEM_USED
+					)
+				]
+			)
+		)
 	_frames = []
 	_elapsed = 0
 	_process_ms = 0.0

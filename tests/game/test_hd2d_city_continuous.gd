@@ -117,8 +117,10 @@ func test_click_ground_starts_toward_target_same_frame() -> void:
 	event.position = view.cell_screen_position(target)
 	event.global_position = event.position
 	event.button_index = MOUSE_BUTTON_LEFT
-	event.pressed = false
-	view.controls._unhandled_input(event)
+	for pressed: bool in [true, false]:
+		event.pressed = pressed
+		view.controls._input(event)
+		view.controls._unhandled_input(event)
 	assert_true(view.walker.follower.active(), "点下就有路点")
 	var start: Vector3 = view.hero.position
 	view._walk_frame(FRAME)

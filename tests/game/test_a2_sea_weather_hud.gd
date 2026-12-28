@@ -80,9 +80,9 @@ func test_all_directions_and_strengths() -> void:
 				var item: Label = bar.wind_label if i == 0 else bar.current_label
 				var arrow: String = "↑↗→↘↓↙←↖"[d] if level > 0 else ""
 				assert_eq(item.text, ("风" if i == 0 else "流") + arrow + str(level))
-				var ink := Color("2c1d10")
+				var ink := Color("f4e7c8")
 				if level > 0 and d not in [2, 6]:
-					ink = Color("28624b") if d in [3, 4, 5] else Color("9e2f24")
+					ink = Color("5ce0a8") if d in [3, 4, 5] else Color("ff6b5a")
 				assert_eq(item.get_theme_color(&"font_color"), ink)
 	voyage.anchored = true
 	bar.set_readings(voyage, 4, 6, label)

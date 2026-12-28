@@ -27,8 +27,8 @@ def make(root, font=FONT, png=b"\x89PNG real", hd_font=FONT, serif_font=FONT):
     from pathlib import Path
 
     shutil.copytree(
-        Path(__file__).resolve().parents[2] / "content/music/remaster",
-        root / "content/music/remaster",
+        Path(__file__).resolve().parents[2] / "content/music",
+        root / "content/music",
     )
     art = root / ART_ROOT / "shared/ui"
     art.mkdir(parents=True)

@@ -30,14 +30,80 @@ static func _update(
 		return
 	LoadingPulse.beat()
 	var state: GameState = session.ctx.state
+	var ctx: FlowContext = session.ctx
+	var cal: Calendar = state.calendar
+	var date: GameDate = GameDate.for_display(cal)
+	var fields: Array[String] = [
+		ui.label(
+			TextRef.ui(
+				"facility.status.date", [date.year, date.month, date.day, date.hour, date.minute]
+			)
+		)
+	]
+	var fleet: Fleet = state.player_fleet()
+	hud.fleet_bar.begin_update()
+	hud.fleet_bar.set_coordinates(_coordinates(ctx, fleet, ui.label))
+	if state.world.current_port_id < 0 and fleet != null:
+		var health := CrewRules.fleet_health(state)
+		hud.fleet_bar.set_health(
+			(
+				ui.label(TextRef.ui("menu.sea.fleet"))
+				+ ui.label(TextRef.ui("sea.gauge.health", [health]))
+				+ "%"
+			),
+			health
+		)
+		_fleet_bar(hud, ui, resolver, state, fleet)
+		hud.fleet_bar.set_chart_caption(ui.label(TextRef.ui("hud.chart")))
+		hud.fleet_bar.chart_button.disabled = state.world.total_charted == 0
+		var tags: Array = status_tags(session.ctx, fleet, ui.label)
+		hud.fleet_bar.set_tags(tags)
+		hud.voyage = state.voyage
+		# 方案乙（用户 2026-11-02）：海上资源条与舰队栏天气行，口径见 SeaGauges。
+		var speed: int = session.ctx.services.voyage.get_actual_speed()
+		hud.fleet_bar.set_readings(state.voyage, fleet.heading, speed, ui.label)
+		var date_text := fields[0]
+		if UiScale.is_compact():
+			date_text = (
+				"%d/%d/%d %02d:%02d" % [date.year, date.month, date.day, date.hour, date.minute]
+			)
+		var gauges := SeaGauges.bar(state, date_text, ui.label)
+		var weather: String = SeaGauges.weather(state.voyage, speed, ui.label, fleet.heading)
+		var notice: String = ""
+		if state.voyage.anomaly == STORM:
+			notice = ui.label(TextRef.ui("hud.status.storm"))
+		elif (
+			state.voyage.auto_navigation
+			and not state.voyage.anchored
+			and state.voyage.landing_kind == 0
+		):
+			notice = ui.label(TextRef.ui("hud.status.delegated"))
+		hud.set_sea_status(gauges.fields, weather, gauges.alerts, gauges.icons, notice)
+	hud.fleet_bar.end_update()
+	# 进港切场时场景可能先于状态就位，此时仍须提供港内栏。
+	if state.world.current_port_id < 0 and hud.is_sea():
+		return
 	var scene: String = ""
+	var emblem: String = "status.port"
+	var owners: Array[String] = []
 	for port: PortLocation in state.port_locations:
 		if port.id == state.world.current_port_id:
+			emblem = PortInfoCard.emblem(port.nation_id)
+			var owner := PortInfoCard.ownership(ctx, port.id)
+			owners.append(ui.label(owner))
+			if owner.id in [&"ui:port_info.ally", &"ui:port_info.capital"]:
+				var nation: TextRef = owner.args[0]
+				var country := ui.label(nation)
+				if (
+					owner.id == &"ui:port_info.ally"
+					and port.nation_id == NationDomain.hero_nation(state)
+				):
+					owners[0] = country + "（" + ui.label(TextRef.ui("port_info.home")) + "）"
+				owners.append(country)
 			scene = port.custom_name
 			if scene.is_empty():
 				scene = ui.label(TextRef.of(StringName(port.name_text_id)))
 	# A2 城市对账②：开局目标之后接当前委托的下一站（TaskGoal）。
-	var ctx: FlowContext = session.ctx
 	# RC-399（用户 11-26 定 B）：剧情下一站只在变了时闪现约 4 秒；收起后回落成没有剧情行的样子
 	# （有委托写委托，没有就整条隐藏）。港图目标牌与城里红印照常按剧情优先高亮（strip_targets）。
 	var key: String = TaskGoal.story_key(ctx)
@@ -60,43 +126,23 @@ static func _update(
 		not story and not key.is_empty(),
 		owner
 	)
-	var cal: Calendar = state.calendar
-	var date: GameDate = GameDate.for_display(cal)
-	var fields: Array[String] = [
-		ui.label(
-			TextRef.ui(
-				"facility.status.date", [date.year, date.month, date.day, date.hour, date.minute]
-			)
-		)
-	]
-	var fleet: Fleet = state.player_fleet()
-	if state.world.current_port_id < 0 and fleet != null:
-		_fleet_bar(hud, ui, resolver, state, fleet)
-		hud.fleet_bar.set_chart_caption(ui.label(TextRef.ui("hud.chart")))
-		hud.fleet_bar.chart_button.disabled = state.world.total_charted == 0
-		var tags: Array = status_tags(session.ctx, fleet, ui.label)
-		hud.fleet_bar.set_tags(tags)
-		hud.voyage = state.voyage
-		# 方案乙（用户 2026-11-02）：海上资源条与舰队栏天气行，口径见 SeaGauges。
-		var speed: int = session.ctx.services.voyage.get_actual_speed()
-		hud.fleet_bar.set_readings(state.voyage, fleet.heading, speed, ui.label)
-		var gauges: SeaGauges.Bar = SeaGauges.bar(state, fields[0], ui.label)
-		var weather: String = SeaGauges.weather(state.voyage, speed, ui.label, fleet.heading)
-		var notice: String = ""
-		if state.voyage.anomaly == STORM:
-			notice = ui.label(TextRef.ui("hud.status.storm"))
-		elif (
-			state.voyage.auto_navigation
-			and not state.voyage.anchored
-			and state.voyage.landing_kind == 0
-		):
-			notice = ui.label(TextRef.ui("hud.status.delegated"))
-		hud.set_sea_status(gauges.fields, weather, gauges.alerts, gauges.icons, notice)
 	# RC-006：顶栏的持有金钱拆成金块与金币（DisplayFormat.purse）。
 	fields.append(ui.label(DisplayFormat.purse(state.player.money)))
-	# §4.2 图标：港名前锚徽，日期、资金。海上顶栏换成资源条（set_sea_status）。
-	var icon_keys: Array[String] = ["status.port", "status.date", "status.gold"]
-	hud.set_status(scene, fields, {}, icon_keys)
+	# §4.2 图标：港名前国旗（中立、补给港沿用锚徽），日期、资金。海上顶栏换成资源条（set_sea_status）。
+	var icon_keys: Array[String] = [emblem, "status.date", "status.gold"]
+	hud.set_status(scene, fields, {}, icon_keys, owners)
+
+
+## 与一次性测量对白共用方向和单位，实时模式也不跳过仪器精度。
+static func _coordinates(ctx: FlowContext, fleet: Fleet, label: Callable) -> String:
+	if ctx.survey == null or ctx.state.world.current_port_id >= 0 or fleet == null:
+		return ""
+	var reading := ctx.survey.reading(fleet)
+	var parts: Array[String] = []
+	for axis: String in ["latitude", "longitude"]:
+		var key: String = ItemUseFlow.MEASURE_MESSAGES[reading[axis + "_message"]]
+		parts.append(label.call(TextRef.of(StringName(key), [reading[axis]])))
+	return " · ".join(parts)
 
 
 ## 舰队栏：船名、头像取旗舰及其船长（FLEET-10）；多船加“等 N 艘”，两条为全舰队合计（10-22）。
@@ -143,9 +189,10 @@ static func status_tags(ctx: FlowContext, fleet: Fleet, label: Callable) -> Arra
 
 ## 自动航行目标格上的已知港口名；不是港口返回空串。
 static func _target_port(ctx: FlowContext, fleet: Fleet, label: Callable) -> String:
-	for location: PortLocation in ctx.state.port_locations:
-		var port: PortDef = ctx.data.port(location.id) if location.known else null
-		if port == null or port.world_x != fleet.target_x or port.world_y != fleet.target_y:
+	var target := Vector2i(fleet.target_x, fleet.target_y)
+	for id: int in Hd2dSeaPortLabels.ports_at(ctx.data, target):
+		var location := Hd2dSeaPortLabels.location_of(ctx.state.port_locations, id)
+		if location == null or not location.known:
 			continue
 		if not location.custom_name.is_empty():
 			return location.custom_name
@@ -154,19 +201,25 @@ static func _target_port(ctx: FlowContext, fleet: Fleet, label: Callable) -> Str
 	return ""
 
 
+static func _sea_icon(hud: GameHud, index: int) -> String:
+	var keys: Array[String] = GameHud.SEA_ICONS if hud._sea_icons.is_empty() else hud._sea_icons
+	return keys[index] if index < keys.size() else ""
+
+
 ## 顶栏末位仅一签，暴风优先。缩窄时将完整溢出项放进详情，末位保留告警图标和数量。
 static func layout_resources(hud: GameHud, room: float) -> void:
 	var top: HdTopBar = hud.top_bar
+	top.begin_update()
 	var fields: Array[String] = hud._sea_fields
 	var shown: Array[String] = fields.duplicate()
 	var moved: Array[String] = []
-	var smallest: int = floori(UiScale.font_size(GameHud.SEA_BAR_FONT) * HdTopBar.MIN_FONT_RATIO)
+	var smallest: int = top.minimum_font()
 	var alerts: Array[int] = []
-	for attempt: int in 2:
+	for attempt: int in 3:
 		var count: int = shown.size()
 		var icons: Array[String] = []
 		for index: int in count:
-			icons.append(hud._sea_icon(index))
+			icons.append(_sea_icon(hud, index))
 		alerts.clear()
 		var hidden: int = 0
 		var icon: String = "status.wind"
@@ -175,8 +228,15 @@ static func layout_resources(hud: GameHud, room: float) -> void:
 				alerts.append(index)
 			else:
 				hidden += 1
-				if not hud._sea_icon(index).is_empty():
-					icon = hud._sea_icon(index)
+				if not _sea_icon(hud, index).is_empty():
+					icon = _sea_icon(hud, index)
+		# 告警先合并为计数，仍有余量便让海上天数留在顶栏。
+		if attempt == 1:
+			for index: int in range(count, fields.size()):
+				if index not in hud._sea_alerts:
+					shown.append(fields[index])
+					icons.append(_sea_icon(hud, index))
+					moved.erase(fields[index])
 		var notice: String = hud._notice
 		if hidden > 0:
 			notice = (notice + " !" + str(hidden)).strip_edges()
@@ -184,13 +244,21 @@ static func layout_resources(hud: GameHud, room: float) -> void:
 			shown.append(notice)
 			icons.append(icon if hud._notice.is_empty() else "status.wind")
 			if hidden > 0 or (hud.voyage != null and hud.voyage.anomaly == STORM):
-				alerts.append(count)
+				alerts.append(shown.size() - 1)
 		top.flash_changes = false
 		top.set_fields(shown[0] if not shown.is_empty() else "", shown.slice(1), {}, icons)
-		if attempt == 1 or top.needed_width(smallest) <= room or count <= GameHud.SEA_BAR_FIXED:
+		if top.needed_width(smallest) <= room:
+			break
+		if attempt == 2 or fields.size() <= GameHud.SEA_BAR_FIXED:
+			# 超长钱数先让出装饰图标，保持数字和告警都可读。
+			if UiScale.mobile_layout and not shown.is_empty():
+				var plain: Array[String] = icons.duplicate()
+				plain.fill("")
+				top.set_fields(shown[0], shown.slice(1), {}, plain)
 			break
 		moved = fields.slice(GameHud.SEA_BAR_FIXED)
 		shown = fields.slice(0, GameHud.SEA_BAR_FIXED)
 	top.fit_width(0.0, room)
+	top.end_update()
 	top.set_alerts(alerts)
 	hud.fleet_bar.set_weather(hud._weather, moved)

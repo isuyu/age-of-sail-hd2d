@@ -22,4 +22,6 @@ var ports: Array[Vector2i] = []
 ## 取代 10-30 的“不写港名”）。
 var port_names: Array[TextRef] = []
 var port_custom: Array[String] = []
+## 速查沿用港口情报的国旗或中立港徽，与 ports 同序，不用名字识别港口。
+var port_emblems: Array[StringName] = []
 var map: WorldMapDef

@@ -2,6 +2,7 @@
 // 有美术贴花（side_ally、side_enemy、flagship，白色底稿）时取贴图着色；没有时程序画：
 // mode 0 实线环（我方），1 虚线环（敌方，色盲友好：线型与颜色都不同），2 旗舰标记（菱形旗徽），
 // 3 船身吃水（打磨第二档）：贴船身的椭圆淡投影加一圈随时间翻动的碎白沫，面片按船长、船宽拉伸。
+// 4 玩家当前可操作旗舰的外圈呼吸光。
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 
@@ -45,7 +46,14 @@ void fragment() {
 	} else {
 		float r = length(p);
 		float px = fwidth(r);
-		if (mode == 3) {
+		if (mode == 4) {
+			float breath = 0.5 + 0.5 * sin(time * 2.45);
+			float d = abs(r - 0.77 - breath * 0.035);
+			float line = 1.0 - smoothstep(0.018, 0.035 + px, d);
+			float glow = 1.0 - smoothstep(0.0, 0.19, d);
+			a = (line * 0.49 + glow * 0.30) * mix(0.72, 1.0, breath);
+			ALBEDO = vec3(0.95, 0.99, 1.0);
+		} else if (mode == 3) {
 			float shadow = (1.0 - smoothstep(0.35, 0.78, r)) * 0.45;
 			float ang = atan(p.y, p.x);
 			float n = 0.5 + 0.5 * sin(ang * 11.0 + time * 1.7) * sin(ang * 5.0 - time * 1.1);

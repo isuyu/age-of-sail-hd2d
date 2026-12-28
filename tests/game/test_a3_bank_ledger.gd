@@ -121,13 +121,8 @@ func test_number_card_sits_under_ledger_with_live_line() -> void:
 		assert_almost_eq(card.position.y, ledger.end.y + BankLedger.GAP * k, 1.0, "%s 贴在账本卡下" % why)
 		var screen: Rect2 = Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).grow(0.5)
 		assert_true(screen.encloses(card), "%s 金额卡在画面内" % why)
-		assert_false(
-			card.intersects(host.facility_view.dialogue.get_global_rect()),
-			(
-				"%s 不压对白框：账本 %s 金额卡 %s 对白框 %s"
-				% [why, ledger, card, host.facility_view.dialogue.get_global_rect()]
-			)
-		)
+		assert_false(host.facility_view.dialogue.visible, "调量不显示对白")
+		assert_false(host.facility_view.medallion.visible, "调量不显示第二个说话人")
 		var plate: Label = host.facility_view.nameplate
 		if plate.visible:
 			assert_false(card.intersects(plate.get_global_rect()), "%s 不压名牌 %s" % [why, card])
@@ -175,7 +170,7 @@ func test_mouse_plus_then_confirm_answers_amount() -> void:
 	_ask(host, 9000)
 	await wait_process_frames(4)
 	var row: Node = host._list.find_child("NumberRow", true, false)
-	var plus: Button = row.get_child(row.get_child_count() - 1) as Button
+	var plus: Button = row.get_node("NumberPlus") as Button
 	assert_true(await RealInput.click_control(get_tree(), plus), "点得到“加”")
 	assert_eq(int(host._number.value), 1)
 	var confirm: Button = _confirm(host)

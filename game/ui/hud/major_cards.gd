@@ -1,6 +1,6 @@
 # 甲级大事卡（用户 2026-11-03 定稿“甲 羊皮纸文书”；演出规格 art_source/ui/hd2d/notice_card/README.md 第〇节）：
 # 打断式的大事（授爵、海战胜利、伙伴加入、俘获敌船）弹在画面正中：底图压暗，卡后一圈金色光芒慢转，
-# 卡上方宋体大标题；卡从 0.6 倍弹入（0.35 秒 ease-out-back），右下“点击或按任意键继续”配上下浮动的小三角。
+# 卡上方宋体大标题；卡从 0.6 倍弹入（0.35 秒 ease-out-back），右下按设备显示继续提示，配上下浮动的小三角。
 # 点击、任意键或手柄确认关闭（0.2 秒淡出）；弹出期间暂停航行与战斗输入；多件排队，一张关了再弹下一张。
 # 对话、菜单在场时先等。卡片样子由 MajorCardPainter 画，内容由 MajorFeed 拼。原版这些结果只在对话里写一行。
 class_name MajorCards
@@ -318,6 +318,12 @@ func _headline(view: Vector2, k: float, appear: float) -> void:
 		Color(HEADLINE_EDGE, appear)
 	)
 	_fx.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(HEADLINE_INK, appear))
+
+
+static func continue_hint(device: StringName) -> TextRef:
+	if UiScale.mobile_layout and device != &"controller":
+		return TextRef.ui("notice.major.continue.touch")
+	return TextRef.ui("notice.major.continue")
 
 
 func _hint(view: Vector2, k: float) -> void:

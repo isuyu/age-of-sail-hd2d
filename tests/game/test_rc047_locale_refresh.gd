@@ -22,12 +22,12 @@ func test_other_rows_follow_new_locale_immediately() -> void:
 	await get_tree().process_frame
 	var before: String = _row_text(panel, "AnimSpeed")
 	assert_eq(before, text.plain(TextRef.ui("preferences.name.anim_speed")))
-	for side: String in ["Next", "Previous"]:
+	for side: String in ["Option1", "Option0"]:
 		var locale: Button = panel.find_child("Locale", true, false) as Button
 		var step: Button = locale.get_node(NodePath("SettingsRow/Value/" + side)) as Button
 		await RealInput.press(self, step)
 		await get_tree().process_frame
-		if side == "Next":
+		if side == "Option1":
 			assert_ne(_row_text(panel, "AnimSpeed"), before, "简繁写法不同的一行要换字")
 		var expected: String = text.plain(TextRef.ui("preferences.name.anim_speed"))
 		assert_eq(_row_text(panel, "AnimSpeed"), expected, "%s 后其余行换成当前语言" % side)

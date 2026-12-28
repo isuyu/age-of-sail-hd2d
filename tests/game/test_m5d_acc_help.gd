@@ -1,5 +1,5 @@
 # 需求：REQ-M13-HELP   验收：ACC-M13-HELP
-# #221 T3：帮助入口、状态不变、三种输入两种布局、规则摘要出处的验收映射。
+# #221 T3：帮助入口、状态不变、三种输入两种布局、规则摘要的验收映射。
 # 全部为无头组件级验证；鼠标模拟触屏不等于实体触屏设备，物理设备另见真机清单。
 extends HdReleaseTest
 
@@ -23,7 +23,6 @@ const HELP_KEYS: Array[String] = [
 	"time_failure",
 	"settings",
 ]
-const SOURCES: String = "res://docs/validation/m5-b-help-sources.md"
 
 var host: GameUi
 var box: GameTextBox
@@ -149,6 +148,9 @@ func test_help_entry_exists_only_in_preferences_panel() -> void:
 	var referrers: Array[String] = []
 	for path: String in scripts:
 		var source: String = PackFiles.read_text(path)
+		if path == "res://game/ui/menu_navigation.gd":
+			# 移动动效只检查页面类型，不打开帮助。实际入口和其他引用仍要检查。
+			source = source.replace("node is ModernHelp", "")
 		for marker: String in markers:
 			if source.contains(marker):
 				referrers.append(path)
@@ -168,10 +170,11 @@ func test_help_entry_exists_only_in_preferences_panel() -> void:
 		assert_false(button.text.contains("帮助"), "标题菜单不得出现帮助字样")
 	main.presentation._open_preferences()
 	var helps: Array[Node] = main.presentation.preferences_panel.find_children(
-		"Help", "Button", true, false
+		"Help*", "Button", true, false
 	)
 	assert_eq(helps.size(), 1)
 	if helps.size() == 1:
+		assert_eq(helps[0].name, &"HelpFooter")
 		assert_eq((helps[0] as Button).text, help_caption)
 	assert_false(main.presentation.help_panel.visible, "不经偏好面板不会直接显示帮助")
 	await main.prepare_shutdown()
@@ -270,20 +273,17 @@ func test_help_opens_pages_and_closes_on_every_input_path_and_layout() -> void:
 
 
 ## ACC-M13-HELP-C07
-## 四组规则摘要与出处表逐条一致：出处表登记全部帮助文案键；存档槽数、自动槽数、
-## 退休年份来自实际常量与日期规则，文案中的数字与之相同。
-func test_help_rule_summaries_match_sources_and_actual_constants() -> void:
-	var sources: String = PackFiles.read_text(SOURCES)
-	assert_ne(sources, "")
-	for token: String in [
-		"help.app_confirm",
-		"help.pointer",
-		"help.sea",
-		"help.save",
-		"help.time_failure",
-		"help.settings",
-	]:
-		assert_true(sources.contains(token), "出处表缺少 %s" % token)
+## 公开版直接对照两套界面文案与实际规则常量，不依赖内部验收记录。
+func test_help_rule_summaries_match_translations_and_actual_constants() -> void:
+	for locale: String in ["zh_hans", "zh_hant"]:
+		var path := "res://content/text/ui/%s.json" % locale
+		var catalog: Dictionary = JSON.parse_string(PackFiles.read_text(path))
+		var entries: Dictionary = catalog["entries"]
+		for key: String in HELP_KEYS:
+			var token := "ui:help." + key
+			var row: Dictionary = entries.get(token, {})
+			var copy: String = row.get("text", "")
+			assert_ne(copy, "", "%s 缺少 %s" % [locale, token])
 	var text: TextService = TextService.load_from("res://content/text")
 	assert_eq(
 		ModernHelp.PAGES,

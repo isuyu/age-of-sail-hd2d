@@ -57,6 +57,13 @@ static func auto_port(ctx: FlowContext, _voyage: VoyageService) -> FlowResult:
 			id, TextRef.of(StringName(NationDomain.location(owner, id).name_text_id))
 		)
 		option.note = region_name(owner, id)
+		# 补给港没有经济记录；扩展普通港的交易区超出原表时复用原文“其他”。
+		if option.note == null:
+			option.note = (
+				TextRef.ui("port_info.supply")
+				if NationDomain.port(owner, id) == null
+				else TextRef.of(&"dos-zh:MAIN.EXE:byte:0003D4CF")
+			)
 		menu.options.append(option)
 	var answer: Choice = await ctx.ui.choose(menu)
 	if ctx.state != owner or ctx.services != services or not calendar.owns(ctx):
@@ -68,11 +75,17 @@ static func auto_port(ctx: FlowContext, _voyage: VoyageService) -> FlowResult:
 	if answer.cancelled or not ids.has(answer.value):
 		return FlowResult.make()
 	var port: PortDef = ctx.data.port(answer.value)
+	var target: Vector2i = Vector2i(port.world_x, port.world_y)
+	if not _global_port_reachable(ctx, owner.player_fleet(), target):
+		await ctx.ui.show_text(TextRef.ui("voyage.route_uncharted"))
+		if ctx.state != owner or ctx.services != services or not calendar.owns(ctx):
+			return calendar.replaced()
+		return FlowResult.make()
 	if _voyage != null:
+		_voyage.cancel_intercept()
 		_voyage.auto_landing_cell = Vector2i(-1, -1)
-	AutoPilotRules.select_target(
-		owner.player_fleet(), owner.voyage, Vector2i(port.world_x, port.world_y), false
-	)
+	AutoPilotRules.select_target(owner.player_fleet(), owner.voyage, target, false)
+	ctx.events.emit(&"voyage.resume")
 	return FlowResult.make()
 
 
@@ -131,15 +144,10 @@ static func destination(ctx: FlowContext, voyage: VoyageService) -> FlowResult:
 	var tile: int = map.tile(target)
 	var area: Rect2i = NpcRules.window(NpcRules.position(fleet))
 	var outside_window: bool = not NpcRules.inside(target, area)
-	var port_origin: Vector2i = Vector2i(-1, -1)
-	var known_port_id: int = -1
+	var port_origin := ArrivalRules.port_origin(target, tile, map.width)
+	var known_port_id := ArrivalRules.known_port_at(owner, ctx.data, port_origin)
 	var landing_village: Vector2i = Vector2i(-1, -1)
-	if tile >= 0x74 and tile <= 0x7b:
-		var base: int = 0x74 if tile <= 0x77 else 0x78
-		var dx: int = (tile - base) & 1
-		var px: int = posmod(target.x - dx, map.width) if map.width > 0 else target.x - dx
-		port_origin = Vector2i(px, target.y - ((tile - base) >> 1))
-		known_port_id = _known_port_at(owner, ctx.data, port_origin)
+	if known_port_id >= 0:
 		outside_window = not NpcRules.inside(port_origin, area)
 		if not outside_window:
 			var copy: Fleet = Fleet.from_dict(fleet.to_dict())
@@ -162,6 +170,13 @@ static func destination(ctx: FlowContext, voyage: VoyageService) -> FlowResult:
 			if berth.x >= 0:
 				target = berth
 				landing_village = village_cell
+	elif tile < 0x34 and not MoveRules.passable(map, target):
+		# 岸边点中的是水，但以此格为左上角时船尾压陆。只在覆盖点击格的 2×2 船位中选落点。
+		for offset: Vector2i in [Vector2i.UP, Vector2i.LEFT, -Vector2i.ONE]:
+			if MoveRules.passable(map, target + offset):
+				target += offset
+				outside_window = not NpcRules.inside(target, area)
+				break
 	# RC-286（按 DEC-MODERNIZE）：原版点到船开不进的格（陆地、窄水道）也先启航，第一步寻路失败才停船提示；
 	# 改为先用舰队副本走一遍第一步寻路，到不了就直接提示、留在入口置锚，不启航。
 	# UX-006：远距点中已知港口超出 72×72 局部窗时，若有会测量的大副且玩家已探明航路图存在可达路径则衔接全球委任航路；
@@ -178,14 +193,18 @@ static func destination(ctx: FlowContext, voyage: VoyageService) -> FlowResult:
 		exact = false
 		chosen_target = port_origin
 		landing_village = Vector2i(-1, -1)
-	elif outside_window and port_origin.x >= 0:
+	elif outside_window and known_port_id >= 0:
 		chosen_target = Vector2i(-1, -1)
 		for offset: Vector2i in NpcLocalRoute.PORT_OFFSETS:
 			var berth: Vector2i = port_origin + offset
 			if MoveRules.passable(map, berth) and _berth_connected(ctx, fleet, berth):
 				chosen_target = berth
 				break
-	elif not reachable(ctx, fleet, target, true):
+	# 未知港按不可通行陆地处理，不能再让底层寻路按港口原点自动找泊位。
+	elif (
+		(tile >= 0x74 and tile <= 0x7b and known_port_id < 0)
+		or not reachable(ctx, fleet, target, true)
+	):
 		chosen_target = Vector2i(-1, -1)
 	if chosen_target.x < 0:
 		var reason: String = "voyage.point_unreachable"
@@ -235,21 +254,7 @@ static func _berth_connected(ctx: FlowContext, fleet: Fleet, berth: Vector2i) ->
 	return false
 
 
-## 查 2×2 港口左上原点对应的已知港口编号；未知或非港口返回 -1。
-static func _known_port_at(owner: GameState, data: GameData, origin: Vector2i) -> int:
-	if owner == null or data == null or origin.x < 0 or origin.y < 0:
-		return -1
-	for location: PortLocation in owner.port_locations:
-		if not location.known:
-			continue
-		var port: PortDef = data.port(location.id)
-		if port != null and Vector2i(port.world_x, port.world_y) == origin:
-			return location.id
-	return -1
-
-
-## 远距已知港全球委任可达判定：显式校验玩家已探索节点过滤后的填表结果与有效槽（含同节点直达），
-## 避免 AutoPilotRules.prepare 忽略 fill 失败后沿旧 route_nodes 槽（如默认 0 号节点）误启航。
+## 委任选港与远距点港共用。对副本走实际首步，检查已探索航路和局部可达性。
 static func _global_port_reachable(ctx: FlowContext, fleet: Fleet, target: Vector2i) -> bool:
 	if ctx.data.npc_graph() == null or ctx.data.world_map() == null:
 		return false
@@ -261,10 +266,6 @@ static func _global_port_reachable(ctx: FlowContext, fleet: Fleet, target: Vecto
 	var graph: NpcGraph = AutoPilotRules.player_graph(
 		ctx.data.npc_graph(), ctx.state.world.charted_nodes
 	)
-	if not NpcRouteRules.fill(copy, graph):
-		return false
-	if not copy.exact_target and not copy.route_filled.has(true):
-		return false
 	AutoPilotRules.next_heading(copy, control, graph, ctx.data.world_map())
 	return control.auto_navigation
 

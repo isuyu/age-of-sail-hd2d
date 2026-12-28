@@ -123,7 +123,7 @@ func test_gamepad_right_then_a_meets() -> void:
 	assert_eq(PickListSpec.action_of(choice), 0, "→ 到卡内第一个钮“会面”，A 确认")
 
 
-## A3 旅-07：海港支持度卡在子面板区，两档都在画面内，任意键收起。
+## A3 旅-07：共用本港资料卡在两档都在画面内，手柄确认收起。
 func test_port_support_card_fits_and_closes() -> void:
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		await _host(window)
@@ -135,7 +135,7 @@ func test_port_support_card_fits_and_closes() -> void:
 		)
 		var answer: Array = []
 		var ui: GameUi = host
-		var spec: InfoCardSpec = LodgePortInfoFlow.card(ctx, 0)
+		var spec: InfoCardSpec = PortInfoCard.build(ctx, 0)
 		var ask: Callable = func() -> void: answer.append(await ui.choose(spec))
 		ask.call()
 		await wait_process_frames(4)

@@ -2,8 +2,12 @@
 class_name HdEditableNumber
 extends RefCounted
 
+const TouchNumberPad = preload("res://game/ui/widgets/touch_number_pad.gd")
+
 
 static func attach(box: SpinBox, slider: HSlider, apply_cb: Callable) -> void:
+	if UiScale.mobile_layout:
+		TouchNumberPad.attach(box)
 	var edit: LineEdit = box.get_line_edit()
 	box.set_meta(&"normal_ink", edit.get_theme_color(&"font_color"))
 	if is_instance_valid(slider):

@@ -2,6 +2,9 @@
 class_name DisplayLayout
 extends RefCounted
 
+## Android 15 横屏强制手势区实测 120 px（600 dpi）。
+const ANDROID_GESTURE_INSET_DP: float = 32.0
+
 ## 安全区来源（#209可注入）：返回[显示安全区Rect2i, 屏幕尺寸Vector2i, 是否移动端bool]。
 ## 未注入时读DisplayServer；测试或平台适配可注入固定刘海屏数据，用完调用reset_safe_area_source。
 static var _safe_area_source: Callable = Callable()
@@ -64,6 +67,44 @@ static func safe_rect_from(
 		return full
 	var factor: Vector2 = viewport / Vector2(screen)
 	var mapped: Rect2 = Rect2(Vector2(display.position) * factor, Vector2(display.size) * factor)
+	# 一物理像素缩放后可能不足一视口像素。保留系统已上报的底边，避免误判为未上报再补 32dp。
+	if display.end.y < screen.y:
+		mapped.end = Vector2(mapped.end.x, minf(mapped.end.y, viewport.y - 1.0))
 	var clipped: Rect2 = full.intersection(mapped)
 	# 异常数据（安全区在屏幕外）时退回完整viewport，避免界面尺寸为零。
 	return clipped if clipped.has_area() else full
+
+
+## 手机触控区只在系统没有报告底部避让时补手势条，保留已有的 Home Indicator 留白。
+static func control_safe_rect_from(
+	viewport: Vector2, safe: Rect2, device_factor: float, compact: bool, mobile: bool
+) -> Rect2:
+	if not mobile or not compact:
+		return safe
+	if (
+		viewport.x <= 0.0
+		or viewport.y <= 0.0
+		or not viewport.is_finite()
+		or not safe.has_area()
+		or not safe.position.is_finite()
+		or not safe.size.is_finite()
+		or not is_finite(device_factor)
+	):
+		return safe
+	if viewport.y - safe.end.y >= 1.0 or not Rect2(Vector2.ZERO, viewport).encloses(safe):
+		return safe
+	var result: Rect2 = safe
+	result.size.y = (
+		viewport.y - ANDROID_GESTURE_INSET_DP * maxf(1.0, device_factor) - safe.position.y
+	)
+	return result if result.has_area() and result.size.y < safe.size.y else safe
+
+
+static func control_safe_rect(viewport: Vector2) -> Rect2:
+	return control_safe_rect_from(
+		viewport,
+		safe_rect(viewport),
+		UiScale.device_factor,
+		UiScale.is_compact(),
+		UiScale.mobile_layout
+	)

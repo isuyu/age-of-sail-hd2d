@@ -5,6 +5,7 @@
 class_name Hd2dSeaShip
 extends Node3D
 
+const SHADOW_SHADER: Shader = preload("runtime/hd2d_sea_ship_shadow.gdshader")
 const FLAG_MATERIAL: String = "flag"
 ## 画面船头转到新方向用的时长（秒，lerp_angle 匀速插过去）
 const TURN_SECONDS: float = 0.15
@@ -28,6 +29,7 @@ var opacity: float = 1.0:
 	set = set_opacity
 ## 扩展船可在 ships.pennant_roots 以模型资源 ID 指定网格局部挂点 [x,y,z]。
 var _root_override: Vector3 = Vector3.INF
+var _receiver: MeshInstance3D
 var _turn_from: float = 0.0
 var _turn_to: float = 0.0
 var _turn_left: float = 0.0
@@ -63,6 +65,9 @@ func show_type(resolver: ArtResolver, ships: Dictionary, type_id: int, flag: Col
 		return
 	ship_type = type_id
 	flag_color = flag
+	if _receiver != null:
+		_receiver.free()
+		_receiver = null
 	if model != null:
 		pennant = null
 		remove_child(model)
@@ -92,11 +97,29 @@ func show_type(resolver: ArtResolver, ships: Dictionary, type_id: int, flag: Col
 	model.scale = Vector3.ONE * length_cells
 	tint_flags(model, flag)
 	add_child(model)
+	if Hd2dStage.is_mobile_renderer():
+		_receiver = shadow_receiver(length_cells)
+		add_child(_receiver)
 	if placeholder != null:
 		placeholder.visible = false
 	model.rotation.y = yaw
 	if opacity < 1.0:
 		set_opacity(opacity)
+
+
+## 仅船附近接收投影。面片留在海平面上方，不跟随船体俯仰。
+static func shadow_receiver(length: float) -> MeshInstance3D:
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2.ONE * (length * 4.0)
+	var mat := ShaderMaterial.new()
+	mat.shader = SHADOW_SHADER
+	mesh.material = mat
+	var receiver := MeshInstance3D.new()
+	receiver.name = "ShipShadow"
+	receiver.mesh = mesh
+	receiver.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	receiver.position.y = 0.20  # 晴天浪峰上限为 2 × 0.074 × 1.3 格。
+	return receiver
 
 
 func show_flagship(
@@ -139,6 +162,9 @@ func set_opacity(value: float) -> void:
 
 ## 放掉船模（海战视图休眠时省显存），换回占位剪影；船型与旗色保留，再调 show_type 按原样重建。
 func drop_model() -> void:
+	if _receiver != null:
+		_receiver.free()
+		_receiver = null
 	if model != null:
 		pennant = null
 		remove_child(model)

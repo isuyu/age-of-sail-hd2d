@@ -71,7 +71,10 @@ func test_pick_person_then_amount_in_place_floor_is_current_wage() -> void:
 	assert_eq(line.text, number.spoken)
 	var detail: Control = board.shell.find_child("Detail", true, false) as Control
 	var done: Control = board.shell.done_button()
-	assert_lt(detail.get_global_rect().end.y, done.get_global_rect().position.y, "右栏不压页脚与“确定”")
+	assert_true(detail.get_global_rect().encloses(done.get_global_rect()))
+	assert_false(board.stack.top().scroll.get_global_rect().intersects(done.get_global_rect()))
+	assert_not_null(detail.find_child("Face", true, false))
+	assert_not_null(detail.find_child("Name", true, false))
 	var zero: InputEventKey = InputEventKey.new()
 	zero.keycode = KEY_0
 	zero.unicode = 48
@@ -92,9 +95,17 @@ func test_pick_person_then_amount_in_place_floor_is_current_wage() -> void:
 	board._step(10)
 	assert_eq(board.value(), 310)
 	assert_eq(board.totals(), Vector2i(830, 890), "页脚按金额框预算改后合计")
-	board._done()
+	board._confirm()
 	await wait_process_frames(2)
 	assert_eq(answers[1].value, 310, "“确定”交金额")
+	var fresh := _people()
+	fresh.rows[2].wage = 310
+	ask.call(fresh)
+	await wait_process_frames(4)
+	assert_eq(board.stack.depth(), 1)
+	assert_true(board.rows()[2].has_focus())
+	assert_eq(board.totals(), Vector2i(890, 890))
+	assert_string_contains((board.overview.footer_bar.get_node("Note") as Label).text, "890")
 
 
 func test_confirm_without_person_leaves_list() -> void:
@@ -116,10 +127,14 @@ func test_body_text_not_below_19px_at_1280() -> void:
 	for label: Label in _board().shell.find_children("*", "Label", true, false):
 		if label.text.is_empty():
 			continue
-		assert_gte(label.get_theme_font_size(&"font_size"), 19, "1280 档正文不小于 19 号：%s" % label.text)
+		assert_gte(
+			label.get_theme_font_size(&"font_size"),
+			ParchmentSkin.type_px(15),
+			"1280 档正文不小于 15 单位：%s" % label.text
+		)
 
 
-func test_pick_moves_highlight_and_detail_to_picked_person() -> void:
+func test_pick_moves_highlight_to_picked_person() -> void:
 	var ask: Callable = func(menu: MenuSpec) -> void: await host.choose(menu)
 	var spec: FleetPanelSpec = _people()
 	spec.rows[0]["wage"] = 999
@@ -130,10 +145,10 @@ func test_pick_moves_highlight_and_detail_to_picked_person() -> void:
 	await wait_process_frames(1)
 	board._pick(0)
 	await wait_process_frames(2)
-	var picked: StyleBoxFlat = board.rows()[0].get_theme_stylebox(&"normal") as StyleBoxFlat
-	assert_eq(picked.bg_color, FleetPanelShell.PICKED_FILL, "选中的这一位金底（婉拒时也一样）")
-	var change: Label = board.shell.find_child("Change", true, false) as Label
-	assert_string_contains(change.text, "999", "右栏换成选中的这一位")
+	var picked := board.rows()[0].get_theme_stylebox("normal") as HdSurface
+	assert_eq(picked.marker, UiScale.ui_px(3))
+	var change: Label = board.rows()[0].find_child("Wage", true, false) as Label
+	assert_string_contains(change.text, "999", "选中行显示现薪")
 
 
 # RC-420：按下人物行与松开之间来了界面倍率通知（倍率也变了），这次点击照样作答。

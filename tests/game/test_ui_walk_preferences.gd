@@ -1,13 +1,13 @@
 # 需求：REQ-M13-HELP   验收：ACC-M13-HELP、ACC-X-DEVICE
 # P0 界面可达性走查（主导 2026-10-26 派单）：HD 标题画面打开设置页（鼠标点齿轮、键盘按 F12），
-# 四个分页逐页走，每个设置项按到转一圈回原值，再进按键设置、帮助（翻到最后一页）各自退出，最后关掉设置页回到标题菜单。
+# 设置分页逐页走，每个设置项按到转一圈回原值，再进按键设置、帮助（翻到最后一页）各自退出，最后关掉设置页回到标题菜单。
 # 键盘只用移焦点、确认、取消；鼠标只点控件。检查面板能开能关、文字没有占位、关掉后标题菜单仍可操作。
 extends UiWalkTest
 
 ## 循环项最多按这么多下回不到原值就算问题（语言、音量等选项最多 11 档）。
 const CYCLE_LIMIT: int = 12
 ## 这些不是循环项，单独走。
-const SPECIAL: Array[String] = ["InputBindings", "Help"]
+const SPECIAL: Array[String] = ["InputBindings"]
 
 
 func test_preferences_by_keyboard() -> void:
@@ -48,7 +48,7 @@ func _walk_preferences(w: UiWalker) -> void:
 		w.issue("设置页打不开")
 		return
 	w.check_tree("设置页", panel)
-	# §6.13.1：四个分页逐页走；鼠标点页签，键盘按 E 翻页。
+	# §6.13.1：设置分页逐页走；鼠标点页签，键盘按 E 翻页。
 	for page: int in PreferencesPanel.PAGES.size():
 		if page > 0:
 			if w.mode == &"mouse":
@@ -68,8 +68,9 @@ func _walk_preferences(w: UiWalker) -> void:
 			if row.name in SPECIAL or row.disabled:
 				continue
 			await _cycle(w, panel, index)
-	await _walk_bindings(w, panel)
-	await _walk_help(w, coordinator, panel)
+		if PreferencesPanel.PAGES[page] == "controls":
+			await _walk_bindings(w, panel)
+			await _walk_help(w, coordinator, panel)
 	w.where = "设置页"
 	if w.mode == &"mouse":
 		await w.click(panel.back_button())
@@ -90,10 +91,11 @@ func _cycle(w: UiWalker, panel: PreferencesPanel, index: int) -> void:
 		if index >= rows.size():
 			w.issue("按下后这一行不见了")
 			return
-		var track: Node = rows[index].get_node_or_null(^"SettingsRow/Value/Track")
+		panel._scroll.ensure_control_visible(rows[index])
+		await get_tree().process_frame
 		var title: Control = rows[index].get_node_or_null(^"SettingsRow/Name") as Control
-		if w.mode == &"mouse" and track != null and title != null:
-			# RC-279：音量、刻度条自己接鼠标（点哪调到哪）；整行循环改点左边的名字。
+		if w.mode == &"mouse" and title != null:
+			# RC-279：音量、分段控件自己接鼠标；整行循环改点左边的名字。
 			await w.click(title)
 		else:
 			await w.press(rows[index])
@@ -103,6 +105,15 @@ func _cycle(w: UiWalker, panel: PreferencesPanel, index: int) -> void:
 			await _reopen(w)
 			return
 		if index < rows.size():
+			if rows[index].name == &"ExtendedShipyardRare":
+				var rare: bool = panel.values["extended_shipyard_rare"]
+				assert_eq(session.extended.shipyard_rare, rare)
+			if rows[index].name == &"ExtendedOfficerSkills":
+				var skills: bool = panel.values["extended_officer_skills"]
+				assert_eq(session.extended.officer_skills, skills)
+			if rows[index].name == &"ExtendedItemBag200":
+				var expanded: bool = panel.values["extended_item_bag_200"]
+				assert_eq(session.ctx.services.economy.bag_capacity(), 200 if expanded else 20)
 			w.check_tree("设置项", rows[index])
 			if rows[index].text == original:
 				return
@@ -136,7 +147,14 @@ func _walk_bindings(w: UiWalker, panel: PreferencesPanel) -> void:
 
 func _walk_help(w: UiWalker, coordinator: GameUiCoordinator, panel: PreferencesPanel) -> void:
 	w.where = "设置页/帮助"
-	var button: Button = panel.find_child("Help", true, false) as Button
+	var button: Button = panel.find_child("HelpFooter", true, false) as Button
+	if w.mode == &"keyboard":
+		# 从按键设置返回到末行，下移进底栏，再向右到帮助。
+		await w.key(&"app_down")
+		await w.key(&"app_right")
+		if not button.has_focus():
+			w.issue("方向键移不到底栏帮助")
+			return
 	await w.press(button)
 	var help: ModernHelp = coordinator.help_panel
 	if not help.visible:

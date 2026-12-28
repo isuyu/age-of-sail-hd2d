@@ -176,6 +176,15 @@ func paint(card: Control, showing: Dictionary, art: ArtResolver, settle: float) 
 		card.draw_texture_rect(seal, Rect2(center - Vector2.ONE * d * 0.5, Vector2.ONE * d), false)
 	if done:
 		_stamp(card, art, w, shake, stamp_scale)
+	# 仅通知卡可轻点收起，确认委托的嵌入式纸面没有独立关闭动作。
+	if UiScale.mobile_layout and showing.has("painter"):
+		var center: Vector2 = Vector2(w * 0.917, h * 0.115) + shake
+		var radius: float = w * 0.029
+		card.draw_circle(center, radius, Color("59351f"))
+		card.draw_arc(center, radius, 0, TAU, 32, Color("d4b26d"), 2, true)
+		for slope: int in [-1, 1]:
+			var arm := Vector2(1, slope) * radius * 0.42
+			card.draw_line(center - arm, center + arm, UiSkinHd.CREAM, maxf(2, radius * 0.13), true)
 
 
 func _client(
@@ -203,7 +212,26 @@ func _client(
 		var corner: Vector2 = Vector2(x, middle - side * 0.5) + shake
 		card.draw_texture_rect(crest, Rect2(corner, Vector2.ONE * side), false)
 		x += side + w * CREST_GAP
+	if UiScale.mobile_layout:
+		var room: float = w * (SEAL.x - SEAL.z * 0.5 - CREST_GAP) - x
+		size = maxf(size, minf(w * 0.05, ceilf(12 * UiScale.device_factor)))
+		var lines := _client_lines(font, client, roundi(size), room)
+		var step: float = w * 0.06
+		for i: int in lines.size():
+			var y: float = middle + (i - (lines.size() - 1) * 0.5) * step
+			var px := fit(font, lines[i], roundf(size), 1.0, room)
+			text(card, font, lines[i], Vector2(x, y) + shake, px, INK)
+		return
 	text(card, font, client, Vector2(x, middle) + shake, size, INK)
+
+
+## 长署名分成题签和姓名，给右下火漆留出完整直径。
+static func _client_lines(font: Font, client: String, px: int, room: float) -> PackedStringArray:
+	if font.get_string_size(client, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room:
+		var split := client.split("　", false, 1)
+		if split.size() == 2:
+			return split
+	return PackedStringArray([client])
 
 
 ## “已完成”朱印：右上对齐（离右 0.04、离上 0.03），落下时从 STAMP_FROM 倍缩到 1 倍。

@@ -19,7 +19,7 @@ config/description="大航海时代Ⅱ RE：大航海时代二 HD-2D 重制（�
 ; 存档与偏好目录仍是 app_userdata/NewKoukai2（自定义目录名相对系统数据目录），旧存档不受影响。
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/NewKoukai2"
-config/version="0.9.5"
+config/version="0.9.7"
 config/icon="res://game/ui/icon/app_icon.png"
 ; APP-19：启动画面为标题 logo（简体）加深色底，art_source/ui/app_icon/export_icon.py 生成。
 boot_splash/bg_color=Color(0.0706, 0.0588, 0.051, 1)
@@ -51,7 +51,14 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/dpi/allow_hidpi=true
 window/stretch/mode="disabled"
-window/handheld/orientation=0
+window/handheld/orientation=4
+; Windows Vulkan 在远程桌面冷启动时可能阻塞在第一帧 FIFO 呈现，早于脚本执行。
+; 用同步到刷新的 Mailbox，渲染端由 DesktopPlatformServices 按屏幕刷新率限帧。
+window/vsync/vsync_mode.windows=3
+
+[gui]
+
+theme/custom="res://game/ui/default_theme.tres"
 
 [internationalization]
 
@@ -63,6 +70,7 @@ renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 rendering_device/fallback_to_opengl3.windows=false
 rendering_device/fallback_to_opengl3.macos=false
+rendering_device/fallback_to_opengl3.android=false
 textures/vram_compression/import_etc2_astc=true
 textures/canvas_textures/default_texture_filter=0
 2d/snap/snap_2d_transforms_to_pixel=true

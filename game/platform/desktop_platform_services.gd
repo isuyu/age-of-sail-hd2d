@@ -133,9 +133,24 @@ static func startup_window_fixed(
 	return mode == DisplayServer.WINDOW_MODE_WINDOWED and fits and size != default_size
 
 
+## Mailbox 只同步呈现，不让渲染线程等刷新。低刷远程桌面或读不到刷新率时按 60 帧，
+## 高刷屏跟随实际刷新率。保留 --max-fps 和 --disable-vsync 的引擎结果。
+static func mailbox_frame_limit(mode: DisplayServer.VSyncMode, limit: int, refresh: float) -> int:
+	if mode != DisplayServer.VSYNC_MAILBOX or limit > 0:
+		return limit
+	return maxi(60, ceili(refresh))
+
+
 ## 启动时：命令行定了窗口就整窗不动（定了尺寸就是要窗口，偏好全屏也不切），偏好不改、不回写；没定照旧套偏好。
 ## 返回设置面板显示值：窗口照命令行时是实际窗口。
 func apply_startup_window(settings: Dictionary) -> Dictionary:
+	if OS.has_feature("windows") and DisplayServer.get_name() != "headless":
+		var screen: int = DisplayServer.window_get_current_screen()
+		Engine.max_fps = mailbox_frame_limit(
+			DisplayServer.window_get_vsync_mode(),
+			Engine.max_fps,
+			DisplayServer.screen_get_refresh_rate(screen)
+		)
 	var area: Rect2i = _available_window_rect()
 	if area.size.x <= 0 or area.size.y <= 0:
 		return settings

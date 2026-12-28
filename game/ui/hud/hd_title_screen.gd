@@ -82,6 +82,12 @@ func _ready() -> void:
 		func() -> void:
 			if not visible:
 				clear_notice()
+				if UiScale.mobile_layout:
+					logo.texture = null
+			elif UiScale.mobile_layout and _art != null:
+				_apply_logo()
+				if is_inside_tree():
+					_layout()
 	)
 	key_hints = HdKeyHints.new()
 	key_hints.min_width = 0.0
@@ -97,7 +103,9 @@ func set_art(art: ArtResolver) -> void:
 	background.texture = art.resolve(BACKGROUND, &"shared") as Texture2D
 	plaque.add_theme_stylebox_override(&"panel", UiSkinHd.panel(art))
 	key_hints.set_art(art)
-	_apply_logo()
+	# 移动端切换语言和倍率也会重新接线，非标题阶段不取卷轴。背景仍供扩展主角兜底。
+	if visible or not UiScale.mobile_layout:
+		_apply_logo()
 	_layout()
 
 

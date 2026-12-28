@@ -186,3 +186,145 @@ func test_resident_first_question_declined_only_says_farewell() -> void:
 	await PortFlow.default_facility(ctx, 0, 7)
 	finish(ctx)
 	assert_eq(shown(ctx), [749] as Array[int])
+
+
+func _recruit(ctx: FlowContext, id: int) -> Person:
+	var member := ctx.state.person(id)
+	member.post = Person.Post.UNEMPLOYED
+	assert_true(ctx.services.fleet.recruit(id, 2))
+	member.leadership = 75
+	member.seamanship = 75
+	member.knowledge = 80
+	member.intuition = 75
+	member.courage = 80
+	member.charm = 95
+	member.skills.assign(["accounting"])
+	return member
+
+
+## ACC-M08-EXPLORE-C32、ACC-M06-DISPATCH-C13
+func test_extended_all_three_teachers_charge_student_and_dismiss_keeps_skill() -> void:
+	for category: int in [1, 2, 3]:
+		var skill: String = ["cartography", "survey", "gunnery"][category - 1]
+		var answers: Array[Dictionary] = [
+			{"expect": "world.teaching", "choose": 1},
+			{"expect": "confirm:ui:world.teaching.pay", "choose": 1},
+			{"expect": "show_text:ui:world.teaching.learned"}
+		]
+		if category == 1:
+			answers.push_front({"expect": "world.cartographer", "choose": 1})
+			answers.append({"expect": "world.cartographer", "cancelled": true})
+		else:
+			answers.push_front(yes(750 if category == 2 else 743))
+		var ctx := context(answers, category)
+		ctx.extended.officer_skills = true
+		ctx.state.party.person_ids.fill(-1)
+		hero(ctx).skills.assign([skill])
+		var member := _recruit(ctx, 1)
+		var other := _recruit(ctx, 2)
+		other.knowledge = 64
+		await PortFlow.default_facility(ctx, 0, 7)
+		finish(ctx)
+		var ui: ScriptedInteraction = ctx.ui._interaction
+		if category == 1:
+			assert_true(ui.menus[0].options[1].enabled, "主角已会制图仍能带队员学习")
+		var list := ui.menus[1 if category == 1 else 0] as PickListSpec
+		assert_eq(list.detail, &"person")
+		assert_eq(list.options.size(), 3)
+		for i: int in 3:
+			assert_eq(list.options[i].value, i)
+			assert_eq(list.options[i].enabled, i == 1)
+			var status: TextRef = list.row(i)["sub"]
+			var expected: StringName = [
+				&"ui:world.teaching.known", &"ui:world.teaching.ready", &"ui:world.teaching.short"
+			][i]
+			assert_eq(status.id, expected)
+		assert_eq(ui.confirm_cards[-2].amount, 45000)
+		assert_true(ui.confirm_cards[-2].context.has("hide_dialogue"))
+		assert_eq(ctx.state.player.money, 5000, "魅力 95 的学员学费为 45000，主角魅力为 100")
+		assert_eq(member.skills, ["accounting", skill] as Array[String])
+		assert_eq(hero(ctx).skills, [skill] as Array[String])
+		assert_eq(other.skills, ["accounting"] as Array[String])
+		assert_true(ctx.services.fleet.dismiss(member.id))
+		assert_false(ctx.state.party.person_ids.has(member.id))
+		assert_eq(member.post, Person.Post.UNEMPLOYED)
+		var reloaded := GameState.from_dict(ctx.state.to_dict())
+		assert_eq(reloaded.person(1).skills, ["accounting", skill] as Array[String])
+		assert_eq(reloaded.person(1).knowledge, 80)
+		assert_eq(reloaded.person(1).charm, 95)
+
+
+## ACC-M06-DISPATCH-C13
+func test_extended_none_eligible_does_not_open_a_dead_list() -> void:
+	var ctx := context([yes(750), {"expect": "show_text:ui:world.teaching.none"}], 2)
+	ctx.extended.officer_skills = true
+	ctx.state.party.person_ids.fill(-1)
+	hero(ctx).skills.append("survey")
+	_recruit(ctx, 1).knowledge = 79
+	await PortFlow.default_facility(ctx, 0, 7)
+	finish(ctx)
+	assert_true((ctx.ui._interaction as ScriptedInteraction).menus.is_empty())
+	assert_eq(ctx.state.player.money, 50000)
+
+
+## ACC-M06-DISPATCH-C13
+func test_extended_decline_unaffordable_and_invalid_picks_do_not_commit() -> void:
+	for pick: int in [-1, 0, 1, 2, 3, 4]:
+		var answers: Array[Dictionary] = [
+			yes(743), {"expect": "world.teaching", "choose": pick, "cancelled": pick == -1}
+		]
+		if pick == 0:
+			answers.append({"expect": "confirm:ui:world.teaching.pay", "choose": 0})
+		if pick == 1:
+			answers.append(say(503))
+			answers.append(say(504))
+		var ctx := context(answers, 3)
+		ctx.extended.officer_skills = true
+		ctx.state.party.person_ids.fill(-1)
+		_recruit(ctx, 1)
+		_recruit(ctx, 2).skills.append("gunnery")
+		_recruit(ctx, 3).courage = 79
+		ctx.state.player.money = 44999
+		await PortFlow.default_facility(ctx, 0, 7)
+		finish(ctx)
+		assert_eq(ctx.state.player.money, 44999)
+		assert_false(hero(ctx).skills.has("gunnery"))
+		assert_false(ctx.state.person(1).skills.has("gunnery"))
+		assert_false(ctx.state.person(3).skills.has("gunnery"))
+
+
+## ACC-M06-DISPATCH-C13、ACC-M08-EXPLORE-C29
+func test_extended_hero_is_listed_once_and_collector_never_teaches() -> void:
+	var ctx := context(
+		[
+			yes(750),
+			{"expect": "world.teaching", "choose": 0},
+			{"expect": "confirm:ui:world.teaching.pay", "choose": 1},
+			{"expect": "show_text:ui:world.teaching.learned"},
+			{"expect": "show_text:ui:world.message"},
+			{"expect": "world.collector", "cancelled": true}
+		],
+		2
+	)
+	ctx.extended.officer_skills = true
+	ctx.state.party.person_ids.fill(-1)
+	ctx.state.party.person_ids[0] = hero(ctx).id
+	await PortFlow.default_facility(ctx, 0, 7)
+	assert_true(hero(ctx).skills.has("survey"))
+	assert_eq(ctx.state.player.money, 6200)
+	ctx.state.notables[0].category = 0
+	await PortFlow.default_facility(ctx, 0, 7)
+	finish(ctx)
+	var ui: ScriptedInteraction = ctx.ui._interaction
+	assert_eq(ui.menus[0].options.size(), 1)
+	assert_eq(ui.menus[1].id, &"world.collector")
+	assert_eq(ui.menus[1].options.size(), 3)
+
+
+func test_missing_player_fleet_does_not_offer_former_members() -> void:
+	var ctx := context([], 2)
+	var member := _recruit(ctx, 1)
+	assert_true(SkillTeachingFlow._in_party(ctx.state, member))
+	hero(ctx).fleet_link = Person.FleetLink.NONE
+	assert_null(ctx.state.player_fleet())
+	assert_false(SkillTeachingFlow._in_party(ctx.state, member))

@@ -144,8 +144,10 @@ func fit_area(area: Rect2) -> void:
 
 
 func _close() -> void:
-	ui_sound.emit(&"cancel")
+	if not visible:
+		return
 	hide()
+	ui_sound.emit(&"cancel")
 	closed.emit()
 
 

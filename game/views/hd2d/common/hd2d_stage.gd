@@ -14,6 +14,12 @@ const SCALE_3D: Array[float] = [0.6, 0.8, 1.0]
 const SHADOWS: Array[bool] = [false, true, true]
 ## 方向光阴影图集边长（像素）：引擎默认 4096²，高档整机显存超出内容预算的桌面 256 MiB，开阴影的档都用 2048²。
 const SHADOW_ATLAS: Array[int] = [1024, 2048, 2048]
+const SHADOW_ATLAS_MOBILE: Array[int] = [1024, 1536, 1536]
+## 折叠内屏 2160×1584 约 1336×980，宽屏另限 144 万像素。只缩放 3D。
+const MOBILE_TARGET_HEIGHT: float = 980.0
+const MOBILE_TARGET_PIXELS: float = 1_440_000.0
+const MOBILE_TIER_CAP_FLOOR: float = 0.55
+const MOBILE_STAGE_OWNER: StringName = &"_hd2d_mobile_stage_owner"
 const POST: Array[bool] = [false, false, true]
 ## 移轴着色器能接收的人物免模糊矩形数（hd2d_tilt_shift.gdshader 的 MAX_SHARP）。
 const MAX_SHARP: int = 16
@@ -28,6 +34,8 @@ const MSAA: Array[Viewport.MSAA] = [
 const TILT_SHIFT: Shader = preload("res://game/views/hd2d/common/hd2d_tilt_shift.gdshader")
 ## 组合根按偏好 quality_tier 与 PlatformServices.device_tier() 设定；新舞台按此档位搭建。
 static var preferred_tier: int = TIER_HIGH
+## 各舞台单独收紧移动端 3D 像素预算，仍保留人物密度下限，界面和港牌按原生分辨率绘制。
+var mobile_pixel_limit: int = 0
 var environment: Environment
 var attributes: CameraAttributesPractical
 var sun: DirectionalLight3D
@@ -59,7 +67,7 @@ var _tilt_desc: Vector3 = Vector3(2.0, 0.16, 0.0)
 var _tilt_scale: float = 1.0
 
 
-func _init() -> void:
+func _init(city: bool = false) -> void:
 	environment = Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -75,6 +83,10 @@ func _init() -> void:
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.shadow_enabled = true
+	if city and is_mobile_renderer():
+		mobile_pixel_limit = 1_000_000
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = 58.0
 	add_child(sun)
 	world = Node3D.new()
 	world.name = "World"
@@ -105,6 +117,8 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	LoadingPulse.beat()
 	rig.make_current()
+	if is_mobile_renderer():
+		get_viewport().set_meta(MOBILE_STAGE_OWNER, get_instance_id())
 	_apply_scale()
 	get_viewport().size_changed.connect(_apply_dof)
 	get_viewport().size_changed.connect(_apply_scale)
@@ -117,6 +131,11 @@ func _exit_tree() -> void:
 	# 而每改一次 msaa_3d 下一帧要重建渲染缓冲、重编管线（实测约 0.4 秒），同档舞台之间切换时保持不变。
 	var viewport: Viewport = get_viewport()
 	if viewport != null:
+		# 换舞台时新镜头先就绪，旧舞台要到帧末才释放，不能覆盖接手者的缩放和抗锯齿。
+		if viewport.has_meta(MOBILE_STAGE_OWNER):
+			if viewport.get_meta(MOBILE_STAGE_OWNER) != get_instance_id():
+				return
+			viewport.remove_meta(MOBILE_STAGE_OWNER)
 		viewport.scaling_3d_scale = 1.0
 		viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 
@@ -195,11 +214,22 @@ static func tier_from(preference: Variant, device_tier: int) -> int:
 	return clampi(device_tier, TIER_LOW, TIER_HIGH)
 
 
+static func is_mobile_renderer() -> bool:
+	return RenderingServer.get_current_rendering_method() == "mobile"
+
+
+static func _shadow_atlas_size(level: int, mobile: bool) -> int:
+	return SHADOW_ATLAS_MOBILE[level] if mobile else SHADOW_ATLAS[level]
+
+
 func set_tier(value: int) -> void:
 	tier = clampi(value, TIER_LOW, TIER_HIGH)
 	sun.shadow_enabled = SHADOWS[tier] and light.shadows
-	RenderingServer.directional_shadow_atlas_set_size(SHADOW_ATLAS[tier], true)
-	var mobile: bool = RenderingServer.get_current_rendering_method() == "mobile"
+	var mobile: bool = is_mobile_renderer()
+	var atlas := _shadow_atlas_size(tier, mobile)
+	if mobile and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL:
+		atlas = 1024
+	RenderingServer.directional_shadow_atlas_set_size(atlas, true)
 	var post_enabled: bool = POST[tier] and Hd2dSceneDesc.flag(_section("post"), "enabled", true)
 	environment.glow_enabled = post_enabled and not mobile
 	# SSAO 只在后期开启的档位（高档）且场景描述要求时打开；Mobile 渲染器不支持。
@@ -219,6 +249,7 @@ func _apply_dof() -> void:
 	var post: Dictionary = _section("post")
 	var native_dof: bool = (
 		POST[tier]
+		and not is_mobile_renderer()
 		and Hd2dSceneDesc.flag(post, "enabled", true)
 		and Hd2dSceneDesc.flag(post, "native_dof", false)
 	)
@@ -461,29 +492,48 @@ func tilt_focus() -> float:
 	return row
 
 
-## 本档开多重采样时，场景描述 post.antialias 为 fxaa 的舞台改用屏幕空间 FXAA（海上：1080p 省约 2–3 ms、
-## 约 66 MiB 显存，1440p 约 117 MiB；docs/release/perf.md）。没写或为 msaa 时照旧。
+## 移动端高档统一用 FXAA，省去多重采样缓冲与解析；桌面仍由场景指定，低、中档都不开。
+static func _apply_antialias(
+	viewport: Viewport, level: int, mobile: bool, post: Dictionary
+) -> void:
+	var fxaa: bool = (
+		MSAA[level] != Viewport.MSAA_DISABLED
+		and (mobile or Hd2dSceneDesc.text(post, "antialias", "msaa") == "fxaa")
+	)
+	viewport.msaa_3d = Viewport.MSAA_DISABLED if fxaa else MSAA[level]
+	viewport.screen_space_aa = (
+		Viewport.SCREEN_SPACE_AA_FXAA if fxaa else Viewport.SCREEN_SPACE_AA_DISABLED
+	)
+
+
 func _apply_scale() -> void:
 	if is_inside_tree():
-		var msaa: Viewport.MSAA = MSAA[tier]
-		var screen: Viewport.ScreenSpaceAA = Viewport.SCREEN_SPACE_AA_DISABLED
-		if (
-			msaa != Viewport.MSAA_DISABLED
-			and Hd2dSceneDesc.text(_section("post"), "antialias", "msaa") == "fxaa"
-		):
-			msaa = Viewport.MSAA_DISABLED
-			screen = Viewport.SCREEN_SPACE_AA_FXAA
 		get_viewport().scaling_3d_scale = render_scale()
-		get_viewport().msaa_3d = msaa
-		get_viewport().screen_space_aa = screen
+		_apply_antialias(get_viewport(), tier, is_mobile_renderer(), _section("post"))
+
+
+static func mobile_scale_cap(size: Vector2, base: float, pixel_limit: int = 0) -> float:
+	if not size.is_finite() or size.x <= 0.0 or size.y <= 0.0:
+		return base
+	var budget: float = minf(
+		MOBILE_TARGET_HEIGHT / size.y, sqrt(MOBILE_TARGET_PIXELS / size.x / size.y)
+	)
+	if pixel_limit > 0:
+		base = minf(base, sqrt(float(pixel_limit) / size.x / size.y))
+	return minf(base, maxf(MOBILE_TIER_CAP_FLOOR, budget))
 
 
 ## 本档的 3D 缩放（#556）：场景描述 camera.sprite_pixels_per_meter 给出人物贴图密度时，保证镜头焦点处每个贴图像素
 ## 至少占 1 个 3D 渲染像素，否则最近邻采样会丢掉描边像素、轮廓闪动；低档缩放按窗口高度抬到刚好够，不超过 1。
 func render_scale() -> float:
 	var density: float = Hd2dSceneDesc.number(_section("camera"), "sprite_pixels_per_meter", 0.0)
-	var height: float = get_viewport().get_visible_rect().size.y if is_inside_tree() else 0.0
-	return floor_scale(SCALE_3D[tier], height, rig.distance, rig.camera.fov, density)
+	var size: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
+	var base: float = SCALE_3D[tier]
+	if is_mobile_renderer():
+		if not size.is_finite() or size.x <= 0.0 or size.y <= 0.0:
+			return base
+		base = mobile_scale_cap(size, base, mobile_pixel_limit)
+	return floor_scale(base, size.y, rig.distance, rig.camera.fov, density)
 
 
 ## 3D 渲染高度下限 2 × 距离 × tan(竖向视野 / 2) × 贴图每米像素（每个贴图像素占 1 个渲染像素）对应的缩放，

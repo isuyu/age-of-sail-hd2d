@@ -16,6 +16,7 @@ const TIMEOUT_MS: int = 20000
 var hold_frames: int = 3
 ## 强制揭开的时限（毫秒），缺省 TIMEOUT_MS；测试可改短
 var timeout_ms: int = TIMEOUT_MS
+var elapsed_ms: int = 0
 ## 盖了多久（秒）才显示文字：平时换块、进出叠层只盖几帧，不闪字
 var text_delay: float = 1.0
 var label: Label
@@ -32,6 +33,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 	label = Label.new()
+	label.add_theme_font_override(&"font", UiSkinHd.font())
 	label.name = "Text"
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -44,7 +46,22 @@ func _init() -> void:
 
 
 func set_text(text: String) -> void:
+	_refresh_font()
 	label.text = text
+
+
+func _ready() -> void:
+	var theme: Theme = ThemeDB.get_project_theme()
+	if theme != null:
+		theme.changed.connect(_refresh_font)
+	_refresh_font()
+
+
+func _refresh_font() -> void:
+	# 字库重新挂回退字面时也会触发 changed，不能在通知中再次解析同一字库。
+	var theme := ThemeDB.get_project_theme()
+	if theme != null and theme.default_font != null:
+		label.add_theme_font_override(&"font", theme.default_font)
 
 
 ## 马上盖上（叠层离开、区块释放时），载好后照常再留 hold_frames 帧。
@@ -68,6 +85,7 @@ func step(needed: bool, paused: bool) -> Step:
 		if _since < 0:
 			_since = now
 		elif now - _since > timeout_ms:
+			elapsed_ms = now - _since
 			_gave_up = true
 			_since = -1
 			visible = false
@@ -101,3 +119,27 @@ func _process_body(delta: float) -> void:
 func _restart() -> void:
 	_shown = 0.0
 	label.visible = false
+
+
+## 必须先于 show_nearest，避免兜底覆盖现场。
+func log_timeout(view: Hd2dSeaView) -> void:
+	var fraction := Vector2i(-1, -1)
+	if view.session != null and view.session.ctx != null:
+		var fleet: Fleet = view.session.ctx.state.player_fleet()
+		if fleet != null:
+			fraction = Vector2i(fleet.fraction_x, fleet.fraction_y)
+	print(
+		(
+			"NK2_SEA_COVER_TIMEOUT ms=%d elapsed=%d at=%s fraction=%s rule_chunk=%s zoom=%.4f loaded=%d %s"
+			% [
+				timeout_ms,
+				elapsed_ms,
+				view._position,
+				fraction,
+				Hd2dSeaChunkSource.chunk_of(Vector2(view._position)),
+				view.zoom.scale,
+				view.ground.loaded_chunks(),
+				view.ground.describe()
+			]
+		)
+	)

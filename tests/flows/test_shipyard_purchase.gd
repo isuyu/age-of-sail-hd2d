@@ -89,6 +89,35 @@ func test_order_name_back_keeps_type_name_and_capacity_cancel_keeps_paid_pending
 	assert_eq(scripted.remaining(), 0)
 
 
+## ACC-M06-SHIPYARD-C09
+func test_used_purchase_takes_first_standby_without_reordering_departures() -> void:
+	var ctx := context(
+		[
+			{"expect": "shipyard.ship_detail", "choose": ShipDetailSpec.YES},
+			{"expect": "confirm:ui:shipyard.confirm", "choose": 1},
+			{"expect": "input_name:ui:fleet.ship_name", "cancelled": true}
+		]
+	)
+	var state := ctx.state
+	state.used_ship_stock[0].port_id = 0
+	state.used_ship_stock[0].ship_type_ids.assign([1, -1, -1, -1, -1])
+	state.party.person_ids.fill(-1)
+	state.party.person_ids[0] = 1
+	state.party.person_ids[2] = 3
+	state.party.person_ids[3] = 2
+	state.person(1).post = Person.Post.FIRST_MATE
+	state.person(3).post = Person.Post.UNASSIGNED
+	state.person(2).post = Person.Post.UNASSIGNED
+	assert_eq(ShipyardPurchaseGate.idle_captain(state), 3)
+	assert_eq(RosterRules.auto_captain_candidates(state), [1, 3, 2] as Array[int])
+	var result := await ShipyardUsedFlow.run(ctx, 0)
+	assert_eq(result.kind, FlowResult.Kind.OK)
+	assert_eq(ShipRules.inventory(state, result.value).captain_id, 3)
+	assert_eq(state.person(1).post, Person.Post.FIRST_MATE)
+	assert_eq(state.person(2).post, Person.Post.UNASSIGNED)
+	assert_eq(scripted.remaining(), 0)
+
+
 ## ACC-M07-SHIPS-C06、ACC-M07-SHIPS-C08、ACC-M06-SHIPYARD-C09
 func test_used_trade_keeps_old_instance_and_clears_exact_sparse_stock_slot() -> void:
 	var ctx: FlowContext = context(
@@ -316,6 +345,8 @@ func test_pending_order_survives_save_then_delivers_from_loaded_state() -> void:
 	var uid: int = ordered.value
 	var loaded: GameState = GameState.from_dict(ctx.state.to_dict())
 	assert_eq(loaded.to_dict(), ctx.state.to_dict())
+	loaded.party.person_ids[1] = 2
+	loaded.person(2).post = Person.Post.UNASSIGNED
 	loaded.port(0).order_days = 0
 	scripted = ScriptedInteraction.new(
 		[{"expect": "confirm:ui:shipyard.finished", "choose": 1}], fail_test
@@ -325,6 +356,8 @@ func test_pending_order_survives_save_then_delivers_from_loaded_state() -> void:
 	)
 	await ShipyardDeliveryFlow.run(resumed, 0)
 	assert_eq(loaded.port(0).order_days, 255)
+	assert_eq(ShipRules.inventory(loaded, uid).captain_id, 2, "造船交付时按最新名册选人")
+	assert_eq(loaded.person(1).post, Person.Post.FIRST_MATE)
 	assert_eq(resumed.services.fleet.descriptor(uid).activity, 1)
 	assert_eq(loaded.ship(uid).custom_name, "存档船")
 	assert_eq(loaded.player.money, 9000, "交船不再二次收费")
@@ -345,6 +378,8 @@ func test_used_full_active_fleet_exchanges_with_idle_mate_without_releasing_old_
 		]
 	)
 	fill_active(ctx)
+	ctx.state.party.person_ids[1] = 2
+	ctx.state.person(2).post = Person.Post.UNASSIGNED
 	ctx.state.used_ship_stock[0].port_id = 0
 	ctx.state.used_ship_stock[0].ship_type_ids.assign([1, -1, -1, -1, -1])
 	var old: Dictionary = ctx.state.ship(2000).to_dict()
@@ -353,6 +388,8 @@ func test_used_full_active_fleet_exchanges_with_idle_mate_without_releasing_old_
 	assert_eq(ctx.state.ship(2000).to_dict(), old)
 	assert_null(ctx.services.fleet.descriptor(2000))
 	assert_eq(ctx.services.fleet.descriptor(result.value).slot, 0)
+	assert_eq(ShipRules.inventory(ctx.state, result.value).captain_id, ctx.state.player.hero_id)
+	assert_eq(ctx.state.person(2).post, Person.Post.UNASSIGNED, "换购继承船长")
 	assert_eq(SupplyRules.active(ctx.state).size(), 10)
 	assert_eq(ctx.state.player.money, 9400)
 	assert_eq(scripted.remaining(), 0)

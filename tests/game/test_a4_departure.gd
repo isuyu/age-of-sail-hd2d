@@ -182,3 +182,34 @@ func _press(action: StringName) -> void:
 	event.action = action
 	event.pressed = true
 	host._unhandled_input(event)
+
+
+func test_touch_name_overlay_preserves_other_field_and_cancel() -> void:
+	await _open(0)
+	var platform: MobilePlatformServices = MobilePlatformServices.new()
+	platform.overlay_host = host
+	platform.keyboard_available = func() -> bool: return true
+	platform.keyboard_show = Callable()
+	platform.keyboard_hide = Callable()
+	host.platform = platform
+	var panel: DeparturePanel = view.departure()
+	var before: String = panel.edits()[1].text
+	panel._request_name(0)
+	await wait_process_frames(2)
+	var overlay: MobileTextInput = platform.active_text_input()
+	assert_not_null(overlay)
+	if overlay == null:
+		return
+	assert_true(host._text_input_open)
+	assert_lt(overlay._panel.get_global_rect().end.y, get_window().size.y / 2.0)
+	overlay.edit.text = "若望"
+	overlay.confirm()
+	await wait_process_frames(2)
+	assert_eq(panel.edits()[0].text, "若望")
+	panel._request_name(1)
+	await wait_process_frames(2)
+	platform.active_text_input().cancel()
+	await wait_process_frames(2)
+	assert_false(host._text_input_open)
+	assert_eq(panel.edits()[1].text, before)
+	assert_true(panel.visible)

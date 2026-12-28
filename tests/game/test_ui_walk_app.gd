@@ -80,12 +80,17 @@ static func _enabled(option: MenuOption) -> bool:
 func _walk_title(device: StringName) -> void:
 	if not ready_to_walk():
 		return
+	# 无档时“继续”灰显。内存库放一份有效存档，让键鼠都实际进入读档并答“否”返回。
+	assert_eq(
+		session.save_store.save(SaveStore.SLOTS[0], SaveData.capture(session.ctx.state, 1)), OK
+	)
 	session.phase = GameFlow.Phase.TITLE
 	var walker: UiWalker = UiWalker.new(main, get_tree(), device)
 	var tried: Dictionary = {}
 	var task: Callable = func() -> void: await TitleFlow.run(session, SaveEntryFlow.run)
 	var ended: bool = await walker.run(task, _explorer(tried))
 	report(walker, device, ended, "走过：%s" % tried)
+	assert_true(_tried(tried, &"app.load", 0), "%s 标题进入读档并选中首个存档" % device)
 	for value: int in [0, 1, 2, 3]:
 		assert_true(_tried(tried, &"app.title", value), "%s 标题第 %d 项进得去" % [device, value])
 	assert_gt(walker.settings_opened, 0, "%s 环境设定打开设置面板（RC-260）" % device)

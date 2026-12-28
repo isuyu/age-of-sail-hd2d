@@ -64,4 +64,14 @@ static func left_edge(
 			and rect.position.y < bottom
 		):
 			edge = maxf(edge, rect.end.x + UiScale.px(GAP))
+	# 平板第二块铭牌不是左侧窄栏，不能套用通用四分之一屏过滤规则。
+	var hud := GameHud._current
+	if (
+		is_instance_valid(hud)
+		and hud.visible
+		and hud.is_sea()
+		and hud.fleet_bar.visible
+		and reserved.has(hud.fleet_bar.get_global_rect())
+	):
+		edge = maxf(edge, hud.fleet_bar.right_edge() + UiScale.px(GAP))
 	return edge

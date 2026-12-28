@@ -74,7 +74,7 @@ func test_village_panel_lists_commands_with_friendship() -> void:
 	_press(&"app_right")
 	await wait_process_frames(2)
 	assert_eq(get_viewport().gui_get_focus_owner(), view.buttons[1])
-	assert_string_starts_with(view.note.text, "赠礼：送出食物 2")
+	assert_string_starts_with(view.note.text, "赠礼：选择食物数量")
 	var screen: Rect2 = Rect2(Vector2.ZERO, Vector2(1920, 1080))
 	assert_true(screen.encloses(view.panel.get_global_rect()), "面板在屏内")
 	assert_gte(view.panel.position.x, SeaLandingView.LEFT - 0.5, "不压舰队栏")
@@ -256,30 +256,36 @@ func test_toast_hook_skips_text_box() -> void:
 	await wait_process_frames(2)
 	assert_true(text.active, "别的句子照常进对白框")
 	text.advance()
+	# 快进在下一帧才完成，等到能关页再继续，避免这句对白悬在测试退出之后。
+	await wait_process_frames(2)
 	text.advance()
 	await wait_process_frames(2)
+	assert_false(text.active)
 
 
-## 帧 17、20：面板里点出的确认卡亮着时，面板留作背景且不收输入；卡收起后撤掉。别处的确认卡不带出面板。
+## 帧 20：面板里点出的确认卡亮着时，面板留作背景且不收输入；卡收起后撤掉。别处的确认卡不带出面板。
 func test_panel_stays_behind_its_own_confirm_card() -> void:
 	_cue(true, 0)
 	host.choose(_menu(true))
 	await wait_process_frames(2)
-	_press(&"app_right")
+	_press(&"app_left")
+	_press(&"app_left")
 	await wait_process_frames(2)
-	host.submit(Choice.answer(1))
+	host.submit(Choice.answer(3))
 	var view: SeaLandingView = host.sea_landing
 	assert_false(view.visible)
-	var gift: TextRef = TextRef.ui("sea.gift.ask", [2])
-	host.choose(ConfirmCardSpec.question(gift, LandingFlow.GIFT_BADGE))
+	var depart: TextRef = TextRef.ui("sea.depart.ask")
+	host.choose(ConfirmCardSpec.question(depart))
 	await wait_process_frames(2)
 	assert_true(host.confirm_card.visible)
 	assert_true(view.visible, "面板留在确认卡后面")
 	assert_eq(view.buttons.size(), 5)
-	assert_ne(get_viewport().gui_get_focus_owner(), view.buttons[1], "焦点在确认卡上")
-	var gift_button: Button = view.buttons[1]
-	assert_eq(view.held, gift_button, "被点的“赠礼”钮保持按下态")
-	assert_eq(gift_button.get_theme_stylebox(&"normal"), gift_button.get_theme_stylebox(&"pressed"))
+	assert_ne(get_viewport().gui_get_focus_owner(), view.buttons[3], "焦点在确认卡上")
+	var depart_button: Button = view.buttons[3]
+	assert_eq(view.held, depart_button, "被点的“出航”钮保持按下态")
+	assert_eq(
+		depart_button.get_theme_stylebox(&"normal"), depart_button.get_theme_stylebox(&"pressed")
+	)
 	assert_ne(
 		view.buttons[0].get_theme_stylebox(&"normal"),
 		view.buttons[0].get_theme_stylebox(&"pressed"),
@@ -291,7 +297,9 @@ func test_panel_stays_behind_its_own_confirm_card() -> void:
 	await wait_process_frames(2)
 	assert_false(view.visible, "卡收起后面板撤掉")
 	assert_null(view.held, "卡收起后按下态复原")
-	assert_ne(gift_button.get_theme_stylebox(&"normal"), gift_button.get_theme_stylebox(&"pressed"))
+	assert_ne(
+		depart_button.get_theme_stylebox(&"normal"), depart_button.get_theme_stylebox(&"pressed")
+	)
 	host.choose(ConfirmCardSpec.question(TextRef.ui("sea.dock.ask", [0])))
 	await wait_process_frames(2)
 	assert_false(view.visible, "靠港的确认卡不带出登陆面板")

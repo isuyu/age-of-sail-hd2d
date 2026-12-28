@@ -55,6 +55,7 @@ func _check_edge(ground: MeshInstance3D, plan: Image, extent: Vector2, east: boo
 	view.size = Vector2i(2 * width, plan.get_height())
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child_autofree(view)
+	var material: ShaderMaterial = ground.material_override
 	view.add_child(ground)
 	var camera: Camera3D = Camera3D.new()
 	camera.set_orthogonal(extent.y, 0.1, 100.0)
@@ -66,21 +67,45 @@ func _check_edge(ground: MeshInstance3D, plan: Image, extent: Vector2, east: boo
 	view.add_child(camera)
 	await RenderingServer.frame_post_draw
 	var baked: Image = view.get_texture().get_image()
-	var material: ShaderMaterial = ground.material_override
-	material.set_shader_parameter(&"district_size", Vector2.ZERO)
+	# ART-02：连边缘格本身也替换成黑白条，外裙不应再跟着变色。
+	var cells := Image.create(int(extent.x), int(extent.y), false, Image.FORMAT_RGB8)
+	for y: int in cells.get_height():
+		cells.set_pixel(
+			cells.get_width() - 1 if east else 0, y, Color.WHITE if y % 2 else Color.BLACK
+		)
+	material.set_shader_parameter(&"cell_colors", ImageTexture.create_from_image(cells))
+	cells.fill(Color.BLACK)
+	material.set_shader_parameter(&"cell_layers", ImageTexture.create_from_image(cells))
+	if Hd2dStage.is_mobile_renderer():
+		# 移动端只烤一次。用同一密度、同一网格另烤一张无街区图的地面，外裙仍须逐像素相同。
+		ground.hide()
+		var plain := MeshInstance3D.new()
+		plain.mesh = ground.mesh
+		plain.transform = ground.transform
+		material.set_shader_parameter(&"district_origin", extent * 4.0)
+		plain.material_override = material
+		view.add_child(plain)
+		var handle: WeakRef = weakref(plain)
+		Hd2dCityGround._on_ready(handle)
+	else:
+		material.set_shader_parameter(&"district_size", Vector2.ZERO)
 	await RenderingServer.frame_post_draw
 	var base: Image = view.get_texture().get_image()
 	var apron: Rect2i = Rect2i(width if east else 0, 0, width, view.size.y)
 	assert_true(
 		baked.get_region(apron).get_data() == base.get_region(apron).get_data(),
-		label + "外裙逐像素等于关闭烘焙的程序地面"
+		label + "外裙逐像素独立于街区图和边缘格"
 	)
-	var inside: int = width - 1 if east else width
-	var edge: int = plan.get_width() - 1 if east else 0
+	var inset: int = roundi(2.0 * plan.get_width() / extent.x)
+	var inside: int = width - 1 - inset if east else width + inset
+	var edge: int = plan.get_width() - 1 - inset if east else inset
+	var seam: float = 0.0
 	var changed: int = 0
 	var opaque: int = 0
 	var mismatch: int = 0
-	for y: int in view.size.y:
+	for y: int in range(inset, view.size.y - inset):
+		var jump := baked.get_pixel(width, y) - baked.get_pixel(width - 1, y)
+		seam = maxf(seam, maxf(absf(jump.r), maxf(absf(jump.g), absf(jump.b))))
 		var expected: Color = plan.get_pixel(edge, y)
 		if expected.a < 0.99:
 			continue
@@ -92,10 +117,11 @@ func _check_edge(ground: MeshInstance3D, plan: Image, extent: Vector2, east: boo
 		if maxf(absf(delta.r), maxf(absf(delta.g), absf(delta.b))) > 0.03:
 			mismatch += 1
 	gut.p(
-		"%s外裙 %d 像素，贴边不透明 %d，生效 %d，色差超限 %d" % [label, apron.get_area(), opaque, changed, mismatch]
+		"%s外裙 %d 像素，内侧不透明 %d，生效 %d，色差超限 %d" % [label, apron.get_area(), opaque, changed, mismatch]
 	)
+	assert_lt(seam, 0.10, label + "相邻纹素跨界无突变")
 	assert_gt(changed, 0, label + "内侧仍显示烘焙地坪")
-	assert_eq(mismatch, 0, label + "贴边不透明纹素保持原色")
+	assert_eq(mismatch, 0, label + "内侧两米外不透明纹素保持原色")
 
 
 func _mirror_directories(source: String, target: String) -> void:
@@ -104,3 +130,29 @@ func _mirror_directories(source: String, target: String) -> void:
 	DirAccess.make_dir_recursive_absolute(target)
 	for child: String in DirAccess.get_directories_at(source):
 		_mirror_directories(source.path_join(child), target.path_join(child))
+
+
+func test_city_ground_apron_uses_same_bake_inputs() -> void:
+	var image := Image.create(8, 4, false, Image.FORMAT_RGB8)
+	var ground := Hd2dCityGround.build(image, image, [], Vector2(8, 4), 2.0)
+	var source := ground.material_override as ShaderMaterial
+	var plane := ground.mesh as PlaneMesh
+	var apron: float = source.get_shader_parameter(&"apron_meters")
+	var meters: Vector2 = source.get_shader_parameter(&"map_meters")
+	assert_eq(plane.size, meters + Vector2.ONE * apron * 2.0)
+	assert_eq(source.shader, Hd2dCityGround.SHADER)
+	add_child_autofree(ground)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var target := ground.get_node_or_null("CityGroundBake") as SubViewport
+	var final := ground.material_override as ShaderMaterial
+	if Hd2dStage.is_mobile_renderer():
+		assert_eq(final.shader, Hd2dCityGround.MOBILE_SHADER)
+		assert_not_null(target)
+		if target != null:
+			assert_eq(target.size, Vector2i(plane.size * 16.0), "烘焙含整圈外裙，采样与实时路径同域")
+			var baked: Texture2D = final.get_shader_parameter(&"baked")
+			assert_same(baked, target.get_texture())
+	else:
+		assert_same(final, source)
+		assert_null(target)

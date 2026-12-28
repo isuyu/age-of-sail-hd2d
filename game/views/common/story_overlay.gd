@@ -159,6 +159,7 @@ func _ready() -> void:
 		_cast.add_child(picture)
 		_stands[stand] = picture
 		var caption: Label = Label.new()
+		caption.add_theme_font_override(&"font", UiSkinHd.font())
 		caption.name = "Caption_" + String(stand)
 		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -187,10 +188,14 @@ func _ready() -> void:
 	_hotspot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hotspot.gui_input.connect(_hotspot_input)
 	_root.add_child(_hotspot)
+	var project := ThemeDB.get_project_theme()
+	if project != null:
+		project.changed.connect(_refresh_captions)
 	_skip = Button.new()
 	_skip.focus_mode = Control.FOCUS_NONE
 	_skip.name = "Skip"
-	UiScale.touch_minimum(_skip, Vector2(96, 44))
+	_skip.visibility_changed.connect(_fit_skip)
+	UiScale.listen(_fit_skip)
 	_skip.pressed.connect(func() -> void: skip_requested.emit())
 	_skip.hide()
 	_root.add_child(_skip)
@@ -209,9 +214,15 @@ func configure(art: ArtResolver, box: GameTextBox) -> void:
 	text_box = box
 
 
+func _refresh_captions() -> void:
+	for caption: Label in _captions.values():
+		caption.add_theme_font_override(&"font", UiSkinHd.font())
+
+
 func set_skip_label(text: String) -> void:
 	if is_instance_valid(_skip):
 		_skip.text = text
+		_fit_skip()
 
 
 func set_backdrop(backdrop: StringName) -> void:
@@ -267,6 +278,8 @@ func end_event() -> void:
 	for stand: StringName in _stands:
 		_stands[stand].hide()
 		_captions[stand].hide()
+		if UiScale.mobile_layout:
+			_stands[stand].texture = null
 	_windows.clear()
 	_current = -1
 	_members.clear()
@@ -274,6 +287,8 @@ func end_event() -> void:
 	_drop_line()
 	_camera = {}
 	_clear_solo()
+	if resolver != null:
+		resolver.evict_stage_leftovers(true)
 	_fade(_stage, "scale", Vector2.ONE, 0.3)
 	_fade(_stage, "position", Vector2.ZERO, 0.3)
 	var tween: Tween = _fade(_dim, "color:a", 0.0, 0.3)
@@ -464,7 +479,7 @@ func hide_illustration(seconds: float) -> void:
 	_illustration_placeholder = false
 	var tween: Tween = _fade(_illustration, "modulate:a", 0.0, seconds)
 	if tween == null:
-		_illustration.hide()
+		_hide_faded_illustration()
 	else:
 		tween.finished.connect(_hide_faded_illustration)
 
@@ -714,6 +729,8 @@ func _hide_after_event() -> void:
 func _hide_faded_illustration() -> void:
 	if _illustration_id.is_empty():
 		_illustration.hide()
+		if UiScale.mobile_layout:
+			_illustration.texture = null
 
 
 func _fade(target: Object, property: String, value: Variant, seconds: float) -> Tween:
@@ -743,8 +760,16 @@ func _layout() -> void:
 	# 用户 11-09 选方案 A：立绘高 80%、头顶留白 4%，大小位置只按窗口算，整段对话固定。
 	# 立绘只画到腰：下沿至少压进剧情框上沿以下 STAND_SINK，至多到剧情框底边，截断边不露。
 	# 立绘是方图（test_portrait_art_is_square），框取正方形，按比例居中时正好填满、底边不上浮。
-	# 剧情框按界面倍率贴底（HdStoryBox），取实际上下沿。
-	var box: Rect2 = HdStoryBox.box_rect(viewport)
+	# 单人和多人共用本页实框，包含桌面整行扩高与移动端手势垫高。未开窗时才用设计框。
+	var box: Rect2 = (
+		text_box.panel_rect()
+		if (
+			is_instance_valid(text_box)
+			and text_box.is_panel_visible()
+			and text_box._panel.has_meta(&"hd_story")
+		)
+		else HdStoryBox.box_rect(viewport)
+	)
 	var top: float = safe.position.y + viewport.y * STAND_TOP
 	var height: float = clampf(
 		viewport.y * STAND_HEIGHT, box.position.y + viewport.y * STAND_SINK - top, box.end.y - top
@@ -757,7 +782,7 @@ func _layout() -> void:
 	_fit_bottom = box.position.y + viewport.y * StoryStandFit.CLIP_OVERLAP
 	_fit_drop = viewport.y * (StoryStandFit.HEAD_LINE - STAND_TOP)
 	# 用户 12-09：剧情框是底部通栏，框上沿以下左右也不许露人；立绘裁在框上沿（多 CLIP_OVERLAP 藏进框边）。
-	_cast.offset_bottom = box.position.y + viewport.y * StoryStandFit.CLIP_OVERLAP - viewport.y
+	_cast.offset_bottom = _fit_bottom - viewport.y
 	var places: Dictionary[StringName, float] = {
 		STAND_LEFT: safe.position.x + viewport.x * 0.02,
 		STAND_CENTER: (viewport.x - width) / 2.0,
@@ -782,10 +807,83 @@ func _layout() -> void:
 	_illustration.position = Vector2.ZERO
 	_illustration.size = viewport
 	_illustration.pivot_offset = viewport / 2.0
+	_fit_skip()
+
+
+## 剧情层在独立画布上，单独取齿轮所用的木纹九宫格，避免改到共享主题。
+func _fit_skip() -> void:
+	if not _skip.is_visible_in_tree():
+		return
+	var art := resolver if resolver != null else HdMenuLayout.art
+	var theme := Theme.new()
+	UiSkinHd._apply_framed_button(theme, art if art != null else ArtResolver.new())
+	_skip.theme_type_variation = &"HdFramedButton"
+	_skip.theme = theme
+	_skip.add_theme_color_override(&"font_shadow_color", Color("381b0c"))
+	_skip.add_theme_constant_override(&"shadow_offset_y", ceili(UiScale.device_factor))
+	_skip.add_theme_font_override(&"font", UiSkinHd.font(true))
+	_place_skip()
+
+
+## 跟随齿轮实际可见框。无顶栏的回想也用同样的紧凑高度，收起齿轮后向右补位。
+func _place_skip() -> void:
+	if not _skip.is_visible_in_tree():
+		return
+	var safe := DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
+	var right := safe.end.x - UiScale.px(16)
+	var top := safe.position.y + UiScale.px(8)
+	var height := PreferenceGear.hit_side()
+	if UiScale.is_compact():
+		height = ceilf(PreferenceGear.COMPACT_PLATE_DP * UiScale.device_factor)
+	var hud := GameHud._current
+	if is_instance_valid(hud) and hud.get_viewport() == get_viewport() and hud.gear.is_valid():
+		var gear: Control = hud.gear.call()
+		if is_instance_valid(gear):
+			if not gear.visibility_changed.is_connected(_place_skip):
+				gear.visibility_changed.connect(_place_skip)
+				gear.item_rect_changed.connect(_place_skip)
+				gear.minimum_size_changed.connect(_place_skip)
+			if gear.is_visible_in_tree():
+				var rect := gear.get_global_rect()
+				right = safe.end.x - PreferenceGear.slot_width()
+				if rect.has_area():
+					right = minf(right, rect.position.x)
+					top = rect.position.y
+					var frame := gear.get_theme_stylebox(&"normal") as StyleBoxTexture
+					if not UiScale.mobile_layout:
+						height = rect.size.y
+					elif frame != null:
+						height = rect.size.y + frame.expand_margin_bottom
+				# 齿轮热区已向左延伸，紧凑档不再额外空出一整格。
+				right -= UiScale.px(2 if UiScale.is_compact() else 8)
+	_size_skip_plate(height)
+	var corner := Vector2(right - _skip.size.x, top)
+	_skip.position = corner.clamp(safe.position, safe.end - _skip.size).round()
+
+
+## 桌面由齿轮高度和文字自然宽度定框。移动端向左、向下保留原来的触控范围。
+func _size_skip_plate(height: float) -> void:
+	var font_size := maxi(UiScale.font_size(UiSkinHd.MENU_SIZE), ceili(14 * UiScale.device_factor))
+	font_size = mini(font_size, ceili(height * 0.64))
+	_skip.add_theme_font_size_override(&"font_size", font_size)
+	if not UiScale.mobile_layout:
+		_skip.custom_minimum_size = Vector2(UiScale.px(96), height)
+		_skip.reset_size()
+		return
+	var hit := UiScale.pill_minimum(PreferenceGear.hit_side())
+	var left := maxf(0, hit.x - UiScale.pill_minimum(height).x)
+	var bottom := maxf(0, hit.y - height)
+	for state: StringName in [
+		&"normal", &"hover", &"pressed", &"hover_pressed", &"focus", &"disabled"
+	]:
+		var box := _skip.get_theme_stylebox(state) as StyleBoxTexture
+		box.set_content_margin_all(0)
+		box.content_margin_left = left
+		box.content_margin_bottom = bottom
+		box.expand_margin_left = -left
+		box.expand_margin_bottom = -bottom
+	_skip.custom_minimum_size = hit
 	_skip.reset_size()
-	_skip.position = Vector2(
-		safe.end.x - _skip.size.x - UiScale.px(16), safe.position.y + UiScale.px(64)
-	)
 
 
 ## 按人物重摆一个站位的立绘（换图、换窗口大小时）；占位图照站位方框摆。窄屏两人同屏时站位方框缩小，

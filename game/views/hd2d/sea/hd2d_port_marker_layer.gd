@@ -5,7 +5,7 @@
 # 有区块地形时（Hd2dSeaGround.chunk_ready）港口画成挂牌徽标 hd2d:sea:port:plaque（审计 ART-6 定用徽标，迁自航行 demo），
 # 挂在区块节点下：随区块显示隐藏、东西向环绕时一起平移；每港配一盏暖色夜灯，光照预设为 night 时点亮。
 # 夜灯不用 OmniLight3D（NAV-23：画面里有一盏点光整帧就多约 1 ms）：照在地面、海面上的光由区块着色器按
-# lamp_points() 自己算（Hd2dSeaChunk.set_lamps），这里只挂灯的位置节点与两盏自发光灯笼。
+# lamp_points() 自己算，移动端改由灯下的局部加色贴片承担。两者都保留两盏自发光灯笼。
 # 没有区块数据（占位地形）时仍画按档位缩放的占位标记。港口样式用户已定为 logo 木板，不做港镇微缩。
 class_name Hd2dPortMarkerLayer
 extends Node3D
@@ -34,6 +34,8 @@ const PLAYER_BERTH: int = -2
 const SURFACE_GAIN: float = 1.25
 ## 夜里徽标被灯照亮的默认强度倍数（见 plaque_glow）：0.5、1、2 时徽标红通道比点光低 23、17、10 色阶，外推取 3.5
 const PLAQUE_GLOW: float = 3.5
+const POOL_SHADER: Shader = preload("runtime/hd2d_sea_lamp_pool.gdshader")
+const POOL_THRESHOLD: float = 0.005
 const PLAQUE_GLOW_SHADER: Shader = preload("runtime/hd2d_sea_plaque_glow.gdshader")
 var cell_meters: float = 1.0
 var color: Color = Color("c9b48a")
@@ -54,8 +56,11 @@ var surface_gain: float = SURFACE_GAIN
 var plaque_glow: float = PLAQUE_GLOW
 ## 旗舰的规则航向（0–7），停港让位时按它查船体是否压岸（berth 的 key 为 PLAYER_BERTH 且没给航向时）
 var player_heading: int = -1
+var known_ports: Dictionary[int, bool] = {}
 var _light: Dictionary = {}
 var _lights: Array[Node3D] = []
+var _mobile: bool = Hd2dStage.is_mobile_renderer()
+var _pool_mesh: PlaneMesh
 ## 徽标里的网格（夜里挂 _glow 叠层）与按反照率贴图共用的叠层材质
 var _plaque_meshes: Array[MeshInstance3D] = []
 var _glows: Dictionary = {}
@@ -117,8 +122,35 @@ func build(data: GameData) -> void:
 			+ Vector3(0, 0.62, 0)
 		)
 		marker.set_meta(&"port_id", port.id)
-		marker.visible = not _streaming
+		marker.visible = not _streaming and known_ports.has(port.id)
 		add_child(marker)
+
+
+## 首块加载前同步。已建好的降级地形在换档和发现后也要重算港口色。
+func sync_world(world: WorldService, placeholder: Hd2dSeaPlaceholderTerrain, rebuild: bool) -> void:
+	if rebuild:
+		build(world.data)
+	sync_known(Hd2dSeaPortLabels.known_ids(world.state.port_locations))
+	if placeholder != null:
+		placeholder.set_world(world)
+
+
+## 每个区块副本都有自己的夜灯。换档或发现时逐个同步，保留全港坐标供停港船让位。
+func sync_known(ids: Dictionary[int, bool]) -> void:
+	if ids == known_ports:
+		return
+	known_ports = ids
+	_set_streaming(_streaming)
+	_prune_lights()
+	for lamp: Node3D in _lights:
+		var known := known_ports.has(lamp.get_meta(&"port_id"))
+		if lamp.has_meta(&"plaque"):
+			var plaque: Node3D = lamp.get_meta(&"plaque")
+			plaque.visible = known
+		lamp.visible = known and night
+		if _mobile:
+			var pool := lamp.get_node("LampPool") as MeshInstance3D
+			pool.visible = known and night_amount > POOL_THRESHOLD
 
 
 ## 区块地形载好一块：给块里的每个港挂徽标与夜灯（取不到徽标模型时只挂夜灯，占位标记照常显示）。
@@ -126,18 +158,22 @@ func attach_chunk(chunk: Hd2dSeaChunk) -> void:
 	if chunk == null:
 		return
 	var scene: PackedScene = resolver.resolve_model(plaque_id) if resolver != null else null
-	set_streaming(scene != null)
+	_set_streaming(scene != null)
 	for raw: Variant in chunk.ports:
 		if not raw is Dictionary:
 			continue
 		var entry: Dictionary = raw
+		var id := int(Hd2dSceneDesc.number(entry, "id", -1))
+		var known := known_ports.has(id)
 		var local: Vector3 = chunk.port_local(entry)
+		var plaque: Node3D
 		if scene != null:
-			var plaque: Node3D = scene.instantiate() as Node3D
-			plaque.name = "Plaque_%d" % int(Hd2dSceneDesc.number(entry, "id", -1))
+			plaque = scene.instantiate() as Node3D
+			plaque.name = "Plaque_%d" % id
 			plaque.scale = Vector3.ONE * plaque_scale * cell_meters
 			plaque.position = local + Vector3(0.0, 0.01, 0.0)
-			plaque.set_meta(&"port_id", int(Hd2dSceneDesc.number(entry, "id", -1)))
+			plaque.set_meta(&"port_id", id)
+			plaque.visible = known
 			chunk.add_child(plaque)
 			if _plaque_box.size == Vector3.ZERO:
 				_plaque_box = bounds_of(plaque)
@@ -147,17 +183,48 @@ func attach_chunk(chunk: Hd2dSeaChunk) -> void:
 				_plaque_meshes.append(mesh)
 		# 夜灯高度从区块原点（海平面）算，不加港口地面高度：与航行 demo 一致，灯离徽标近、照得亮。
 		var lamp: Node3D = Node3D.new()
-		lamp.name = "NightLight_%d" % int(Hd2dSceneDesc.number(entry, "id", -1))
+		lamp.name = "NightLight_%d" % id
 		lamp.position = Vector3(
 			local.x,
 			Hd2dSceneDesc.number(_light, "height", 1.0) * cell_meters,
 			local.z + Hd2dSceneDesc.number(_light, "offset", 0.6) * cell_meters
 		)
-		lamp.visible = night
+		lamp.visible = known and night
+		lamp.set_meta(&"port_id", id)
+		if plaque != null:
+			lamp.set_meta(&"plaque", plaque)
 		lamp.set_meta(&"port_point", local)
 		chunk.add_child(lamp)
 		_add_lantern(lamp, local)
+		if _mobile:
+			var pool: MeshInstance3D = make_pool()
+			pool.position.y = maxf(0.14, local.y + 0.06) - lamp.position.y
+			pool.visible = known and night_amount > POOL_THRESHOLD
+			lamp.add_child(pool)
 		_lights.append(lamp)
+
+
+## 所有港口共享网格和一份昼夜参数。作为夜灯子节点，随区块环绕、显隐与卸载。
+func make_pool() -> MeshInstance3D:
+	if _pool_mesh == null:
+		var material := ShaderMaterial.new()
+		material.shader = POOL_SHADER
+		var linear: Color = lamp_color().srgb_to_linear()
+		var energy: float = Hd2dSceneDesc.number(_light, "energy", 1.6) * surface_gain
+		var height: float = Hd2dSceneDesc.number(_light, "height", 1.0) * cell_meters
+		material.set_shader_parameter("lamp_height", height)
+		material.set_shader_parameter("lamp_range", lamp_range())
+		material.set_shader_parameter("lamp_color", Vector3(linear.r, linear.g, linear.b) * energy)
+		material.set_shader_parameter("night_amount", night_amount)
+		_pool_mesh = PlaneMesh.new()
+		_pool_mesh.size = Vector2.ONE * (2.0 * lamp_range())
+		_pool_mesh.material = material
+	var pool := MeshInstance3D.new()
+	pool.name = "LampPool"
+	pool.mesh = _pool_mesh
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pool.visible = night_amount > POOL_THRESHOLD
+	return pool
 
 
 ## 木板前沿左右两盏自发光小灯笼（用户 2026-10-22：夜里港口要有明显的暖光）：亮度高过泛光阈值，夜间色调下也能晕出暖光；
@@ -210,6 +277,16 @@ func _set_night_amount_body(value: float) -> void:
 	var amount: float = clampf(value, 0.0, 1.0)
 	if is_equal_approx(amount, night_amount) and (amount > 0.0) == night:
 		return
+	if _pool_mesh != null:
+		var material := _pool_mesh.material as ShaderMaterial
+		material.set_shader_parameter("night_amount", amount)
+		if (amount > POOL_THRESHOLD) != (night_amount > POOL_THRESHOLD):
+			_prune_lights()
+			for lamp: Node3D in _lights:
+				var pool := lamp.get_node("LampPool") as MeshInstance3D
+				pool.visible = (
+					amount > POOL_THRESHOLD and known_ports.has(lamp.get_meta(&"port_id"))
+				)
 	night_amount = amount
 	for glow: ShaderMaterial in _glows.values():
 		glow.set_shader_parameter("glow", _plaque_glow_color())
@@ -219,7 +296,7 @@ func _set_night_amount_body(value: float) -> void:
 	night = lit
 	_prune_lights()
 	for lamp: Node3D in _lights:
-		lamp.visible = night
+		lamp.visible = night and known_ports.has(lamp.get_meta(&"port_id"))
 	for mesh: MeshInstance3D in _plaque_meshes:
 		mesh.material_overlay = _glow_for(mesh) if night else null
 
@@ -256,11 +333,11 @@ func _plaque_glow_color() -> Vector3:
 
 
 ## 有徽标挂在区块上时隐藏占位标记。
-func set_streaming(value: bool) -> void:
+func _set_streaming(value: bool) -> void:
 	_streaming = value
 	for child: Node in get_children():
 		if child is Node3D:
-			(child as Node3D).visible = not value
+			(child as Node3D).visible = not value and known_ports.has(child.get_meta(&"port_id"))
 
 
 ## 夜里要画屏幕暖光晕的港口（世界坐标）：夜灯亮着且所在区块显示中。
@@ -293,7 +370,7 @@ func lamp_points() -> Array[Vector3]:
 ## 每帧：夜灯照在显示中区块的地面、海面上（区块着色器自己算，见 Hd2dSeaChunk.set_lamps）；换到白天时关一次。
 ## focus 为镜头焦点（一块里灯多于 Hd2dSeaChunk.MAX_LAMPS 时取离它最近的）。
 func light_chunks(chunks: Array[Hd2dSeaChunk], focus: Vector3) -> void:
-	if not (night or _lamps_lit):
+	if _mobile or not (night or _lamps_lit):
 		return
 	var points: Array[Vector3] = lamp_points()
 	for chunk: Hd2dSeaChunk in chunks:

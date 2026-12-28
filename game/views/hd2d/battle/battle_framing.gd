@@ -8,6 +8,8 @@ const LIMIT: float = 4.5
 static func apply(view: Hd2dBattleView) -> void:
 	if view.board == null or view.board.stage == null or not view._shown_view.has_area():
 		return
+	if is_instance_valid(view.hud) and view.hud.inspecting:
+		return
 	var area: Rect2i = view._shown_view
 	var middle: Vector2 = Vector2(area.position) + Vector2(area.size) * 0.5
 	var framing: Dictionary = Hd2dSceneDesc.section(view._scene_desc, "framing")

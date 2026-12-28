@@ -56,7 +56,7 @@ func test_lisbon_harbor_water_uses_sea_shader_over_water_cells() -> void:
 	var mesh: ArrayMesh = node.mesh
 	var indices: PackedInt32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
 	# 整格是水的格两个三角形；岸边按细格另出（数量不定，只核对多出来）；
-	# 地图边上的水格另向外补长条与角块（取景限位的兜底，hd2d.md §6）。
+	# 边缘连续水段另补外裙与角块（取景限位的兜底，hd2d.md §6）。
 	var fine: PackedByteArray = Hd2dCityHarbor.fine_cells(geometry)
 	var stride: int = map.width * Hd2dCityHarbor.FINE
 	var full: int = 0
@@ -66,15 +66,7 @@ func test_lisbon_harbor_water_uses_sea_shader_over_water_cells() -> void:
 			for index: int in 16:
 				wet += fine[(y * 4 + index / 4) * stride + x * 4 + index % 4]
 			full += 1 if wet == 16 else 0
-	var extra: int = 0
-	for y: int in map.height:
-		for x: int in map.width:
-			if water[y * map.width + x] == 1:
-				var sides_x: int = 1 + int(x == 0) + int(x == map.width - 1)
-				var sides_y: int = 1 + int(y == 0) + int(y == map.height - 1)
-				extra += sides_x * sides_y - 1
-	assert_gt(extra, 0, "里斯本南边是海，水面延伸到地图外")
-	assert_gt(indices.size(), (full + extra) * 6, "整格水面之外还有岸边细格")
+	assert_gt(indices.size(), full * 6, "整格水面之外还有岸边细格和外裙")
 	assert_eq(indices.size() % 3, 0)
 	var low_node: MeshInstance3D = Hd2dCityHarbor.new("", Vector2i(-1, -1), 0).build(geometry)
 	var low_mesh: ArrayMesh = low_node.mesh
@@ -87,14 +79,20 @@ func test_lisbon_harbor_water_uses_sea_shader_over_water_cells() -> void:
 	var material: ShaderMaterial = node.material_override
 	assert_eq(material.shader, Hd2dCityHarbor.WATER_SHADER)
 	var clamped: bool = material.get_shader_parameter(&"clamp_outside")
-	assert_true(clamped, "延伸部分取地图边的离岸距离，不在地图边出现深浅分界")
+	assert_true(clamped, "只在渐变带外钳制到远水")
 	var meters: float = material.get_shader_parameter(&"cell_meters")
 	assert_eq(meters, Hd2dCityHarbor.CELL_METERS)
 	var fleck: float = material.get_shader_parameter(&"fleck_scale")
 	assert_eq(fleck, Hd2dCityHarbor.CELL_METERS, "碎浪斑点与高光点按实际米数，不放大成方块")
 	var depth: Texture2D = material.get_shader_parameter(&"depth_tex")
 	var upsample: float = Hd2dCityHarbor.DEPTH_UPSAMPLE
-	assert_eq(depth.get_size(), Vector2(map.width, map.height) * upsample, "离岸距离放大后平滑")
+	var pad: int = Hd2dCityHarbor.FADE_CELLS
+	var extent := Vector2(map.width, map.height) + Vector2.ONE * pad * 2
+	assert_eq(depth.get_size(), extent * upsample, "离岸距离图含四侧过渡带")
+	var region: Vector2 = material.get_shader_parameter(&"region_size")
+	var offset: Vector3 = material.get_shader_parameter(&"tile_off")
+	assert_eq(region, extent / meters)
+	assert_eq(offset, Vector3(-pad, 0, -pad) / meters, "港内坐标不偏移")
 	assert_gt(node.position.y, 0.0, "略高于地面")
 	var rest: float = material.get_shader_parameter(&"swell_rest")
 	assert_eq(rest, 1.0, "浪谷不低于静水面，不沉到地面层水格占位色下面（RC-113）")
@@ -204,3 +202,40 @@ func test_port_13_low_budget_after_build() -> void:
 	var triangles: int = indices.size() / 3
 	gut.p("港 13 实际建城后低档水面 %d 三角形" % triangles)
 	assert_between(triangles, 1, 10000)
+
+
+func test_apron_depth_fades_to_uniform_open_water() -> void:
+	var depth := Image.create(8, 4, false, Image.FORMAT_RF)
+	depth.fill_rect(Rect2i(0, 0, 4, 4), Color.WHITE)
+	var padded := Hd2dCityHarbor._fade_depth(depth)
+	var pad: int = Hd2dCityHarbor.FADE_CELLS * Hd2dCityHarbor.DEPTH_UPSAMPLE
+	assert_eq(padded.get_format(), Image.FORMAT_RH)
+	assert_eq(padded.get_pixel(pad, pad - 1).r, 1.0)
+	assert_eq(padded.get_pixel(pad + 7, pad - 1).r, 0.0)
+	var contrast: float = 1.0
+	for y: int in range(pad - 1, -1, -1):
+		var difference := padded.get_pixel(pad, y).r - padded.get_pixel(pad + 7, y).r
+		assert_lte(difference, contrast)
+		contrast = difference
+	assert_eq(contrast, 0.0, "不延续岸边深浅条纹")
+	for corner: Vector2i in [Vector2i.ZERO, padded.get_size() - Vector2i.ONE]:
+		assert_almost_eq(padded.get_pixelv(corner).r, 0.4, 0.001)
+
+
+func test_apron_follows_partial_water_and_closes_narrow_inlet() -> void:
+	# 北边只有半格湿，左右都是陆地。端点不能按整格补出，窄水口不能一直延到远端。
+	var water := PackedByteArray([0, 1, 0, 0, 0, 0])
+	var fine := PackedByteArray()
+	fine.resize(12 * 8)
+	fine[5] = 1
+	fine[6] = 1
+	for compact: bool in [false, true]:
+		var mesh := Hd2dCityHarbor._mesh(water, 3, 2, 1.0, 16.0, fine, compact)
+		var box := mesh.get_aabb()
+		assert_lt(box.position.z, 0.0)
+		assert_gt(box.position.z, -2.0)
+		assert_gte(box.position.x, 1.0)
+		assert_lte(box.end.x, 2.0)
+		var points: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		assert_has(points, Vector3(1.25, 0, 0))
+		assert_has(points, Vector3(1.75, 0, 0))

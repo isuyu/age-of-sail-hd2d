@@ -64,8 +64,8 @@ func test_controls_page_lists_current_device_bindings_at_both_sizes() -> void:
 		await wait_process_frames(4)
 		var k: float = pixels.x / 1920.0
 		var paper: Control = help.find_child("Paper", true, false) as Control
-		assert_almost_eq(paper.position.x, 260.0 * k, 1.0, "面板与按键设置页同位置")
-		assert_almost_eq(paper.size.x, 1400.0 * k, 1.0)
+		assert_almost_eq(paper.position.x, 270.0 * k, 1.0, "面板与按键设置页同位置")
+		assert_almost_eq(paper.size.x, 1380.0 * k, 1.0)
 		assert_eq(help._tabs.size(), ModernHelp.PAGES.size(), "六个页签")
 		for tab: Button in help._tabs:
 			assert_gte(tab.size.y, 44.0, "页签高不低于触点下限")
@@ -79,8 +79,8 @@ func test_controls_page_lists_current_device_bindings_at_both_sizes() -> void:
 		assert_eq(_caps(help, &"app_fullscreen"), 1, "全屏只列系统键，组合键不进帮助表")
 		assert_true(help._keys.get_node("app_fullscreen").has_node("Fixed"), "全屏键挂“固定”纸签")
 		if pixels.x >= 1920:
-			assert_false(help._pager.overflowing(), "1920 档操作页一屏放下，不出铆扣")
-			assert_false(help._pager.up.visible)
+			assert_false(help._progress.visible, "1920 档操作页一屏放下，不出铆扣")
+			assert_false(help._clip.has_node(^"Rivets"))
 		help.set_device(&"controller")
 		await wait_process_frames(2)
 		for action: StringName in HdHelpPage.KEY_ROWS:
@@ -120,12 +120,12 @@ func test_tabs_turn_pages_and_license_page_scrolls_by_whole_screen() -> void:
 			await wait_process_frames(2)
 	assert_eq(help.page, ModernHelp.PAGES.size() - 1)
 	await wait_process_frames(4)
-	assert_true(help._pager.can_on(), "许可证长文可滚")
+	assert_true(help._progress.visible, "许可证长文可滚")
 	help._unhandled_input(_key(KEY_PAGEDOWN))
 	await wait_process_frames(2)
 	assert_eq(help.page, ModernHelp.PAGES.size() - 1, "许可证页翻页键是整屏翻，不换页")
-	assert_gt(help._pager.first, 0)
-	assert_true(help._pager.up.visible, "长文上下沿有翻页铆扣（RC-387）")
+	assert_gt(help._progress.value, 0.0)
+	assert_eq(UiGeometry.pair_errors(help._body, help._progress, &"gutter"), PackedStringArray())
 	help._unhandled_input(_key(KEY_LEFT))
 	assert_eq(help.page, ModernHelp.PAGES.size() - 2, "左右换页")
 	await RealInput.press(self, help._tabs[1])

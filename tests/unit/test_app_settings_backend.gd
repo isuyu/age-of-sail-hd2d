@@ -104,3 +104,38 @@ func migrate_preference(old: Dictionary) -> Dictionary:
 	old["locale"] = old["old_locale"]
 	old["settings_version"] = 1
 	return old
+
+
+func test_sea_survey_flags_default_migrate_validate_and_roundtrip() -> void:
+	var backend := MemorySaveBackend.new()
+	var store := AppSettings.new(backend)
+	var old := store.load_settings()
+	_check_survey_off(old)
+	old.erase("sea_chart_grid")
+	old.erase("sea_survey_fog")
+	old["locale"] = "zh_hant"
+	backend.files["settings"] = JSON.stringify(old).to_utf8_buffer()
+	Diagnostics.clear()
+	var prefs := store.load_settings()
+	assert_true(Diagnostics.history().is_empty())
+	check_locale(prefs, "zh_hant")
+	_check_survey_off(prefs)
+	for pair: Array in [[true, false], [false, true], [true, true], [false, false]]:
+		prefs["sea_chart_grid"] = pair[0]
+		prefs["sea_survey_fog"] = pair[1]
+		assert_eq(store.save_settings(prefs), OK)
+		assert_eq(AppSettings.new(backend).load_settings(), prefs)
+	prefs["sea_chart_grid"] = "true"
+	prefs["sea_survey_fog"] = 1
+	backend.files["settings"] = JSON.stringify(prefs).to_utf8_buffer()
+	var checked := store.load_settings()
+	_check_survey_off(checked)
+	check_locale(checked, "zh_hant")
+	assert_eq(SaveStore.new(backend).list().size(), 0)
+
+
+func _check_survey_off(document: Dictionary) -> void:
+	var grid: bool = document["sea_chart_grid"]
+	var fog: bool = document["sea_survey_fog"]
+	assert_false(grid)
+	assert_false(fog)

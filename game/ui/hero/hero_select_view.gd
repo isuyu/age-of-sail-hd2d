@@ -16,6 +16,8 @@ const MENU: StringName = &"app.heroes"
 const CONFIRM: StringName = &"ui:new_game.hero_confirm"
 const NAME_CONFIRM: StringName = &"ui:new_game.name_confirm"
 const DESIGN: Vector2 = Vector2(1920, 1080)
+## 1920 稿上阿兰的手肘距右边约 170 像素，窄屏优先从资料卡一侧裁切。
+const FIGURE_SIDE_CROP: float = 160.0 / DESIGN.x
 ## 资料卡（人物在右时；人物在左时按画面中线对调）与底栏（固定在底部居中，切人时头像不跳）。
 const CARD: Rect2 = Rect2(60, 66, 620, 718)
 const TRAY: Rect2 = Rect2(380, 804, 1160, 188)
@@ -55,7 +57,9 @@ const DIM: float = 0.45
 ## 出航确认打开时背后画面的压暗色。
 const SHADED: Color = Color(0.45, 0.45, 0.45)
 const LARGE_ART_HEIGHT: float = 1200.0
-const OFF_FOCUS: Color = Color(1, 1, 1, 0.55)
+const FOCUS_WAX := Color("802923")
+const FOCUS_GOLD := Color("edbf69")
+const FOCUS_INK := Color("fff1ce")
 
 var labeler: Callable
 ## 组合根注入：读当前存档的主角资料（选主角菜单到达前、目标条打开资料卡时用）。
@@ -91,6 +95,8 @@ var _ability_bars: Array[Control] = []
 var _ability_values: Array[Label] = []
 var _focus_label: Label
 var _focus_cells: Array[Label] = []
+var _focus_seal: StyleBoxFlat
+var _focus_paper: StyleBoxTexture
 var _summary: Label
 var _accept: Button
 var _back: Button
@@ -148,7 +154,7 @@ func _ready() -> void:
 	_departure.reselect.connect(_go_back)
 	add_child(_departure)
 	UiScale.listen(_layout)
-	visibility_changed.connect(_toggle_gear)
+	visibility_changed.connect(_on_visibility_changed)
 	hide()
 
 
@@ -163,7 +169,16 @@ func set_art(art: ArtResolver, background: Texture2D) -> void:
 	_layout()
 
 
-func _toggle_gear() -> void:
+func _on_visibility_changed() -> void:
+	if UiScale.mobile_layout:
+		# 离场后选人节点仍常驻，重新显示（含出航确认）时再取当前主角的贴图。
+		if not visible:
+			_background.texture = null
+			_bust.texture = null
+		else:
+			var profile: HeroProfile = _shown()
+			if profile != null:
+				_bind_portrait(profile)
 	var button: Control = gear.call() if gear.is_valid() else null
 	if is_instance_valid(button):
 		button.visible = not visible
@@ -389,10 +404,7 @@ func _shown() -> HeroProfile:
 	return _profiles[_selected] if not _profiles.is_empty() else null
 
 
-func _refresh() -> void:
-	var profile: HeroProfile = _shown()
-	if profile == null:
-		return
+func _bind_portrait(profile: HeroProfile) -> void:
 	var painting: Texture2D = _illustration(profile)
 	_background.texture = painting if painting != null else _backdrop
 	_dim.visible = painting == null
@@ -402,6 +414,14 @@ func _refresh() -> void:
 		if _art != null and painting == null
 		else null
 	)
+
+
+func _refresh() -> void:
+	var profile: HeroProfile = _shown()
+	if profile == null:
+		return
+	if visible or not UiScale.mobile_layout:
+		_bind_portrait(profile)
 	var browsing: bool = not _card_only
 	_grid_panel.visible = browsing
 	_accept.visible = browsing
@@ -462,7 +482,6 @@ func _refresh() -> void:
 		cell.visible = focused
 		cell.text = _text(TextRef.ui("hero_intro.kind." + String(kind)))
 		cell.set_meta(&"lit", lit)
-		cell.add_theme_font_override(&"font", UiSkinHd.font(lit))
 	_accept.text = _text(TextRef.ui("hero_select.confirm"))
 	_back.text = _text(TextRef.ui("common.back"))
 	for button: Button in [_accept, _back]:
@@ -473,9 +492,6 @@ func _refresh() -> void:
 		if child is CanvasItem and child != _departure and child != _hints:
 			var item: CanvasItem = child
 			item.modulate = SHADED if _confirming else Color.WHITE
-	if not _confirming:
-		for cell: Label in _focus_cells:
-			cell.modulate = Color.WHITE if cell.get_meta(&"lit", false) else OFF_FOCUS
 
 
 ## 左下操作提示条（定稿帧）：选人、确认、返回；资料卡单开时只有返回。
@@ -509,11 +525,30 @@ func _illustration(profile: HeroProfile) -> Texture2D:
 	if profile.key.is_empty() or _art == null:
 		return null
 	var key: String = "title:hero_" + profile.key
-	if get_viewport().get_visible_rect().size.y >= LARGE_ART_HEIGHT:
+	if not UiScale.mobile_layout and get_viewport().get_visible_rect().size.y >= LARGE_ART_HEIGHT:
 		var large: Texture2D = _art.resolve(StringName(key + ":2560"), &"shared") as Texture2D
 		if large != null:
 			return large
 	return _art.resolve(StringName(key), &"shared") as Texture2D
+
+
+## 油画按视口等比铺满，阿兰的帽顶离原图上沿仅约 8 像素，超宽屏只能裁下沿。
+## 扩展主角的标题底图仍由 TextureRect 居中裁切，半身立绘另行布局。
+func _layout_background(viewport: Vector2, figure_left: bool) -> void:
+	var source: Vector2 = (
+		_background.texture.get_size() if _background.texture != null else Vector2.ZERO
+	)
+	if _bust.visible or source.x <= 0 or source.y <= 0 or source.aspect() == viewport.aspect():
+		_background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_background.position = Vector2.ZERO
+		_background.size = viewport
+		return
+	var cover: Vector2 = source * maxf(viewport.x / source.x, viewport.y / source.y)
+	var overflow: float = maxf(0.0, cover.x - viewport.x)
+	var outer: float = minf(overflow * 0.5, cover.x * FIGURE_SIDE_CROP)
+	_background.stretch_mode = TextureRect.STRETCH_SCALE
+	_background.position = Vector2(-outer if figure_left else outer - overflow, 0)
+	_background.size = cover.max(viewport)
 
 
 func _layout() -> void:
@@ -521,17 +556,48 @@ func _layout() -> void:
 	if not visible or profile == null:
 		return
 	var viewport: Vector2 = get_viewport().get_visible_rect().size
-	var safe: Rect2 = DisplayLayout.safe_rect(viewport)
+	var safe: Rect2 = DisplayLayout.control_safe_rect(viewport)
 	_scale = minf(UiScale.factor / 1.5, minf(safe.size.x / DESIGN.x, safe.size.y / DESIGN.y))
 	var origin: Vector2 = safe.position + (safe.size - DESIGN * _scale) * 0.5
-	_dress()
-	_background.position = Vector2.ZERO
-	_background.size = viewport
+	_layout_background(viewport, profile.figure_left)
 	_dim.position = Vector2.ZERO
 	_dim.size = viewport
 	var flip: bool = profile.figure_left
 	var card: Rect2 = _mirror(CARD, flip)
 	var tray: Rect2 = TRAY
+	var touch: bool = UiScale.is_tablet() and not _card_only
+	var cell_size: Vector2 = CELL
+	var portrait: float = FRAME
+	var pitch: float = CELL_PITCH
+	var button_size: Vector2 = BUTTON
+	if UiScale.is_compact():
+		# 六头像与两个动作同排，资料栏将国籍、年龄、出发港与能力并列。
+		_scale = minf(UiScale.factor / 1.5, minf(safe.size.y / 980.0, safe.size.x / DESIGN.x))
+		origin = safe.get_center() - Vector2(960, 442) * _scale
+		card = _mirror(Rect2(74, 66, 856, 550), flip)
+		# 顶对齐后皮耶特的卷发落在画宽约 46% 处。左卡避开头发，同时保留安全区 5% 侧边距。
+		if not flip and _background.size.y > viewport.y:
+			var edge: float = maxf(
+				viewport.x * 0.45 - card.size.x * _scale,
+				safe.position.x + ceilf(safe.size.x * 0.05)
+			)
+			card.position.x = minf(card.position.x, (edge - origin.x) / _scale)
+		tray = Rect2(184, 640, 1552, 204)
+		cell_size = Vector2(164, 164)
+		portrait = 110
+		pitch = 174
+		button_size = UiScale.pill_minimum(maxf(132, ceilf(UiScale.target() / _scale)))
+		tray.size.x = 6 * pitch + CELL_LEAD + BUTTON_SIDE + 20 + 2 * button_size.x
+		tray.position.x = (DESIGN.x - tray.size.x) * 0.5
+		touch = true
+	elif touch:
+		# 让整排头像和动作区共用一条基线，资料卡与底栏之间留出纸边。
+		tray = Rect2(216, 806, 1488, 238)
+		cell_size = Vector2(182, 198)
+		portrait = 150
+		pitch = 194
+		button_size = Vector2(228, 88)
+	_dress()
 	_place(_bust, _mirror(BUST, flip), origin)
 	# 用户 2026-11-08：立绘只画到腰，截断边不能露出来；设计区居中后底下空出的一条由立绘下移补上。
 	_bust.position.y = maxf(_bust.position.y, viewport.y - _bust.size.y)
@@ -542,29 +608,40 @@ func _layout() -> void:
 	for index: int in _cells.size():
 		var cell: Button = _cells[index]
 		var at: Vector2 = Vector2(
-			lead + (index % COLUMNS) * CELL_PITCH,
-			tray.position.y + CELL_TOP + floori(float(index) / COLUMNS) * CELL.y
+			lead + (index % COLUMNS) * pitch,
+			tray.position.y + CELL_TOP + floori(float(index) / COLUMNS) * cell_size.y
 		)
-		_place(cell, Rect2(at, CELL), origin)
+		_place(cell, Rect2(at, cell_size), origin)
 		var plate: Panel = cell.get_node(^"Selected")
 		plate.position = Vector2.ZERO
-		plate.size = CELL * _scale
-		var frame: Rect2 = Rect2((CELL.x - FRAME) * 0.5, 12, FRAME, FRAME)
+		plate.size = cell_size * _scale
+		var frame: Rect2 = Rect2(
+			(cell_size.x - portrait) * 0.5, 6 if touch else 12, portrait, portrait
+		)
 		var slot: TextureRect = cell.get_node(^"Slot")
 		slot.position = frame.position * _scale
 		slot.size = frame.size * _scale
 		var face: TextureRect = cell.get_node(^"Face")
-		var inner: Rect2 = frame.grow(-FRAME * 0.09)
+		var inner: Rect2 = frame.grow(-portrait * 0.09)
 		face.position = inner.position * _scale
 		face.size = inner.size * _scale
 		var name_label: Label = cell.get_node(^"Name")
-		_ink(name_label, 26)
+		_ink(name_label, 29 if touch else 26)
 		name_label.position = Vector2(-10, frame.end.y + 2) * _scale
-		name_label.size = Vector2(CELL.x + 20, CELL.y - frame.end.y - 4) * _scale
-	var button_x: float = tray.end.x - BUTTON_SIDE - BUTTON.x
-	_place(_accept, Rect2(Vector2(button_x, tray.position.y + BUTTON_Y[0]), BUTTON), origin)
-	_place(_back, Rect2(Vector2(button_x, tray.position.y + BUTTON_Y[1]), BUTTON), origin)
-	if _card_only:
+		name_label.size = Vector2(cell_size.x + 20, cell_size.y - frame.end.y - 4) * _scale
+	var button_x: float = tray.end.x - BUTTON_SIDE - button_size.x
+	if UiScale.is_compact():
+		var y: float = tray.get_center().y - button_size.y * 0.5
+		_place(_accept, Rect2(Vector2(button_x - button_size.x - 20, y), button_size), origin)
+		if _card_only:
+			button_x = card.get_center().x - button_size.x * 0.5
+		_place(_back, Rect2(Vector2(button_x, y), button_size), origin)
+	else:
+		var upper: float = 22 if touch else BUTTON_Y[0]
+		var lower: float = 128 if touch else BUTTON_Y[1]
+		_place(_accept, Rect2(Vector2(button_x, tray.position.y + upper), button_size), origin)
+		_place(_back, Rect2(Vector2(button_x, tray.position.y + lower), button_size), origin)
+	if _card_only and not UiScale.is_compact():
 		var under: Vector2 = Vector2(card.get_center().x - BUTTON.x * 0.5, tray.position.y + 8)
 		_place(_back, Rect2(under, BUTTON), origin)
 	_hints.fit_left(safe, _scale, origin.x + 30.0 * _scale)
@@ -573,8 +650,10 @@ func _layout() -> void:
 
 
 func _layout_card(card: Rect2, origin: Vector2) -> void:
+	var phone: bool = UiScale.is_compact()
 	var left: float = card.position.x + INSET
 	var width: float = card.size.x - INSET * 2
+	var field_width: float = 348 if phone else width
 	_ink(_info_title, 32, ParchmentSkin.INK, true)
 	var title_font: Font = _info_title.get_theme_font(&"font")
 	var title_size: int = _info_title.get_theme_font_size(&"font_size")
@@ -598,13 +677,20 @@ func _layout_card(card: Rect2, origin: Vector2) -> void:
 	_ink(_summary_tag, 26, ParchmentSkin.MUTED, true)
 	_place(_summary_tag, Rect2(left, TAG_Y, width, ROW), origin)
 	for index: int in _rules.size():
-		_place(_rules[index], Rect2(left - 4, RULE_Y[index], width + 8, 4), origin)
+		var divider: float = 402 if phone and index == 1 else RULE_Y[index]
+		_place(_rules[index], Rect2(left - 4, divider, width + 8, 4), origin)
 	var y: float = FIELD_Y
 	for index: int in _field_names.size():
 		_ink(_field_names[index], 26, ParchmentSkin.MUTED, true)
 		_ink(_field_values[index], 26)
 		_place(_field_names[index], Rect2(left, y, 160, ROW), origin)
-		_place(_field_values[index], Rect2(left + 160, y, width - 160, ROW), origin)
+		_place(
+			_field_values[index],
+			Rect2(
+				left + 112 if phone else left + 160, y, field_width - (112 if phone else 160), ROW
+			),
+			origin
+		)
 		y += FIELD_PITCH
 	var nation: Label = _field_values[0]
 	var nation_width: float = (
@@ -621,34 +707,53 @@ func _layout_card(card: Rect2, origin: Vector2) -> void:
 	_place(
 		_flag,
 		Rect2(
-			Vector2(left + width - nation_width - 12 - FLAG.x, FIELD_Y + (ROW - FLAG.y) * 0.5), FLAG
+			Vector2(
+				left + field_width - nation_width - 12 - FLAG.x, FIELD_Y + (ROW - FLAG.y) * 0.5
+			),
+			FLAG
 		),
 		origin
 	)
 	for index: int in _ability_names.size():
-		var row: float = ABILITY_Y + index * ABILITY_PITCH
+		var row: float = (
+			FIELD_Y + index * FIELD_PITCH if phone else ABILITY_Y + index * ABILITY_PITCH
+		)
 		_ink(_ability_names[index], 26, ParchmentSkin.MUTED, true)
 		_ink(_ability_values[index], 26, ParchmentSkin.INK, true)
-		_place(_ability_names[index], Rect2(left, row, 100, ROW), origin)
+		_place(_ability_names[index], Rect2(left + 390 if phone else left, row, 100, ROW), origin)
 		_place(
 			_ability_bars[index],
-			Rect2(card.position.x + BAR.position.x, row + BAR.position.y, BAR.size.x, BAR.size.y),
+			Rect2(
+				left + 486 if phone else card.position.x + BAR.position.x,
+				row + BAR.position.y,
+				170.0 if phone else BAR.size.x,
+				BAR.size.y
+			),
 			origin
 		)
 		_place(_ability_values[index], Rect2(left + width - 80, row, 80, ROW), origin)
+	var focus_y: float = 338 if phone else FOCUS_Y
 	_ink(_focus_label, 24, ParchmentSkin.MUTED, true)
-	_place(_focus_label, Rect2(left, FOCUS_Y, 140, ROW), origin)
+	_place(_focus_label, Rect2(left, focus_y, 140, ROW), origin)
 	for index: int in _focus_cells.size():
 		var cell: Label = _focus_cells[index]
 		var lit: bool = cell.get_meta(&"lit", false)
-		_ink(cell, 24, ParchmentSkin.INK if lit else ParchmentSkin.MUTED, lit)
+		# 换人时倍率不变，仍须按当前主角逐格换印。
+		var plate: StyleBox = _focus_seal if lit else _focus_paper
+		if plate != null:
+			cell.add_theme_stylebox_override(&"normal", plate)
+		_ink(cell, 24, FOCUS_INK if lit else ParchmentSkin.INK, lit)
 		_place(
 			cell,
-			Rect2(Vector2(card.position.x + FOCUS_X + index * FOCUS_PITCH, FOCUS_Y), FOCUS_CELL),
+			Rect2(Vector2(card.position.x + FOCUS_X + index * FOCUS_PITCH, focus_y), FOCUS_CELL),
 			origin
 		)
 	_ink(_summary, 24)
-	_place(_summary, Rect2(left, SUMMARY_Y, width, SUMMARY_PITCH * SUMMARY_LINES), origin)
+	_place(
+		_summary,
+		Rect2(left, 420.0 if phone else SUMMARY_Y, width, SUMMARY_PITCH * SUMMARY_LINES),
+		origin
+	)
 	var line_height: float = _summary.get_theme_font(&"font").get_height(
 		_summary.get_theme_font_size(&"font_size")
 	)
@@ -668,10 +773,17 @@ func _dress() -> void:
 	_info_title.add_theme_stylebox_override(&"normal", HdPaper.scroll(_art, _scale, TITLE_SIDE))
 	for rule: TextureRect in _rules:
 		rule.texture = UiSkinHd.texture(_art, "parchment.rule")
-	for cell: Label in _focus_cells:
-		var plate: StyleBoxTexture = UiSkin.box(_art, &"hd2d.tag.paper")
-		plate.set_content_margin_all(0)
-		cell.add_theme_stylebox_override(&"normal", plate)
+	_focus_paper = UiSkin.box(_art, &"hd2d.tag.paper")
+	_focus_paper.set_content_margin_all(0)
+	_focus_seal = StyleBoxFlat.new()
+	_focus_seal.bg_color = FOCUS_WAX
+	_focus_seal.border_color = FOCUS_GOLD
+	_focus_seal.set_border_width_all(maxi(1, roundi(2 * _scale)))
+	_focus_seal.set_corner_radius_all(roundi(6 * _scale))
+	_focus_seal.set_content_margin_all(0)
+	_focus_seal.shadow_color = Color("4b220e80")
+	_focus_seal.shadow_size = maxi(1, roundi(2 * _scale))
+	_focus_seal.shadow_offset = Vector2.DOWN * _scale
 	for cell: Button in _cells:
 		(cell.get_node(^"Selected") as Panel).add_theme_stylebox_override(
 			&"panel", HdPaper.row(_art, "list.row.selected", _scale, 0.0)

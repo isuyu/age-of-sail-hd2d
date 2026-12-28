@@ -7,6 +7,7 @@
 class_name Hd2dSeaShared
 extends RefCounted
 
+const MobileTree = preload("hd2d_sea_mobile_tree.gd")
 const GROUND_SHADER: Shader = preload("hd2d_sea_ground.gdshader")
 const WATER_SHADER: Shader = preload("hd2d_sea_water.gdshader")
 ## 地形、海面扇区边长（格）
@@ -19,6 +20,7 @@ const ELLIPSOID_RINGS: int = 3
 ## 只在主线程读写；弱引用不延长寿命，海上视图释放后自然失效。
 static var _built: Dictionary = {}
 
+var quality: Hd2dSeaQuality = Hd2dSeaQuality.new()
 var source: Hd2dSeaChunkSource = null
 var ground_layers: Texture2DArray = null
 var canopy_normal: Texture2DArray = null
@@ -66,6 +68,9 @@ func load_all(res: Resource = null) -> bool:
 	var normal: Image = res.get_meta("water_normal")
 	ground_layers = _layers(ground)
 	canopy_normal = _layers(canopy)
+	# shared.res 可能同时供另一视图使用，不改资源内的原图。
+	normal = normal.duplicate()
+	normal.generate_mipmaps(true)
 	water_normal = ImageTexture.create_from_image(normal)
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = Color(0.93, 0.96, 1.0)
@@ -74,13 +79,13 @@ func load_all(res: Resource = null) -> bool:
 	floe_mesh.size = Vector3(1, 0.35, 1)
 	floe_mesh.material = mat
 	for tier: int in 3:
-		var seg: int = Hd2dSeaQuality.TERRAIN_SEGMENTS[tier]
+		var seg: int = quality.terrain_segments[tier]
 		var tm: PlaneMesh = PlaneMesh.new()
 		tm.size = Vector2(SECTOR, SECTOR)
 		tm.subdivide_width = SECTOR * seg - 1
 		tm.subdivide_depth = SECTOR * seg - 1
 		_terrain_mesh[tier] = tm
-		var ws: int = Hd2dSeaQuality.WATER_SEGMENTS[tier]
+		var ws: int = quality.water_segments[tier]
 		var wm: PlaneMesh = PlaneMesh.new()
 		wm.size = Vector2(SECTOR, SECTOR)
 		wm.subdivide_width = SECTOR * ws - 1
@@ -104,6 +109,8 @@ func tree_mesh(name: String) -> Mesh:
 	if m != null:
 		return m
 	m = ResourceLoader.load(source.tree_path(name), "", ResourceLoader.CACHE_MODE_REUSE)
+	if quality.mobile:
+		m = MobileTree.new().build(name, m)
 	_mutex.lock()
 	_trees[name] = m
 	_mutex.unlock()
@@ -210,7 +217,8 @@ func load_trees(res: Resource) -> void:
 		var tree_name: String = group.get("mesh", "")
 		if not tree_name.is_empty():
 			tree_mesh(tree_name)
-			tree_shadow_mesh(tree_name)
+			if not quality.mobile:
+				tree_shadow_mesh(tree_name)
 
 
 ## 主线程：取回 request_trees 发起的树模型。还在载且 wait 为假时返回 false；载好或失败返回 true
@@ -224,10 +232,13 @@ func collect_tree(tree_name: String, wait: bool = false) -> bool:
 		return true
 	var mesh: Mesh = ResourceLoader.load_threaded_get(path) as Mesh
 	if mesh != null:
+		if quality.mobile:
+			mesh = MobileTree.new().build(tree_name, mesh)
 		_mutex.lock()
 		_trees[tree_name] = mesh
 		_mutex.unlock()
-		tree_shadow_mesh(tree_name)
+		if not quality.mobile:
+			tree_shadow_mesh(tree_name)
 	return true
 
 

@@ -12,20 +12,18 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 	var refusal: int = economy.invest_refusal(port_id, true)
 	if refusal != 0:
 		await ctx.ui.show_text(
-			TextRef.of(MarketInvestFlow.REFUSED if refusal == 2 else MarketInvestFlow.SATURATED)
+			MarketInvestFlow.refusal_text(ctx.state.port(port_id), true, refusal)
 		)
 		return _result(ctx, owner, services, economy, FlowResult.Kind.CANCELLED)
 	var upper: int = economy.industry_invest_limit(port_id)
 	var port: PortState = ctx.state.port(port_id)
-	var amount: Choice = await MarketInvestFlow.ask(
-		ctx, "industry", port.industry, port.industry_investment, upper
-	)
+	var amount: Choice = await MarketInvestFlow.ask(ctx, port, true, upper)
 	if not _owns(ctx, owner, services, economy):
 		return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 	if amount.cancelled or amount.value == 0:
 		await ShipyardUi.message(ctx, 13)
 		return _result(ctx, owner, services, economy, FlowResult.Kind.CANCELLED)
-	var before: int = MarketInvestFlow.controller(ctx, port_id)
+	var before: int = PortInfoCard.controller(ctx, port_id)
 	if not economy.invest_industry(port_id, amount.value):
 		return FlowResult.make(FlowResult.Kind.CANCELLED)
 	var code: int = 14 if amount.value < 500 else 15 if amount.value < 10000 else 16

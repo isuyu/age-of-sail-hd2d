@@ -283,3 +283,27 @@ func test_shop_gear_grade_and_comparison_buy_and_sell() -> void:
 			assert_null(own.comparison)
 			assert_null(own.current)
 			assert_eq(ctx.state.to_dict(), before)
+
+
+func test_tax_permit_expiry_matches_shop_bag_and_action_on_both_seams() -> void:
+	var ctx: FlowContext = context()
+	ctx.data.rows_for_test(&"items")[35]["permit_nation_id"] = 0
+	ctx.state.port(0).shop_item_ids.fill(-1)
+	ctx.state.port(0).secret_item_id = 35
+	ctx.state.party.item_ids.fill(-1)
+	ctx.state.party.item_ids[0] = 35
+	var desk := TradeDeskSpec.start(&"shop_buy")
+	var clock: Calendar = ctx.state.calendar
+	clock.tick = FacilityRules.SECRET_FROM_TICK
+	for date: Array in [[2, 30, 4], [3, 0, 10], [8, 29, 10], [9, 0, 4]]:
+		clock.month = date[0]
+		clock.day = date[1]
+		TradeDeskRows.shop_buy(ctx, 0, desk)
+		var bag: TextRef = ItemUseFlow.picker(ctx).row_metadata[0].desc
+		var fields := ItemUseFlow.detail_fields(ctx, ctx.data.item(35), ctx.state.items[35])
+		var action: TextRef = fields[-1].value
+		for ref: TextRef in [desk.rows[0].desc, bag, action]:
+			assert_eq(ref.id, &"ui:item.tax_permit")
+			var month: int = ref.args[1]
+			var expected: int = date[2]
+			assert_eq(month, expected)

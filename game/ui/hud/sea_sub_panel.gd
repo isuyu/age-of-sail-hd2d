@@ -1,8 +1,7 @@
 # 验收：无（A2 海上 05、06 定稿帧 B 版；用户 2026-11-11 选定）
 # 海上子菜单换羊皮纸：指令列右侧的根层面板（情报、人事、指令、航海）用港内同一套纸面板、卷轴标题与列表行
 # （HdSubPanel）；“航海”面板底部加一行说明（当前项做什么，灰项写原因；用户 2026-11-21 再确认照帧 05 保留）；
-# 委任的目的港名单贴在“航海”面板右侧，
-# 行内右侧写地域，右沿让开画面中央的旗舰（盘点 11-21：名单面板曾把旗舰整个盖住）。
+# 委任目的港由 AutoPortPicker 接管，以下保留通用菜单回退布局。
 # 只换外观与位置，选项、作答与取消不变。
 class_name SeaSubPanel
 extends RefCounted
@@ -86,7 +85,8 @@ static func dress(ui: GameUi, art: ArtResolver, k: float, own: String) -> bool:
 ## 港名单同样的空，滚动区让出等高。之后 HdMenuLayout.whole_rows 再把滚动区取整到整行，面板随之缩短，
 ## 末行下面不留半行空白（主导 12-07）。放得下（不出铆扣）时版面不动。
 static func pad_rivets(ui: GameUi, k: float) -> void:
-	if ui.menu_id not in ROOTS:
+	# 手机在实际排版时给上下热区单独留位，不再重复扣纸面内边距。
+	if UiScale.is_compact() or ui.menu_id not in ROOTS:
 		return
 	var rows: float = ui._list.get_combined_minimum_size().y
 	if rows <= ui._scroll.custom_minimum_size.y + 0.5:
@@ -119,6 +119,42 @@ static func leaf_closed(ui: GameUi) -> void:
 
 ## 下一层纸面板的位置：贴根层面板快照右侧、顶边对齐；没有快照（无头运行拍不到）时贴锚定矩形右侧。
 static func place(ui: GameUi, safe: Rect2, k: float) -> void:
+	# 移动端从右下向左逐级展开；放不下两张纸时先收起只供参考的父层快照。
+	if UiScale.mobile_layout:
+		var pad := ceilf(safe.size.x * CityMenu.MOBILE_EDGE.x)
+		# 手机命令格已跟随铜锚，右侧按实际列宽让位，左侧仍给父层快照保留安全余量。
+		var right := safe.end.x - pad
+		if UiScale.is_compact():
+			right = CityMenu.anchor_rect(safe, k).end.x
+		var edge := right - CityMenu.grid_width(safe, k) - ceilf(GAP * k)
+		if not UiScale.is_compact() and ui.menu_id in LEAVES:
+			var parent := HdNumberGhost.port_ghost(ui)
+			if parent != null:
+				var left := parent.position.x - ceilf(GAP * k)
+				var fits := left - ui._panel.size.x >= safe.position.x + pad
+				parent.visible = ui._panel.visible and fits
+				if fits:
+					edge = left
+		ui._panel.position.x = floorf(edge - ui._panel.size.x)
+		# 航海父页会原位保留为快照，打开委任名单前就要给它安排好底边。
+		var hud := GameHud._current
+		if is_instance_valid(hud) and hud.is_sea() and hud.sea_menu.button.is_visible_in_tree():
+			var entry := hud.sea_menu.button.get_global_rect()
+			var limit := HdMenuLayout.sea_bottom(safe, k, edge)
+			var base := minf(entry.position.y - CityMenu.GAP * k, limit)
+			if UiScale.is_compact() and ui.menu_id in SAIL:
+				base = entry.end.y
+				var fleet := hud.fleet_bar.get_global_rect()
+				if ui._panel.position.x < fleet.end.x + ceilf(GAP * k):
+					base = minf(base, limit)
+				# 翻页热区从纸面内边缘向下伸出，连同伸出部分一起贴底。
+				if ui._list.get_combined_minimum_size().y > ui._scroll.custom_minimum_size.y + 0.5:
+					var frame := ui._panel.get_theme_stylebox(&"panel")
+					base -= maxf(0.0, UiScale.target() - frame.get_margin(SIDE_BOTTOM))
+			ui._panel.position.y = maxf(
+				HdMenuLayout.sea_top(safe, k), floorf(base - ui._panel.size.y)
+			)
+		return
 	if ui.menu_id not in LEAVES:
 		return
 	var anchor: Rect2 = HdMenuLayout.anchor
@@ -203,12 +239,16 @@ static func _note_text(ui: GameUi, option: MenuOption) -> String:
 ## 港名单：选中行用金线框；面板下沿多留一截给翻页铆扣。
 ## 名单长了沿用全局的翻页箭头（FrameScrollController），不显示引擎滑轨。
 static func _leaf_rows(ui: GameUi, k: float) -> void:
-	var paper: StyleBox = ui._panel.get_theme_stylebox(&"panel").duplicate()
-	paper.content_margin_top = paper.get_margin(SIDE_TOP) + LEAF_PAD_TOP * k
-	paper.content_margin_bottom = paper.get_margin(SIDE_BOTTOM) + LEAF_PAD_BOTTOM * k
-	ui._panel.add_theme_stylebox_override(&"panel", paper)
+	# 手机在 HdSubPanel._place_compact 已为上下翻页热区分别留位，省下重复纸边给港名行。
+	if not UiScale.is_compact():
+		var paper: StyleBox = ui._panel.get_theme_stylebox(&"panel").duplicate()
+		paper.content_margin_top = paper.get_margin(SIDE_TOP) + LEAF_PAD_TOP * k
+		paper.content_margin_bottom = paper.get_margin(SIDE_BOTTOM) + LEAF_PAD_BOTTOM * k
+		ui._panel.add_theme_stylebox_override(&"panel", paper)
 	# 选中行同定稿帧 06：浅纸面加金线框（list.row.hover），不带实心金底与小三角，港名不被压住。
 	for button: Button in ui._buttons:
+		if UiScale.is_compact():
+			button.custom_minimum_size.y = CityMenu.touch_height()
 		var framed: StyleBox = button.get_theme_stylebox(&"hover")
 		for state: StringName in [&"pressed", &"hover_pressed", &"focus"]:
 			button.add_theme_stylebox_override(state, framed)

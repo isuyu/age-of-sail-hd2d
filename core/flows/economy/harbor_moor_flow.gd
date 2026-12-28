@@ -120,7 +120,8 @@ static func command(
 		if committed:
 			ctx.events.emit(&"fleet.ship_moored", {"action": action, "name": name, "other": other})
 			var completed_message: int = [0x11a, 0x11e, 0x11f][action]
-			await dialog.show(completed_message)
+			var hint: TextRef = TextRef.ui("harbor.restore_empty") if action == 1 else null
+			await dialog.show(completed_message, [], hint)
 		return
 
 

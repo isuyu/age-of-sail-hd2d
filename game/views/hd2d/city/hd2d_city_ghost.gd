@@ -12,6 +12,19 @@ const ALPHA: float = 0.70
 const GHOST_NAME: String = "Ghost"
 const CORE: float = 0.15
 
+# 模型、合批墙面、树和挂牌共用这套筛选。每个城市各自持有，不把节点放进跨城材质缓存。
+var _parts: Array[Part] = []
+var _root: Node
+var _sign: ShaderMaterial
+
+
+class Part:
+	var ghost: GeometryInstance3D
+	var bounds: AABB
+	var tree: bool
+	var sign: bool
+	var circle: bool
+
 
 ## 给 node（不透明材质 material）挂幽灵子节点；同一材质的幽灵材质在 cache 里共用。node 是网格或合批的
 ## MultiMesh（城里的盒体墙、门窗贴花，RC-285：没挂幽灵时主角周围按网点丢像素，屋面上露出成片白点）。
@@ -82,6 +95,87 @@ static func attach_city(
 	attach_all(signs, sign_registry)
 	var tree_alpha: float = 1.0 - Hd2dCityGeometry.TREE_BOX_FADE
 	attach_all(root, geometry.tree_fade_materials, tree_alpha, tree_alpha)
+	geometry.ghosts._root = root
+	geometry.ghosts._parts.clear()
+	geometry.ghosts._sign = null
+	geometry.ghosts._register(root, geometry.tree_fade_materials, false)
+	geometry.ghosts._register(signs, [], true)
+
+
+## 盒子已包含渐隐中的旧遮挡物，权重归零并移出列表才隐藏。树还需响应房屋盒，挂牌只看头顶圆。
+func update(
+	uv: Vector2, radius: float, depth: float, houses: Array[AABB], trees: Array[AABB]
+) -> void:
+	if _parts.is_empty() or not is_instance_valid(_root):
+		return
+	var camera: Camera3D = _root.get_viewport().get_camera_3d() if _root.is_inside_tree() else null
+	var body: Array[Plane] = _planes(camera, uv, radius, depth)
+	var head: Array[Plane] = []
+	if _sign != null and _sign.get_shader_parameter(&"focus_uv") != null:
+		var center: Vector2 = _sign.get_shader_parameter(&"focus_uv")
+		var reach: float = _sign.get_shader_parameter(&"focus_radius")
+		var distance: float = _sign.get_shader_parameter(&"focus_depth")
+		head = _planes(camera, center, reach, distance)
+	for part: Part in _parts:
+		if not is_instance_valid(part.ghost):
+			continue
+		var hit: bool = part.circle and _circled(part.bounds, head if part.sign else body)
+		var boxes: Array[AABB] = trees if part.tree else houses
+		if part.sign:
+			boxes = []
+		Hd2dCityHouseModels._update_ghost(part, boxes, hit)
+
+
+func _register(root: Node, trees: Array[ShaderMaterial], signs: bool) -> void:
+	for node: GeometryInstance3D in root.find_children(
+		GHOST_NAME, "GeometryInstance3D", true, false
+	):
+		var mat := node.material_override as ShaderMaterial
+		if mat == null or mat.shader != SHADER:
+			continue
+		var part := Part.new()
+		part.ghost = node
+		part.tree = trees.has(mat)
+		part.sign = signs
+		part.circle = mat.get_shader_parameter(&"circle_fade") != false
+		if signs:
+			_sign = mat
+		# 模型摆放已完成。包围盒略放宽，贴面与零厚度贴花在边界上也要算命中。
+		var pose: Transform3D = node.global_transform if node.is_inside_tree() else node.transform
+		part.bounds = (pose * node.get_aabb()).grow(0.005)
+		node.hide()
+		_parts.append(part)
+
+
+## 屏幕圆外接正方形反投影成小视锥。保守剔除，精确的圆、深度余量和脚下 z 仍由原片元判定。
+static func _planes(camera: Camera3D, uv: Vector2, radius: float, depth: float) -> Array[Plane]:
+	var result: Array[Plane] = []
+	if radius <= 0.0 or depth <= 0.0:
+		return result
+	if camera == null:
+		# 相机还没切为 current，保留可能命中的圆形淡出。
+		result.append(Plane())
+		return result
+	var size: Vector2 = camera.get_viewport().get_visible_rect().size
+	var center: Vector2 = uv * size
+	var reach: float = radius * size.y + 2.0
+	var eye: Vector3 = camera.global_position
+	var target: Vector3 = camera.project_position(center, depth)
+	var corners: PackedVector3Array = []
+	for offset: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		corners.append(camera.project_position(center + offset * reach, depth))
+	for index: int in 4:
+		var plane := Plane(eye, corners[index], corners[(index + 1) % 4])
+		result.append(plane if plane.is_point_over(target) else -plane)
+	result.append(Plane(camera.global_basis.z, target))
+	return result
+
+
+static func _circled(bounds: AABB, planes: Array[Plane]) -> bool:
+	for plane: Plane in planes:
+		if plane.distance_to(bounds.get_center()) < -plane.normal.abs().dot(bounds.size) * 0.5:
+			return false
+	return not planes.is_empty()
 
 
 static func _collect(node: Node, known: Dictionary, out: Array[GeometryInstance3D]) -> void:

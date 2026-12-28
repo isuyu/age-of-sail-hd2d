@@ -15,6 +15,9 @@ const STORY_SIZE: float = 24.0
 ## RC-126：剧情正文区至少放得下的整行数。
 const MIN_ROWS: int = 3
 
+## 演出层只传窗口尺寸查询裁剪线。弱引用避免回想或重开会话后保留旧文字框。
+static var _mobile_box: WeakRef
+
 
 ## RC-126（RC26 实机）：撤掉剧情版式加在正文、继续行、头像上的覆盖。原来只撤框样式：正文字号仍按进剧情时的
 ## 倍率（1080 下 24×1.5=36 号），窗口中途改成 720 后通用框字大一档、三行放不下；▼ 也一直靠右。
@@ -53,7 +56,7 @@ static func fit(box: GameTextBox) -> bool:
 	var k: float = UiScale.factor / 1.5
 	var viewport: Vector2 = box.get_viewport().get_visible_rect().size
 	var safe: Rect2 = DisplayLayout.safe_rect(viewport)
-	var rect: Rect2 = box_rect(viewport)
+	var rect: Rect2 = _design_rect(viewport)
 	# A4 结局对白（结-04）：框落在上下遮幅之间，由结局视图按遮幅给出外框（像素）。
 	if box.has_meta(&"story_band"):
 		var band: Rect2 = box.get_meta(&"story_band")
@@ -68,6 +71,8 @@ static func fit(box: GameTextBox) -> bool:
 		UiSkinHd.opaque(base) if base is HdPanelStyle else base.duplicate() as StyleBox
 	)
 	# A4 结-04：结局对白用羊皮纸框、深墨字（定稿帧）；不设 meta 的剧情照旧。
+	if frame is HdPanelStyle:
+		(frame as HdPanelStyle).fill = Color("291b16")
 	var parchment: bool = box.get_meta(&"story_parchment", false) and HdMenuLayout.art != null
 	if parchment:
 		frame = HdWidgets.panel_style(HdMenuLayout.art, &"m", k)
@@ -83,6 +88,12 @@ static func fit(box: GameTextBox) -> bool:
 	frame.set_content_margin(SIDE_TOP, (FACE.position.y - BOX.position.y) * k)
 	frame.set_content_margin(SIDE_RIGHT, 48.0 * k)
 	frame.set_content_margin(SIDE_BOTTOM, 24.0 * k)
+	var adaptive: bool = box._adaptive()
+	if adaptive and not box.speaker_name.is_empty():
+		frame.set_content_margin(
+			SIDE_TOP,
+			maxf(frame.get_margin(SIDE_TOP), classic_plate_clear(box) + (20 * k if face else 0.0))
+		)
 	box._panel.add_theme_stylebox_override(&"panel", frame)
 	box._panel.set_meta(&"hd_story", true)
 	box.portrait.visible = face
@@ -101,11 +112,16 @@ static func fit(box: GameTextBox) -> bool:
 		&"separation", roundi((TEXT_X - FACE.position.x - FACE.size.x) * k)
 	)
 	box._body.add_theme_font_override(&"normal_font", UiSkinHd.font())
-	box._body.add_theme_font_size_override(&"normal_font_size", ceili(STORY_SIZE * UiScale.factor))
+	box._body.add_theme_font_size_override(&"normal_font_size", UiScale.font_size(STORY_SIZE))
 	box._body.custom_minimum_size = Vector2(240, 0) * k
-	rect = _whole_lines(box, frame, rect, safe.position.y)
-	box._panel.position = rect.position
-	box._panel.size = rect.size
+	if adaptive:
+		box._fit_mobile(rect, frame)
+		rect = box.panel_rect()
+		_sync_stands(box)
+	else:
+		rect = _whole_lines(box, frame, rect, safe.position.y)
+		box._panel.position = rect.position
+		box._panel.size = rect.size
 	plate.visible = not box.speaker_name.is_empty() and box._panel.visible
 	plate.text = box.speaker_name
 	plate.size = NAMEPLATE.size * k
@@ -127,10 +143,39 @@ static func fit(box: GameTextBox) -> bool:
 	return true
 
 
-## RC-126：正文区至少放下 MIN_ROWS 整行（小窗口下设计高度只够两行多，第 3 行露半截）；不够时框向上加高，
-## 下边仍贴在原位置。放下整行后剩的不足一行的高度加到下内边距里，不露半行字（同 RC-127 设施对话区）。
 ## 剧情框外框（像素）：按界面倍率贴安全区下边；剧情立绘的底边压在它上沿以下（StoryOverlay）。
 static func box_rect(viewport: Vector2) -> Rect2:
+	if UiScale.mobile_layout and _mobile_box != null:
+		var box: GameTextBox = _mobile_box.get_ref()
+		if (
+			is_instance_valid(box)
+			and box.is_inside_tree()
+			and box.is_panel_visible()
+			and box._panel.has_meta(&"hd_story")
+			and box._adaptive()
+			and box.get_viewport().get_visible_rect().size == viewport
+		):
+			return box.panel_rect()
+	return _design_rect(viewport)
+
+
+## 正片和回想各有自己的立绘层，共用一只文字框。换页同帧更新裁剪线及站位。
+static func _sync_stands(box: GameTextBox) -> void:
+	if not box.is_panel_visible():
+		return
+	_mobile_box = weakref(box)
+	# 宿主只查直属的导演和回想，不遍历整座城市的场景树。
+	for child: Node in box.get_parent().get_children():
+		var overlay := child as StoryOverlay
+		if child is StoryDirector:
+			overlay = (child as StoryDirector).presenter as StoryOverlay
+		elif child is StoryReplay:
+			overlay = (child as StoryReplay).presenter as StoryOverlay
+		if overlay != null and overlay.text_box == box and overlay.is_node_ready():
+			overlay._layout()
+
+
+static func _design_rect(viewport: Vector2) -> Rect2:
 	var k: float = UiScale.factor / 1.5
 	var safe: Rect2 = DisplayLayout.safe_rect(viewport)
 	var rect: Rect2 = Rect2(
@@ -146,6 +191,7 @@ static func box_rect(viewport: Vector2) -> Rect2:
 	return rect
 
 
+## RC-126：桌面与结局遮幅至少留 MIN_ROWS 整行，剩余空间计入底边距。
 static func _whole_lines(box: GameTextBox, frame: StyleBox, rect: Rect2, top: float) -> Rect2:
 	var font_size: int = box._body.get_theme_font_size(&"normal_font_size")
 	var line: float = box._body.get_theme_font(&"normal_font").get_height(font_size)

@@ -22,10 +22,12 @@ const THROUGH_ROOT: Array[StringName] = [&"guild.country"]
 static func capture(ui: GameUi, value: int = -1) -> void:
 	if _port_menu(ui) or SeaSubPanel.root_open(ui):
 		_remember_choice(ui)
-		_capture_port(ui, value)
+		if not UiScale.is_compact():
+			_capture_port(ui, value)
 		return
 	if (
-		ui._kind != &"menu"
+		UiScale.is_compact()
+		or ui._kind != &"menu"
 		or not ui.active
 		or not is_instance_valid(ui.facility_view)
 		or not ui.facility_view.visible
@@ -33,6 +35,10 @@ static func capture(ui: GameUi, value: int = -1) -> void:
 	):
 		return
 	if ui.menu_id in THROUGH_ROOT and _root_like_ghost(ui):
+		return
+	# 触屏赌桌的动作、留骰和重开共用左栏。已作答的菜单不能留在下一张卡下。
+	if _mobile_table(ui):
+		_release_facility(ui)
 		return
 	var ghost: HdMenuSnapshot = HdMenuSnapshot.take(ui, value)
 	if ghost == null:
@@ -90,6 +96,9 @@ static func _follow_scale(ghost: TextureRect) -> void:
 	var rescale: Callable = func() -> void:
 		if not is_instance_valid(ghost):
 			return
+		if UiScale.is_compact():
+			_discard(ghost)
+			return
 		var before: float = ghost.get_meta(&"ui_factor", UiScale.factor)
 		if before <= 0.0 or is_equal_approx(before, UiScale.factor):
 			return
@@ -101,16 +110,29 @@ static func _follow_scale(ghost: TextureRect) -> void:
 	ghost.tree_exiting.connect(func() -> void: UiScale.unlisten(rescale))
 
 
+static func _mobile_table(ui: GameUi) -> bool:
+	return (
+		UiScale.mobile_layout
+		and is_instance_valid(ui.facility_view)
+		and is_instance_valid(ui.facility_view.gamble)
+		and ui.facility_view.gamble.on_table()
+	)
+
+
 ## 建下一个输入前调用：下一个是数量输入或中间的是/否确认时留着快照，否则撤掉。
 static func keep_for(ui: GameUi, next_kind: StringName) -> void:
 	HdNumberInput.restore(ui)
+	if UiScale.is_compact():
+		release(ui)
+		_drop_stash(ui)
+		return
 	# A3 ③ 名单（&"pick"）也贴在命令列快照右侧，留着它。
 	# A3 ⑥ 王-05、④ 会-07（主导 11-16）：根菜单（含晋见菜单）作答后，势力板与子面板区信息卡陪着它的快照，
 	# 菜单停在原位、选中条照旧（定稿帧 03、07）。
 	var keep: bool = next_kind in [&"number", &"confirm", &"pick"]
 	if next_kind == &"menu" and ui.info_dossier.keeps_ghost and _root_like_ghost(ui):
 		keep = true
-	if not keep:
+	if not keep or _mobile_table(ui):
 		_release_facility(ui)
 	# 港内快照要等下一个菜单建好才知道是叶子面板还是一般子菜单（HdMenuLayout.fit 撤）。
 	if next_kind not in [&"menu", &"number", &"confirm", &"pick"]:
@@ -164,6 +186,10 @@ static func _discard(ghost: Node) -> void:
 
 ## 有快照时数量面板放在它右侧（顶边对齐，不出安全区）；没有时位置不变。
 static func beside(ui: GameUi, position: Vector2) -> Vector2:
+	if UiScale.is_compact():
+		if ui._kind == &"number" and ui.facility_view.facility == &"bank":
+			_center_bank.call_deferred(ui)
+		return position
 	var ghost: Control = ui.facility_view.get_node_or_null(NAME) as Control
 	if ghost == null:
 		return position
@@ -199,6 +225,7 @@ static func _capture_port(ui: GameUi, value: int) -> void:
 	release_port(ui)
 	var host: Node = ui._panel.get_parent()
 	ghost.name = PORT_NAME
+	_follow_scale(ghost)
 	ghost.hide()
 	host.add_child(ghost)
 	host.move_child(ghost, ui._panel.get_index())
@@ -259,6 +286,8 @@ static func _remember_choice(ui: GameUi) -> void:
 
 ## A3 船-05：快照已撤、暂存着根菜单快照时放回原位（同一张图，选中条照旧停在进入时的命令上）。
 static func restore_root(ui: GameUi) -> void:
+	if UiScale.is_compact():
+		return
 	var view: FacilityView = ui.facility_view
 	if not is_instance_valid(view) or not view.visible or view.get_node_or_null(NAME) != null:
 		return
@@ -283,3 +312,27 @@ static func _drop_stash(ui: GameUi) -> void:
 	if stored is Node and is_instance_valid(stored):
 		var node: Node = stored
 		node.queue_free()
+
+
+## 账本和金额的先后、上下或左右位置由 BankLedger.arrange 决定。只在它量完之后整体平移。
+static func _center_bank(ui: GameUi) -> void:
+	if (
+		not is_instance_valid(ui)
+		or not ui.active
+		or ui._kind != &"number"
+		or not UiScale.is_compact()
+	):
+		return
+	var ledger := BankLedger.find(ui.facility_view)
+	if not is_instance_valid(ledger) or not ledger.is_visible_in_tree() or not ui._panel.visible:
+		return
+	var area := BankLedger.stage(ui.facility_view)
+	var result := ui._list.get_node_or_null("Result") as Label
+	if result != null:
+		# 150% 字号下两项预演共用一行，允许缩至设备的可读下限。
+		var base := ParchmentSkin.type_px(14)
+		TextFit.apply(result, TextFit.Mode.SHRINK, (TextFit.readable(0, 1) + 0.01) / base, base)
+	var both := ledger.get_global_rect().merge(ui._panel.get_global_rect())
+	var shift := (area.get_center() - both.get_center()).round()
+	ledger.global_position += shift
+	ui._panel.global_position += shift

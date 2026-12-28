@@ -12,6 +12,7 @@ class_name Hd2dSeaVillageLayer
 extends RefCounted
 
 const SHADER: Shader = preload("runtime/hd2d_sea_village.gdshader")
+const SHAFT_SHADER: Shader = preload("runtime/hd2d_sea_village_shaft.gdshader")
 const DEFAULT_SURFACE: String = "forest"
 
 var enabled: bool = false
@@ -56,10 +57,14 @@ var _materials: Dictionary = {}
 var _nodes: Array[Node3D] = []
 ## 每种构图的面片（make_sprite 与柔光层共用）
 var _quads: Dictionary = {}
+## 仅待探索的村落按需挂面片，所有地点共用网格与材质。
+var _shaft: QuadMesh
 ## 是否已同步局内发现状态（为假时保留全部地点可见，兼容未挂状态的单元测试）
 var _has_state: bool = false
 ## 当前可见的有效村落编号集合（not excluded 且 rumor/discovered）
 var _visible_ids: Dictionary[int, bool] = {}
+## 传闻转为已发现时，可见编号不变，天光必须单独同步。
+var _pending_ids: Dictionary[int, bool] = {}
 
 
 func configure(desc: Dictionary, meters: float) -> void:
@@ -87,6 +92,7 @@ func configure(desc: Dictionary, meters: float) -> void:
 		if entry is Dictionary:
 			variants.append(entry)
 	_materials.clear()
+	_shaft = null
 
 
 ## 视图搭建时调：读 sea.json 的 villages 段，并跟着地面的区块就绪信号挂标记。
@@ -214,6 +220,7 @@ func attach_chunk(chunk: Hd2dSeaChunk) -> void:
 		var variant_index: int = placement["variant"]
 		node.set_meta(&"variant", variant_index)
 		node.visible = _is_visible(id)
+		_sync_shaft(node, id)
 		chunk.add_child(node)
 		_nodes.append(node)
 
@@ -371,12 +378,20 @@ func update_glow(camera: Camera3D) -> void:
 
 ## 同步本局村落可见性（原版 2FD9:2FD2：仅激活且已发现/已知传闻的村落显示）；同时刷新已挂载节点。
 func sync_state(state: GameState) -> void:
-	_has_state = state != null
-	_visible_ids.clear()
+	# 发现物可就地改变传闻、排除或发现标志，按实际可见编号集合比较，不能只比条数。
+	var ids: Dictionary[int, bool] = {}
+	var pending: Dictionary[int, bool] = {}
 	if state != null:
 		for site: DiscoveryState in state.discoveries:
 			if ArrivalRules.village_visible(site):
-				_visible_ids[site.id] = true
+				ids[site.id] = true
+				if not site.discovered:
+					pending[site.id] = true
+	if _has_state == (state != null) and ids == _visible_ids and pending == _pending_ids:
+		return
+	_has_state = state != null
+	_visible_ids = ids
+	_pending_ids = pending
 	var alive: Array[Node3D] = []
 	for node: Variant in _nodes:
 		if not is_instance_valid(node):
@@ -384,8 +399,40 @@ func sync_state(state: GameState) -> void:
 		var village: Node3D = node
 		alive.append(village)
 		var id: int = village.get_meta(&"discovery_id", -1)
-		village.visible = _is_visible(id)
+		var shown := _is_visible(id)
+		if village.visible != shown:
+			village.visible = shown
+		_sync_shaft(village, id)
 	_nodes = alive
+
+
+## 跟随屋群的世界锚点和区块环绕。发现事件和读档直接改变可见性，不依赖夜间暖灯的投影。
+func _sync_shaft(village: Node3D, id: int) -> void:
+	var pending := _pending_ids.has(id)
+	var shaft := village.get_node_or_null(^"SkyLight") as MeshInstance3D
+	if shaft != null:
+		shaft.visible = pending
+		return
+	if not pending:
+		return
+	if _shaft == null:
+		var mat := ShaderMaterial.new()
+		mat.shader = SHAFT_SHADER
+		mat.render_priority = 2  # 在地基与屋群之上
+		mat.set_shader_parameter("night", night_amount)
+		mat.set_shader_parameter("exposure_gain", _exposure_gain())
+		_materials["shaft"] = mat
+		var width := width_cells * cell_meters
+		_shaft = QuadMesh.new()
+		_shaft.size = Vector2(2.0, 3.0) * width
+		_shaft.center_offset = Vector3.UP * 0.9 * width
+		_shaft.material = mat
+	shaft = MeshInstance3D.new()
+	shaft.name = "SkyLight"
+	shaft.mesh = _shaft
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shaft.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	village.add_child(shaft)
 
 
 ## 当前挂着、可见且在镜头前方的村落屏幕矩形列表：[{id, cell, rect}]（供点击命中、悬停提示与“登陆”钮挂点共用）。

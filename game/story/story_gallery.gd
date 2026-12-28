@@ -42,6 +42,8 @@ var _caption: Label
 var _hero: Label
 var _replay_button: Button
 var _hints: HdKeyHints
+var _thumbs_ready: bool = false
+var _touch_metrics: Vector3
 
 
 func _init() -> void:
@@ -50,6 +52,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	GameInputActions.ensure()
+	visibility_changed.connect(_release_pictures)
 	hide()
 
 
@@ -111,9 +114,14 @@ func play(event_key: String) -> void:
 
 
 func fit_area(area: Rect2) -> void:
-	position = area.position
-	size = area.size
-	if _area == area and is_equal_approx(_k, _scale_for(area)):
+	# 暗幕覆盖刘海与手势带，只有画册和操作区受安全边界约束。
+	var viewport: Rect2 = get_viewport().get_visible_rect()
+	position = viewport.position
+	size = viewport.size
+	if UiScale.mobile_layout:
+		area = area.intersection(DisplayLayout.control_safe_rect(viewport.size))
+	# 画册缩放到顶后，换档仍可能改变触控下限和底钮宽度。
+	if _area == area and is_equal_approx(_k, _scale_for(area)) and _touch_metrics == _metrics():
 		return
 	_area = area
 	if visible and is_instance_valid(_canvas):
@@ -121,7 +129,23 @@ func fit_area(area: Rect2) -> void:
 		_focus_default()
 
 
+func _metrics() -> Vector3:
+	if not UiScale.mobile_layout:
+		return Vector3.ZERO
+	return Vector3(UiScale.device_factor, UiScale.target(), UiScale.form())
+
+
 func _scale_for(area: Rect2) -> float:
+	if UiScale.is_compact():
+		var width: float = minf(area.size.x * 0.84, area.size.x - 2 * PreferenceGear.slot_width())
+		return minf(
+			maxf(UiScale.factor / 1.5, 4.8 * UiScale.device_factor * 48 / SPREAD.y),
+			minf(maxf(width, area.size.x * 0.65) / SPREAD.x, area.size.y * 0.84 / SPREAD.y)
+		)
+	if UiScale.is_tablet():
+		return minf(
+			UiScale.factor / 1.5, minf(area.size.x * 0.87 / SPREAD.x, area.size.y * 0.8 / SPREAD.y)
+		)
 	return minf(UiScale.factor / 1.5, minf(area.size.x / 1560.0, area.size.y / 960.0))
 
 
@@ -130,11 +154,13 @@ func _label(ref: TextRef) -> String:
 
 
 func _build() -> void:
+	_thumbs_ready = false
 	for old: Node in get_children():
 		remove_child(old)
 		old.queue_free()
 	buttons.clear()
 	_k = _scale_for(_area)
+	_touch_metrics = _metrics()
 	if _art == null:
 		_art = HdMenuLayout.art if HdMenuLayout.art != null else ArtResolver.new()
 	var shade: StyleBoxFlat = StyleBoxFlat.new()
@@ -145,7 +171,9 @@ func _build() -> void:
 	_canvas = Control.new()
 	_canvas.size = SPREAD * _k
 	_canvas.position = ((_area.size - _canvas.size) * 0.5).round()
-	_canvas.position.y = minf(_canvas.position.y, _area.size.y - _canvas.size.y - 104 * _k)
+	if not UiScale.is_compact():
+		_canvas.position.y = minf(_canvas.position.y, _area.size.y - _canvas.size.y - 104 * _k)
+	_canvas.position += _area.position - position
 	layer.add_child(_canvas)
 	_paper("ListPaper", Rect2(0, 0, 474, 786))
 	_paper("ScenePaper", Rect2(502, 0, 988, 786))
@@ -161,8 +189,17 @@ func _build() -> void:
 	)
 	back_button.name = "Back"
 	back_button.theme_type_variation = &"HdFramedButton"
+	back_button.custom_minimum_size = UiScale.text_minimum(back_button.custom_minimum_size)
 	back_button.size = back_button.custom_minimum_size
-	back_button.position = Vector2(149, 684) * _k
+	back_button.position = (
+		Vector2(149 * _k, 720 * _k - back_button.size.y * 0.5)
+		if UiScale.is_tablet()
+		else Vector2(149, 684) * _k
+	)
+	if UiScale.mobile_layout:
+		_mobile_footer(back_button)
+		back_button.position.x = roundf((474 * _k - back_button.size.x) * 0.5)
+		rule.position.y = back_button.position.y - 12 * _k
 	back_button.pressed.connect(handle_back)
 	_watch_cursor(back_button)
 	_build_preview()
@@ -208,10 +245,42 @@ func _build_preview() -> void:
 	_replay_button.name = "Replay"
 	_replay_button.theme_type_variation = &"HdFramedButton"
 	_replay_button.position = Vector2(1218, 642) * _k
+	_replay_button.custom_minimum_size.y = UiScale.menu_height(64 * _k)
 	_replay_button.size = _replay_button.custom_minimum_size
+	if UiScale.mobile_layout:
+		_mobile_footer(_replay_button)
+		_replay_button.position.x = roundf(1441 * _k - _replay_button.size.x)
 	_replay_button.disabled = true
 	_replay_button.pressed.connect(func() -> void: play(_last_event))
 	_watch_cursor(_replay_button)
+
+
+## 两张纸同一基线，按钮距纸面底边留一圈花饰。
+func _mobile_footer(button: Button) -> void:
+	button.add_theme_font_size_override(&"font_size", _font_size(30))
+	var height: float = ceilf(maxf(64 * _k, maxf(UiScale.target(), 48 * UiScale.device_factor)))
+	if UiScale.is_compact():
+		SystemPage.compact_action(button, height)
+	else:
+		button.custom_minimum_size = UiScale.pill_minimum(height, 2.2, 192 * _k)
+	button.size = button.custom_minimum_size
+	button.position.y = floorf(_canvas.size.y - button.size.y - 26 * _k)
+
+
+## 空画廊和选中事件都在文字与像章确定后排版，说明右缘始终给重看钮留出间距。
+func _mobile_caption() -> void:
+	var left := (766.0 if _medal.visible else 551.0) * _k
+	var width := floorf(_replay_button.position.x - left - 16 * _k)
+	for line: Label in [_hero, _caption]:
+		line.position.x = left
+		line.size.x = maxf(0, width)
+	_caption.position.y = _replay_button.get_rect().get_center().y - _caption.size.y * 0.5
+	_hero.position.y = minf(574 * _k, _caption.position.y - _hero.size.y - 6 * _k)
+
+
+func _font_size(design: int) -> int:
+	var px := TextFit.font_size(design, _k)
+	return maxi(px, ceili(12 * UiScale.device_factor)) if UiScale.mobile_layout else px
 
 
 func _line(rect: Rect2, font_size: int, color: Color) -> Label:
@@ -219,7 +288,8 @@ func _line(rect: Rect2, font_size: int, color: Color) -> Label:
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	ParchmentSkin.text(label, color, TextFit.font_size(font_size, _k), true)
+	label.clip_text = UiScale.mobile_layout
+	ParchmentSkin.text(label, color, _font_size(font_size), true)
 	_put(label, rect)
 	return label
 
@@ -239,7 +309,10 @@ func _build_list() -> void:
 	surround.content_margin_top = 26 * _k
 	surround.content_margin_bottom = 26 * _k
 	frame.add_theme_stylebox_override(&"panel", surround)
-	_put(frame, Rect2(31, 68, 412, 580))
+	var height: float = 580
+	if UiScale.is_tablet():
+		height = minf(height, (back_button.position.y - UiScale.menu_height(0)) / _k - 68 + 26)
+	_put(frame, Rect2(31, 68, 412, height))
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
@@ -253,8 +326,18 @@ func _build_list() -> void:
 		var events: Array = group["events"]
 		for row: Dictionary in events:
 			_event_button(row, group)
+	if UiScale.is_compact():
+		# 只保留滚动细条，标题与返回按钮之间的空间全部用于整行。
+		frame.position = frame.position.round()
+		_column.add_theme_constant_override(&"separation", roundi(4 * _k))
+		var room: float = floorf(back_button.position.y - frame.position.y - 16 * _k)
+		var rows: float = RivetScroll.whole_rows(_column, room)
+		surround.content_margin_top = floorf((room - rows) * 0.5)
+		surround.content_margin_bottom = room - rows - surround.content_margin_top
+		frame.size.y = room
 	_frame_scroll = FrameScrollController.new()
 	add_child(_frame_scroll)
+	_frame_scroll.prefer_touch_bar = UiScale.is_compact()
 	_frame_scroll.extra_buttons = [back_button, _replay_button]
 	_frame_scroll.extra_buttons_frame = _canvas
 	_frame_scroll.bind(
@@ -267,7 +350,31 @@ func _build_list() -> void:
 	_frame_scroll.layout(_k * 1.5, 0)
 	_scroll.get_v_scroll_bar().value_changed.connect(_load_visible)
 	_column.resized.connect(_load_visible)
-	_load_visible.call_deferred()
+	if UiScale.mobile_layout:
+		# 同帧打开并换屏时只等一次排序，回调始终读取最后一次构建的列表。
+		if not get_tree().process_frame.is_connected(_list_ready):
+			get_tree().process_frame.connect(_list_ready, CONNECT_ONE_SHOT)
+	else:
+		_load_visible.call_deferred()
+
+
+func _list_ready() -> void:
+	if visible and UiScale.mobile_layout and is_instance_valid(_column):
+		_thumbs_ready = true
+		_load_visible.call_deferred()
+
+
+func _release_pictures() -> void:
+	if visible or not UiScale.mobile_layout or not is_instance_valid(_preview):
+		return
+	_thumbs_ready = false
+	_preview.texture = null
+	_medal.show_face(null)
+	for button: Button in buttons.values():
+		var thumb: TextureRect = button.get_node(^"Thumbnail")
+		thumb.texture = null
+		button.remove_meta(&"preview_loaded")
+	_art.evict_stage_leftovers(true)
 
 
 func _event_button(row: Dictionary, group: Dictionary) -> void:
@@ -278,16 +385,24 @@ func _event_button(row: Dictionary, group: Dictionary) -> void:
 	button.disabled = not unlocked
 	button.focus_mode = FOCUS_ALL if unlocked else FOCUS_NONE
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.custom_minimum_size.y = roundi(90 * _k)
+	button.custom_minimum_size.y = UiScale.target() if UiScale.is_compact() else roundi(90 * _k)
+	if UiScale.mobile_layout:
+		button.custom_minimum_size.y = maxf(
+			button.custom_minimum_size.y, ceilf(48 * UiScale.device_factor)
+		)
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	button.clip_text = true
 	button.add_theme_font_override(&"font", UiSkinHd.font(true))
-	button.add_theme_font_size_override(&"font_size", TextFit.font_size(28, _k))
+	button.add_theme_font_size_override(&"font_size", _font_size(28))
 	SystemPage.row(button, _art, _k, 132)
+	if UiScale.is_compact():
+		SystemPage.inset_skin(button, button.custom_minimum_size.y)
 	var thumb: TextureRect = _picture()
 	thumb.name = "Thumbnail"
 	thumb.position = Vector2(40, 13) * _k
 	thumb.size = Vector2(80, 64) * _k
+	if UiScale.is_compact():
+		thumb.position.y = (button.custom_minimum_size.y - thumb.size.y) * 0.5
 	button.add_child(thumb)
 	if unlocked:
 		var title_key: String = row["title"]
@@ -315,16 +430,39 @@ func _event_button(row: Dictionary, group: Dictionary) -> void:
 func _load_visible(_value: float = 0.0) -> void:
 	if not visible or not is_instance_valid(_scroll):
 		return
+	if UiScale.mobile_layout and (not _thumbs_ready or _column.size.y <= 0 or _scroll.size.y <= 0):
+		return
 	for key: String in buttons:
 		var button: Button = buttons[key]
 		if not button.disabled and _scroll.get_global_rect().intersects(button.get_global_rect()):
 			_scene(key)
 
 
-func _scene(key: String) -> Texture2D:
+## 手机只把当前预览交给大图控件，缩略图直接从解码像素生成，两者都不进入重播共享缓存。
+func _picture_for(id: StringName, thumb: TextureRect, full: bool) -> Texture2D:
+	if not UiScale.mobile_layout:
+		thumb.texture = _art.resolve(id, &"shared") as Texture2D
+		return thumb.texture
+	var image: Image = _art.load_image(id, &"shared")
+	if image == null:
+		return null
+	var preview: Texture2D = ImageTexture.create_from_image(image) if full else null
+	if thumb.texture == null:
+		var ratio: float = minf(320.0 / image.get_width(), 180.0 / image.get_height())
+		if ratio < 1.0:
+			var extent: Vector2i = Vector2i(Vector2(image.get_size()) * ratio)
+			image.resize(maxi(1, extent.x), maxi(1, extent.y), Image.INTERPOLATE_BILINEAR)
+		thumb.texture = ImageTexture.create_from_image(image)
+	return preview if full else thumb.texture
+
+
+func _scene(key: String, full: bool = false) -> Texture2D:
 	var button: Button = buttons[key]
 	var thumb: TextureRect = button.get_node(^"Thumbnail")
-	if button.disabled or button.has_meta(&"preview_loaded"):
+	if (
+		button.disabled
+		or (button.has_meta(&"preview_loaded") and not (full and UiScale.mobile_layout))
+	):
 		return thumb.texture
 	button.set_meta(&"preview_loaded", true)
 	var description: StoryPresentation = catalog.description(key)
@@ -335,21 +473,21 @@ func _scene(key: String) -> Texture2D:
 			not beat.illustration.is_empty()
 			and not _art.asset_path(beat.illustration, &"shared").is_empty()
 		):
-			thumb.texture = _art.resolve(beat.illustration, &"shared") as Texture2D
-			if thumb.texture != null:
-				return thumb.texture
+			var picture: Texture2D = _picture_for(beat.illustration, thumb, full)
+			if picture != null:
+				return picture
 	if description.backdrop != StoryPresentation.BACKDROP_BLACK:
 		var backdrop: StringName = store.backdrop_for(key)
 		if backdrop.is_empty() and replay != null and replay.fallback_backdrop.is_valid():
 			backdrop = replay.fallback_backdrop.call(key)
 		if not backdrop.is_empty() and not _art.asset_path(backdrop, &"shared").is_empty():
-			thumb.texture = _art.resolve(backdrop, &"shared") as Texture2D
+			return _picture_for(backdrop, thumb, full)
 	return thumb.texture
 
 
 func _select(key: String, hero_name: String, portrait: StringName) -> void:
 	_last_event = key
-	_preview.texture = _scene(key)
+	_preview.texture = _scene(key, true)
 	if (
 		_preview.texture == null
 		and not portrait.is_empty()
@@ -357,7 +495,11 @@ func _select(key: String, hero_name: String, portrait: StringName) -> void:
 	):
 		_preview.texture = _art.resolve(portrait, &"shared") as Texture2D
 	_medal.show_face(DialogMedallion.face_for(_art, portrait))
-	if not _medal.visible:
+	_hero.text = hero_name
+	_caption.text = buttons[key].text
+	if UiScale.mobile_layout:
+		_mobile_caption()
+	elif not _medal.visible:
 		_hero.position.x = 551 * _k
 		_caption.position.x = 551 * _k
 		_caption.size.x = 650 * _k
@@ -365,8 +507,6 @@ func _select(key: String, hero_name: String, portrait: StringName) -> void:
 		_hero.position.x = 766 * _k
 		_caption.position.x = 766 * _k
 		_caption.size.x = 440 * _k
-	_hero.text = hero_name
-	_caption.text = buttons[key].text
 	_replay_button.disabled = false
 
 
@@ -380,8 +520,11 @@ func _focus_default() -> void:
 			return
 	if is_instance_valid(back_button):
 		_caption.text = _label(TextRef.ui("gallery.empty"))
-		_caption.position = Vector2(551, 634) * _k
-		_caption.size.x = 650 * _k
+		if UiScale.mobile_layout:
+			_mobile_caption()
+		else:
+			_caption.position = Vector2(551, 634) * _k
+			_caption.size.x = 650 * _k
 		_preview.position = Vector2(906, 209) * _k
 		_preview.size = Vector2.ONE * 180 * _k
 		_preview.texture = UiSkinHd.texture(_art, "commission.seal.story")

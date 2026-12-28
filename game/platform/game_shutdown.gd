@@ -41,24 +41,7 @@ func prepare() -> void:
 		ready_to_quit = true
 		prepared.emit()
 		return
-	if _main.interaction != null:
-		# 只废弃等待计时；关闭唤醒不构造新的菜单空转随机消耗。
-		_main.interaction.clock = func() -> int: return 0
-		_main.interaction.timing_abandoned = true
-	if _main.session != null:
-		_main.session.abandon_for_quit()
-	_release_inputs()
-	var waited: int = 0
-	while flow_running and waited < UNWIND_FRAMES:
-		await get_tree().process_frame
-		_release_inputs()
-		waited += 1
-	if flow_running:
-		# 保护档已在关窗时写好；这里只放弃等待，不再唤醒业务。
-		Diagnostics.warn(&"app.shutdown_unwind_timeout", {"frames": waited})
-	# 先让所有同帧await返回，再让queue_free和事件栈完成。
-	await get_tree().process_frame
-	await get_tree().process_frame
+	await _drain_flow()
 	ready_to_quit = true
 	prepared.emit()
 
@@ -71,8 +54,11 @@ func prepare() -> void:
 func unwind() -> void:
 	if not flow_running:
 		return
-	if _main.session != null and _main.session.phase != GameFlow.Phase.QUIT:
-		_main.session.abandon_for_quit()
+	await _drain_flow()
+
+
+func _drain_flow() -> void:
+	_abandon_flow()
 	_release_inputs()
 	var waited: int = 0
 	while flow_running and waited < UNWIND_FRAMES:
@@ -81,8 +67,18 @@ func unwind() -> void:
 		waited += 1
 	if flow_running:
 		Diagnostics.warn(&"app.shutdown_unwind_timeout", {"frames": waited})
+	# 先让所有同帧 await 返回，再让 queue_free 和事件栈完成。
 	await get_tree().process_frame
 	await get_tree().process_frame
+
+
+## 非保护点也要在发出取消信号前冻结等待计时，否则菜单恢复时仍会消耗旧存档的随机数。
+func _abandon_flow() -> void:
+	if _main.interaction != null:
+		_main.interaction.clock = func() -> int: return 0
+		_main.interaction.timing_abandoned = true
+	if _main.session != null and _main.session.phase != GameFlow.Phase.QUIT:
+		_main.session.abandon_for_quit()
 
 
 func _release_inputs() -> void:

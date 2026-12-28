@@ -4,10 +4,13 @@ extends RefCounted
 
 
 static func near(ctx: FlowContext, world: WorldService) -> FlowResult:
+	world.pending_pursuers.clear()
 	var player: Fleet = ctx.state.player_fleet()
 	if player == null or ctx.state.world.current_port_id >= 0:
 		return FlowResult.make()
 	var area: Rect2i = NpcRules.window(NpcRules.position(player))
+	var daylight: bool = EncounterFlow.daytime(ctx.state.calendar)
+	var player_contact_used: bool = false
 	for fleet: Fleet in NpcRules.ordered(ctx.state):
 		# 中文2021E/20390：每个槽（含玩家与不活动舰队）先写C2EA再判定。
 		world.dispatch_slot = fleet.slot
@@ -25,21 +28,73 @@ static func near(ctx: FlowContext, world: WorldService) -> FlowResult:
 			fleet.waypoint_active = false
 			continue
 		var target: Fleet = NpcRules.encounter_target(ctx.state, fleet, false, ctx.data)
+		if player_contact_used and target == player:
+			continue
+		if target == null:
+			advance_near(world, fleet, area, rng)
+			# 白天追兵先走；此时玩家还在本拍旧格。未踩中者留待玩家走完再判。
+			if not daylight or player_contact_used or fleet.objective not in [4, 5, 6, 7]:
+				continue
+			if NpcRules.position(fleet) != NpcRules.position(player):
+				world.pending_pursuers.append(fleet)
+				continue
+			target = _player_contact(ctx, fleet, player)
 		if target != null:
+			# 零爵位劝退也已用掉本拍的玩家接触，未开战时其余舰队仍照常移动。
+			if daylight and target == player:
+				player_contact_used = true
+				world.pending_pursuers.clear()
 			# 1F9A8在C2EA仍为本槽时开战，战前剧情D1据此判定（#322）。
 			var result: FlowResult = await EncounterFlow.run(ctx, world, fleet, target, false, rng)
 			# 战后1617E→D71F→BD30可能经BCAE重扫C2EA，未建模，置未知。
 			world.dispatch_slot = -1
-			if result.kind != FlowResult.Kind.OK:
-				return result
 			# STORY-20：与玩家海战后，DS:3EA未置时BCAE把C2EA重扫到70、20390递增到71退出；
 			# 3EA置位时20390直接退出。两种情况本tick剩余舰队都不再判定与移动。
+			if result.kind != FlowResult.Kind.OK:
+				return result
 			if result.data.has("battle_result"):
 				return FlowResult.make()
-			continue  # 即使K12未接入，本tick也不越过遭遇去移动。
-		advance_near(world, fleet, area, rng)
 	# 正常扫完C2EA为70（原版舰队槽数），38A4E对它越界，按未知处理。
 	world.dispatch_slot = -1
+	return FlowResult.make()
+
+
+static func _player_contact(ctx: FlowContext, fleet: Fleet, player: Fleet) -> Fleet:
+	if (
+		not fleet.status_condition_0
+		or fleet.status_condition_4
+		or not NpcRules.eligible_target(player)
+	):
+		return null
+	# 模式4按坐标认玩家，命中只改模式，不改参数。其他模式须确实锁定玩家。
+	var sailor: int = ctx.state.player.hero_id if fleet.objective == 4 else fleet.objective_argument
+	if NpcRules.target_fleet(ctx.state, sailor) != player:
+		return null
+	return NpcRules.encounter_target(ctx.state, fleet, false, ctx.data)
+
+
+static func after_player_move(ctx: FlowContext, world: WorldService) -> FlowResult:
+	var candidates: Array[Fleet] = world.pending_pursuers
+	world.pending_pursuers = []
+	var player: Fleet = ctx.state.player_fleet()
+	if (
+		player == null
+		or ctx.state.world.current_port_id >= 0
+		or not EncounterFlow.daytime(ctx.state.calendar)
+	):
+		return FlowResult.make()
+	for fleet: Fleet in candidates:
+		if (
+			NpcRules.position(fleet) != NpcRules.position(player)
+			or _player_contact(ctx, fleet, player) == null
+		):
+			continue
+		world.dispatch_slot = fleet.slot
+		var result: FlowResult = await EncounterFlow.run(
+			ctx, world, fleet, player, false, stream(ctx, fleet)
+		)
+		world.dispatch_slot = -1
+		return result
 	return FlowResult.make()
 
 
@@ -66,6 +121,20 @@ static func daily(ctx: FlowContext, world: WorldService, fleet: Fleet) -> FlowRe
 		return FlowResult.make()
 	var area: Rect2i = NpcRules.window(NpcRules.position(player))
 	if ctx.state.world.current_port_id == -1 and NpcRules.inside(NpcRules.position(fleet), area):
+		# 近窗只补普通海盗追击玩家的放弃抽签，不刷新目标、不跑远处接触或日导航。
+		if (
+			fleet.objective in [5, 6]
+			and not fleet.status_condition_6
+			and BattleFleetRoles.pirate(fleet.slot)
+			and BattleFleetRoles.reactive_pirate(fleet.slot)
+			and NpcRules.target_fleet(ctx.state, fleet.objective_argument) == player
+		):
+			var captain: Person = ctx.state.person(fleet.admiral_id)
+			if captain != null:
+				NpcReactionRules.give_up(ctx.state, ctx.data, fleet, captain, stream(ctx, fleet))
+				if fleet.objective == 0:
+					# 早退仍置route80；标记已到当前格，下一拍重算返航航点。
+					NpcRouteRules.set_waypoint(fleet, NpcRules.position(fleet))
 		# MOD08 NPC daily+24：近窗交给逐tick前仍写route80。
 		fleet.waypoint_active = true
 		return FlowResult.make()

@@ -17,7 +17,7 @@ Windows 版没有数字签名，所以第一次运行时 Windows 可能会提示
        卸载完成时会提示存档所在位置。
 
   乙、免安装 zip
-    1. 把下载的压缩包（newkoukai2-版本号-windows.zip）整个解压到一个位置（例如 D:\Games），
+    1. 把下载的压缩包（newkoukai2-版本号-windows.zip）整个解压到一个位置，
        会得到一个 NewKoukai2-版本号 文件夹。不要在压缩包里直接运行。
     2. NewKoukai2.exe、NewKoukai2.pck、art.pck、audio.pck 四个文件必须放在同一个文件夹里，
        缺任何一个游戏都打不开或没有画面、声音。

@@ -62,6 +62,9 @@ static func cartography(dialog: WorldDialog) -> void:
 	var hero: Person = _hero(dialog)
 	if hero == null:
 		return
+	if dialog.ctx.extended.officer_skills:
+		await _teach_member(dialog, "cartography", CARTOGRAPHY_ABILITIES, CARTOGRAPHY_MINIMUMS)
+		return
 	if not await _say(dialog, 501):
 		return
 	var short: int = TeachingRules.first_shortfall(
@@ -96,7 +99,7 @@ static func resident(dialog: WorldDialog, category: int) -> void:
 		if dialog.valid():
 			await _say(dialog, messages[5])
 		return
-	if hero.skills.has(skill):
+	if not dialog.ctx.extended.officer_skills and hero.skills.has(skill):
 		if await _say(dialog, messages[1]):
 			await _say(dialog, messages[5])
 		return
@@ -109,6 +112,9 @@ static func resident(dialog: WorldDialog, category: int) -> void:
 	var raw_minimums: Array = spec["minimums"]
 	var minimums: Array[int] = []
 	minimums.assign(raw_minimums)
+	if dialog.ctx.extended.officer_skills:
+		await _teach_member(dialog, skill, abilities, minimums)
+		return
 	var short: int = TeachingRules.first_shortfall(hero, abilities, minimums)
 	if short >= 0:
 		if await _say(dialog, messages[2], [TextRef.of(labels[short]), minimums[short]]):
@@ -161,4 +167,97 @@ static func _commit(dialog: WorldDialog, hero: Person, fee: int, skill: String) 
 	dialog.services.economy.add_money(-fee, &"world.teaching")
 	dialog.services.fleet.commit_world_person(
 		hero.id, {"skills": TeachingRules.with_skill(hero.skills, skill)}
+	)
+
+
+## 扩展教学沿用原三位导师的门槛，学费按学员本人的魅力算。名单按主角、名册顺序展示。
+static func _teach_member(
+	dialog: WorldDialog, skill: String, abilities: Array[StringName], minimums: Array[int]
+) -> void:
+	var ctx: FlowContext = dialog.ctx
+	var state: GameState = ctx.state
+	var members: Array[Person] = [dialog.services.economy.hero()]
+	for member: Person in RosterRules.members(state):
+		if _in_party(state, member) and not members.has(member):
+			members.append(member)
+	var course: TextRef = InformationText.main(InformationProjection.SKILL_OFFSETS[skill])
+	var spec: PickListSpec = PickListSpec.make_pick(&"world.teaching", [], &"person")
+	spec.actions = [MenuOption.make(0, TextRef.ui("world.teaching.learn", [course]))]
+	var available: bool = false
+	for member: Person in members:
+		var short: int = TeachingRules.first_shortfall(member, abilities, minimums)
+		var known: bool = member.skills.has(skill)
+		var eligible: bool = not known and short < 0
+		available = available or eligible
+		var status: TextRef = TextRef.ui("world.teaching.ready")
+		if known:
+			status = TextRef.ui("world.teaching.known")
+		elif short >= 0:
+			var index: int = InformationProjection.ABILITIES.find(abilities[short])
+			var label: TextRef = TextRef.of(InformationProjection.ABILITY_LABELS[index])
+			status = TextRef.ui("world.teaching.short", [label, minimums[short]])
+		var row: Dictionary = LodgeGossipFlow.person_row(member)
+		row["sub"] = status
+		spec.rows.append(row)
+		spec.options.append(
+			MenuOption.make(member.id, InformationText.person_name(member), eligible)
+		)
+	if not available:
+		await ctx.ui.show_text(TextRef.ui("world.teaching.none", [course]))
+		return
+	var pick: Choice = await ctx.ui.choose(spec)
+	if not dialog.valid() or pick.cancelled:
+		return
+	var student: Person = state.person(pick.value)
+	if not members.has(student) or not _can_learn(state, student, skill, abilities, minimums):
+		return
+	var fee: int = TeachingRules.price(student.charm)
+	var economy: EconomyService = dialog.services.economy
+	if not economy.can_pay(fee):
+		if await _say(dialog, PRICE_MESSAGE, [fee]):
+			await _say(dialog, 504)
+		return
+	var args: Array = [InformationText.person_first(student), course]
+	var question: TextRef = TextRef.ui("world.teaching.pay", args)
+	var card: ConfirmCardSpec = ConfirmCardSpec.make_price(question, fee, economy.get_money())
+	card.context["hide_dialogue"] = true
+	var answer: Choice = await ctx.ui.confirm(question, card)
+	if not dialog.valid() or answer.cancelled or answer.value != 1:
+		return
+	# 等确认期间若读档、离队或报价变化，不向其他人授技，也不扣款。
+	if not _can_learn(state, student, skill, abilities, minimums):
+		return
+	if not economy.can_pay(fee) or fee != TeachingRules.price(student.charm):
+		return
+	var skills: Array[String] = TeachingRules.with_skill(student.skills, skill)
+	if dialog.services.fleet.commit_world_person(student.id, {"skills": skills}):
+		economy.add_money(-fee, &"world.teaching")
+		await ctx.ui.show_text(TextRef.ui("world.teaching.learned", args))
+
+
+static func _in_party(state: GameState, member: Person) -> bool:
+	if member.id == state.player.hero_id:
+		return true
+	var fleet: Fleet = state.player_fleet()
+	return (
+		fleet != null
+		and state.party.person_ids.has(member.id)
+		and member.post != Person.Post.UNEMPLOYED
+		and member.fleet_link == Person.FleetLink.FLEET
+		and member.fleet_uid == fleet.uid
+	)
+
+
+static func _can_learn(
+	state: GameState,
+	student: Person,
+	skill: String,
+	abilities: Array[StringName],
+	minimums: Array[int]
+) -> bool:
+	return (
+		state.person(student.id) == student
+		and _in_party(state, student)
+		and not student.skills.has(skill)
+		and TeachingRules.first_shortfall(student, abilities, minimums) == -1
 	)

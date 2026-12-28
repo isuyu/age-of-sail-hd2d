@@ -43,3 +43,17 @@ func _assert_compact(prompt: QuitPrompt, area: Rect2, label: String) -> void:
 	assert_lt(prompt.size.y, area.size.y * 0.5, "%s %s：不得占半屏以上" % [area.size, label])
 	assert_true(area.encloses(prompt.get_rect()), "%s %s：在可用区内" % [area.size, label])
 	assert_gt(line, 0.0)
+
+
+func test_destroy_open_prompt_releases_its_touch_blocker() -> void:
+	var host: Control = Control.new()
+	add_child_autofree(host)
+	var prompt: QuitPrompt = QuitPrompt.new()
+	host.add_child(prompt)
+	prompt.open(TextService.load_from("res://content/text"))
+	var blocker: Control = prompt._blocker
+	assert_true(blocker.is_visible_in_tree())
+	prompt.queue_free()
+	await wait_process_frames(2)
+	assert_false(is_instance_valid(blocker))
+	assert_eq(host.get_child_count(), 0)

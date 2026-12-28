@@ -167,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--windows-host", default="", help="ssh 主机名；给了才在 Windows 上冒烟"
     )
-    parser.add_argument("--windows-dir", default="E:/NewKoukai2-tools/export-smoke")
+    parser.add_argument("--windows-dir", default="export-smoke")
     args = parser.parse_args(argv)
     if args.out.exists() and any(args.out.iterdir()):
         parser.error("输出目录必须不存在或为空，避免把旧产物当成本次结果")

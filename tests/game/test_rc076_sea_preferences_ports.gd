@@ -132,6 +132,11 @@ func _check_preferences_round(label: String) -> void:
 	# 每轮都重新进航海流程：换开局或读恢复档后，上一轮的流程已因上下文更换退出。
 	_start_sea()
 	assert_true(await _sea_ready(), "%s：进入海上逐步输入" % label)
+	# 先确认出港/恢复档待命稳定，再主动下锚等候，原有设置暂停测试从已走时状态开始。
+	var waiting: Dictionary = _clock()
+	await _seconds(0.5)
+	assert_eq(_clock(), waiting, "%s：首次操作前不走时" % label)
+	_view().controls.submit(&"stop", 0)
 	var before: Dictionary = _clock()
 	await _seconds(1.0)
 	assert_ne(_clock(), before, "%s：开设置前时间在走" % label)
@@ -180,7 +185,7 @@ func _sea_ready() -> bool:
 	while elapsed < READY_SECONDS:
 		var view: Hd2dSeaView = _view()
 		# DEC-AUTOPILOT-PACE：航行中输入门只开一瞬，按流程是否停在海上逐步输入（补间中也算）判断。
-		if view != null and main.interaction.is_waiting_step_input():
+		if view != null and not view.is_building() and main.interaction.is_waiting_step_input():
 			return true
 		await get_tree().process_frame
 		elapsed += get_process_delta_time()

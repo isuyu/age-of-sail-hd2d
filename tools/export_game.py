@@ -205,6 +205,12 @@ def export_command(
     """Godot 只有 --export-pack 一种只导出数据包的入口，它按发布模式导出；
     调试数据包要在 --export-debug 之后再给 --export-pack（实测 4.7.2）。"""
     command = [godot, "--headless", "--path", str(project.resolve())]
+    if (
+        preset == "Android"
+        and not pack_only
+        and not (project / "android/build").exists()
+    ):
+        command.append("--install-android-build-template")
     target = [preset, str(output.resolve())]
     if release:
         command += ["--export-pack" if pack_only else "--export-release", *target]

@@ -357,3 +357,82 @@ func test_sea_steering_v13_defaults_classic_and_roundtrips() -> void:
 	values["sea_steering"] = "true"
 	assert_eq(settings.save_settings(values), OK)
 	check_field(settings.load_settings(), "sea_steering", false)
+
+
+func test_touch_mode_roundtrip_and_legacy_default() -> void:
+	var settings: AppSettings = AppSettings.new(MemorySaveBackend.new())
+	var doc: Dictionary = settings.load_settings()
+	for mode: String in ["both", "tap", "stick"]:
+		doc["touch_mode"] = mode
+		assert_eq(settings.save_settings(doc), OK)
+		check_field(settings.load_settings(), "touch_mode", mode)
+	doc.erase("touch_mode")
+	doc["locale"] = "zh_hant"
+	assert_eq(settings.save_settings(doc), OK)
+	check_field(settings.load_settings(), "touch_mode", "both")
+	check_field(settings.load_settings(), "locale", "zh_hant")
+	doc["touch_mode"] = 42
+	assert_eq(settings.save_settings(doc), OK)
+	check_field(settings.load_settings(), "touch_mode", "both")
+
+
+func test_extended_rules_upgrade_persist_and_follow_adopt_without_save_changes() -> void:
+	var backend := MemorySaveBackend.new()
+	var store := AppSettings.new(backend)
+	var old := AppSettings.defaults()
+	old.erase("extended_shipyard_rare")
+	old.erase("extended_officer_skills")
+	old.erase("extended_item_bag_200")
+	old["locale"] = "zh_hant"
+	backend.files[AppSettings.NAME] = JSON.stringify(old).to_utf8_buffer()
+	var values := store.load_settings()
+	check_field(values, "locale", "zh_hant")
+	check_field(values, "extended_shipyard_rare", false)
+	check_field(values, "extended_officer_skills", false)
+	check_field(values, "extended_item_bag_200", false)
+	var data := GameData.load_from(SyntheticData.write_package())
+	var session := GameSession.new(data, ScriptedInteraction.new([], fail_test), EventBus.new())
+	assert_true(session.adopt(GameState.from_dict(data.initial_state())))
+	var snapshot := session.ctx.state.to_dict()
+	for shipyard: bool in [true, false]:
+		values["extended_shipyard_rare"] = shipyard
+		values["extended_officer_skills"] = not shipyard
+		values["extended_item_bag_200"] = shipyard
+		assert_eq(store.save_settings(values), OK)
+		session.extended.apply(AppSettings.new(backend).load_settings())
+		assert_eq(session.ctx.extended.shipyard_rare, shipyard)
+		assert_eq(session.ctx.extended.officer_skills, not shipyard)
+		assert_eq(session.ctx.services.economy.bag_capacity(), 200 if shipyard else 20)
+		assert_eq(session.ctx.state.to_dict(), snapshot)
+		assert_true(session.adopt(GameState.from_dict(snapshot)))
+		assert_eq(session.ctx.extended.shipyard_rare, shipyard)
+		assert_eq(session.ctx.extended.officer_skills, not shipyard)
+		assert_eq(session.ctx.services.economy.bag_capacity(), 200 if shipyard else 20)
+	values["extended_shipyard_rare"] = 1
+	values["extended_officer_skills"] = "true"
+	values["extended_item_bag_200"] = 1
+	assert_eq(store.save_settings(values), OK)
+	check_field(store.load_settings(), "extended_shipyard_rare", false)
+	check_field(store.load_settings(), "extended_officer_skills", false)
+	check_field(store.load_settings(), "extended_item_bag_200", false)
+
+
+func test_music_pack_legacy_default_roundtrip_and_invalid_value() -> void:
+	var backend := MemorySaveBackend.new()
+	var settings := AppSettings.new(backend)
+	var doc: Dictionary = AppSettings.defaults()
+	check_field(doc, "music_pack", "remaster")
+	doc.erase("music_pack")
+	doc["locale"] = "zh_hant"
+	assert_eq(backend.write_atomic(AppSettings.NAME, JSON.stringify(doc).to_utf8_buffer()), OK)
+	check_field(settings.load_settings(), "music_pack", "remaster")
+	check_field(settings.load_settings(), "locale", "zh_hant")
+	assert_false(settings._warned.has(&"settings.missing_field"))
+	for pack: Variant in ["neon_remix", "unknown", 7, null]:
+		doc["music_pack"] = pack
+		assert_eq(settings.save_settings(doc), OK)
+		check_field(
+			settings.load_settings(),
+			"music_pack",
+			"neon_remix" if str(pack) == "neon_remix" else "remaster"
+		)

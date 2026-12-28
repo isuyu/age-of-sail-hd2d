@@ -314,6 +314,7 @@ func test_flagship_sale_cancels_at_replacement_without_early_captain_change() ->
 		[
 			# A3 船-11（用户 11-21 批）：旗舰先选新旗舰，再出一张清单确认卡。
 			{"expect": "shipyard.sell.ship", "choose": 2000},
+			{"expect": "show_text:ui:shipyard.message"},
 			{"expect": "shipyard.sell.flagship", "cancelled": true},
 			{"expect": "shipyard.sell.ship", "cancelled": true}
 		]
@@ -324,6 +325,10 @@ func test_flagship_sale_cancels_at_replacement_without_early_captain_change() ->
 	assert_eq(ctx.state.to_dict(), before)
 	var scripted: ScriptedInteraction = ctx.ui._interaction as ScriptedInteraction
 	assert_eq(scripted.remaining(), 0)
+	assert_eq(scripted.texts.size(), 1)
+	if scripted.texts.size() == 1:
+		assert_eq(scripted.texts[0].args, [210])
+	assert_eq(scripted.confirm_questions.size(), 0, "取消后不进入成交确认")
 
 
 ## ACC-M06-SHIPYARD-C04
@@ -374,7 +379,8 @@ func test_sale_half_credit_cash_cap_and_instance_release() -> void:
 				{"expect": "show_text:ui:shipyard.message"}
 			]
 		)
-		ctx.services.fleet.acquire_ship(0, &"test")
+		var flagship: int = ctx.services.fleet.acquire_ship(0, &"test")
+		ShipRules.inventory(ctx.state, flagship).captain_id = ctx.state.player.hero_id
 		ctx.state.inventories[0].captain_id = 1
 		ctx.services.fleet.descriptor(2000).crew = 0
 		ctx.state.ship(2000).material = 2
@@ -387,6 +393,10 @@ func test_sale_half_credit_cash_cap_and_instance_release() -> void:
 		assert_null(ctx.services.fleet.descriptor(2000))
 		var ui: ScriptedInteraction = ctx.ui._interaction
 		assert_eq(ui.remaining(), 0)
+		assert_eq(ui.menus.size(), 1, "卖僚舰不选新旗舰")
+		assert_eq(ui.texts.size(), 1)
+		assert_eq(ui.texts[0].args, [208], "只提示剩下一艘，不询问新旗舰")
+		assert_eq(ShipRules.inventory(ctx.state, flagship).captain_id, ctx.state.player.hero_id)
 
 
 ## ACC-M06-TRADE-C40
@@ -399,8 +409,8 @@ func test_industry_investment_commits_support_and_cancel_or_unavailable_does_not
 			{"expect": "show_text:ui:shipyard.message"},
 			{"expect": "input_number:ui:market.invest_prompt", "choose": 0},
 			{"expect": "show_text:ui:shipyard.message"},
-			{"expect": "show_text:dos-zh:MESSAGE.DAT:byte:00000822"},
-			{"expect": "show_text:dos-zh:MESSAGE.DAT:byte:0000086F"}
+			{"expect": "show_text:ui:market.invest_refused"},
+			{"expect": "show_text:ui:market.invest_full"}
 		]
 	)
 	for nation: NationState in ctx.state.nations:

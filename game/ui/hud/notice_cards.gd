@@ -9,6 +9,8 @@
 class_name NoticeCards
 extends CanvasLayer
 
+const Receipt = preload("res://game/ui/hud/trade_receipt.gd")
+
 
 ## 一张在画面上的卡。
 class Slot:
@@ -67,6 +69,8 @@ var box: Callable = func() -> Rect2: return Rect2()
 var more_text: Callable = func(count: int) -> String: return "+%d" % count
 ## 画面上的卡，自上而下。
 var slots: Array[Slot] = []
+var header: Callable
+var portrait: Callable
 var more: Control
 var _queue: Array[Dictionary] = []
 ## 最近一次量到的柜台范围（avoid 的菜单矩形）：成交那一刻柜台关了又开、量不到，留在柜台的卡照它摆（RC-401）。
@@ -77,6 +81,17 @@ var _hovered: int = 0
 var _placed_for: Array = []
 ## 上次排版时的对白框；变了就让卡滑到新位置。
 var _placed_box: Rect2 = Rect2()
+
+
+func _trade_top(slot: Slot) -> float:
+	return header.call() if header.is_valid() and slot.painter() is TradeSlipPainter else 0.0
+
+
+func _card_size(slot: Slot) -> Vector2:
+	if slot.card is Receipt:
+		var receipt := slot.card as Receipt
+		return receipt.measure(self, slot.content, slot.painter() as TradeSlipPainter, _art)
+	return slot.painter().card_size(_k())
 
 
 func _init() -> void:
@@ -102,11 +117,15 @@ func push(content: Dictionary) -> void:
 		return
 	var now: int = Time.get_ticks_msec()
 	var key: String = content.get("merge", "")
-	if not key.is_empty() and _merge(key, content, now):
+	# 发现事件每港只发一次，传到这里的卡没有港号，不能用共用键吞掉同秒发现的另一个港。
+	if not key.is_empty() and key != "lookout_port" and _merge(key, content, now):
 		return
 	var stamped: Dictionary = content.duplicate()
 	stamped["pushed_at"] = now
-	_queue.append(stamped)
+	if stamped.get("eager", false) and header.is_valid() and header.call() > 0:
+		_queue.push_front(stamped)
+	else:
+		_queue.append(stamped)
 	# eager 的卡（道具店买卖）在成交那一刻柜台正关了又开：等下一帧（_process 补位）再上屏，免得先落在
 	# 柜台左下、再跳到柜台右边。
 	if not stamped.get("eager", false):
@@ -124,7 +143,7 @@ func _merge(key: String, content: Dictionary, now: int) -> bool:
 			slot.content["pushed_at"] = now
 			slot.left = maxf(slot.left, slot.painter().hold_seconds(content))
 			# 新内容可能更宽（连买 ×N、卖出带金额的卡按内容定宽）：重算尺寸再摆。
-			slot.card.size = slot.painter().card_size(_k())
+			slot.card.size = _card_size(slot)
 			slot.card.pivot_offset = slot.card.size * 0.5
 			slot.card.queue_redraw()
 			_arrange()
@@ -142,7 +161,7 @@ func _merge(key: String, content: Dictionary, now: int) -> bool:
 ## 居中卡（道具店买卖）在画面上或排队待出：对白等它收起再出（RC-401）。
 func centered_busy() -> bool:
 	for slot: Slot in slots:
-		if _centered(slot) and not slot.leaving:
+		if _centered(slot) and _trade_top(slot) == 0 and not slot.leaving:
 			return true
 	return _queue.any(func(item: Dictionary) -> bool: return item.get("center", false))
 
@@ -172,6 +191,12 @@ func _process(delta: float) -> void:
 	if rects.size() > 1 and rects[1].has_area():
 		_desk_area = rects[1]
 	_fill()
+	for slot: Slot in slots:
+		if slot.card is Receipt:
+			var receipt := slot.card as Receipt
+			if receipt.available(self) != receipt.room:
+				receipt.size = _card_size(slot)
+			receipt.position = receipt.dock(self)
 	if time_scale <= 0.0 or _hovered > 0:
 		return
 	for slot: Slot in slots.duplicate():
@@ -246,10 +271,11 @@ func _enter(content: Dictionary) -> void:
 	slot.content = content
 	var painter: NoticeCardPainter = slot.painter()
 	slot.left = painter.hold_seconds(content)
-	slot.card = Control.new()
+	slot.card = Receipt.new() if _trade_top(slot) > 0 else Control.new()
 	slot.card.name = "NoticeCard"
-	slot.card.size = painter.card_size(_k())
-	slot.card.draw.connect(_draw_card.bind(slot))
+	slot.card.size = _card_size(slot)
+	if not slot.card is Receipt:
+		slot.card.draw.connect(_draw_card.bind(slot))
 	if _centered(slot):
 		# 居中卡（道具店买卖）不吃输入：点“购买”直接生效，点击或任意键另由 _input 收起它。
 		slot.card.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -264,6 +290,13 @@ func _enter(content: Dictionary) -> void:
 	var settle: float = painter.settle_seconds(content)
 	if time_scale <= 0.0:
 		slot.card.position = rest
+		return
+	if slot.card is Receipt:
+		slot.card.position = rest
+		slot.card.modulate.a = 0
+		slot.tween = create_tween()
+		slot.tween.tween_property(slot.card, "modulate:a", 1.0, POP_IN * 0.6)
+		slot.tween.tween_callback(_landed.bind(slot))
 		return
 	if _centered(slot):
 		_pop_in(slot, rest)
@@ -329,12 +362,14 @@ func _input(event: InputEvent) -> void:
 	if not pressed:
 		return
 	for slot: Slot in slots.duplicate():
-		if _centered(slot) and not slot.leaving:
+		if _centered(slot) and _trade_top(slot) == 0 and not slot.leaving:
 			_dismiss(slot)
 
 
 ## 第 index 张停稳的左上角：自上而下叠放，卡右沿离安全区右边 RIGHT。
 func _rest(index: int) -> Vector2:
+	if slots[index].card is Receipt:
+		return (slots[index].card as Receipt).dock(self)
 	if _centered(slots[index]):
 		return _center_rest(slots[index].card.size, slots[index].content)
 	if _in_facility():
@@ -409,7 +444,7 @@ func _arrange() -> void:
 		if not _centered(slot):  # 居中卡的透明度归弹入演出管
 			slot.card.modulate = Color.WHITE if index == 0 else Color(OLDER, OLDER, OLDER)
 		var rest: Vector2 = _rest(index)
-		if slot.tween != null:
+		if slot.tween != null and not slot.card is Receipt:
 			rest.x = slot.card.position.x
 		if slot.card.position.is_equal_approx(rest):
 			continue
@@ -430,8 +465,7 @@ func _layout_key() -> Array:
 func _relayout() -> void:
 	_placed_for = _layout_key()
 	for slot: Slot in slots:
-		var painter: NoticeCardPainter = slot.painter()
-		slot.card.size = painter.card_size(_k())
+		slot.card.size = _card_size(slot)
 		slot.card.queue_redraw()
 	var index: int = 0
 	for slot: Slot in slots:
@@ -489,6 +523,8 @@ func _card_input(event: InputEvent, slot: Slot) -> void:
 
 ## 确认、取消键（手柄 A、B）收起最早那张：只在没有菜单、对话等在场时接，免得抢它们的键。
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		return
 	if _visible_count() == 0 or (blocked.is_valid() and blocked.call()):
 		return
 	for action: StringName in [&"app_confirm", &"app_cancel"]:

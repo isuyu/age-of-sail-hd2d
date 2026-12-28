@@ -367,22 +367,39 @@ func _person() -> void:
 
 
 func _ship() -> void:
-	_start(Vector2(1370, 870), word("archive.ship"))
-	picture(resolved(_spec.picture), Rect2(71, 82, 436, 245), true)
-	line(_title(), Rect2(550, 80, 753, 65), 45, true)
-	line(_text(&"type") + "   " + _text(&"captain"), Rect2(552, 147, 745, 60), 30)
-	rule(550, 214, 745)
-	badge("icon.status.wind", Rect2(550, 242, 54, 54))
-	line(_text(&"speed"), Rect2(620, 236, 284, 65), 30, true)
-	badge("icon.info.cargo", Rect2(914, 242, 54, 54))
-	line(" ".join(_view._texts(_fields, &"load_percent")), Rect2(980, 236, 318, 65), 30, true)
-	rule(72, 348, 1225)
+	# 触屏返回钮会向上扩展。紧凑屏收短船图和表头，为两列各八行留足空间。
+	var compact := UiScale.is_compact()
+	var lift := 52 if compact else 0
+	var extra := 120 if compact else 0
+	var extent := Vector2(1370 + 2 * extra, 870)
+	if compact:
+		# 小倍率下仍须容纳物理字号下限，按安全区而非用户倍率缩放纸面。
+		var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+		var fit := minf(safe.size.x / (extent.x + 48), safe.size.y / (extent.y + 80))
+		setup(host, extent, word("archive.ship"), {}, fit)
+	else:
+		_start(extent, word("archive.ship"))
+	picture(resolved(_spec.picture), Rect2(71, 82, 436, 245 - lift), true)
+	line(_title(), Rect2(550, 80, 753 + 2 * extra, 65), 45, true)
+	line(_text(&"type") + "   " + _text(&"captain"), Rect2(552, 147, 745 + 2 * extra, 60), 30)
+	rule(550, 214, 745 + 2 * extra)
+	var motion_y := 220 if compact else 236
+	badge("icon.status.wind", Rect2(550, motion_y + 6, 54, 54))
+	line(_text(&"speed"), Rect2(620, motion_y, 284 + extra, 65), 30, true)
+	badge("icon.info.cargo", Rect2(914 + extra, motion_y + 6, 54, 54))
+	line(
+		" ".join(_view._texts(_fields, &"load_percent")),
+		Rect2(980 + extra, motion_y, 318 + extra, 65),
+		30,
+		true
+	)
+	rule(72, 348 - lift, 1225 + 2 * extra)
 	var left: Array[Dictionary] = []
 	var right: Array[Dictionary] = []
 	for i: int in InformationText.SHIP_LABELS.size():
 		left.append_array(_view._of(_fields, StringName("stat_%d" % i)))
 	left.append_array(_view._of(_fields, &"minimum_crew"))
-	for key: StringName in [&"supply", &"crew_roles", &"cannon_type", &"cannons"]:
+	for key: StringName in [&"supply", &"crew_roles", &"cannon_type", &"cannons", &"figurehead"]:
 		right.append_array(_view._of(_fields, key))
 	for column: int in 2:
 		var rows: Array[Dictionary] = left if column == 0 else right
@@ -409,11 +426,13 @@ func _ship() -> void:
 			]
 		)
 		for j: int in rows.size():
-			var x: int = 72 if column == 0 else 722
-			var y: int = 355 + j * 48
-			if j < icons.size():
+			var x: int = 72 if column == 0 else 722 + extra
+			var y: int = 355 - lift + j * 48
+			if rows[j].get("key") == &"figurehead":
+				badge("icon.verb.figurehead", Rect2(x, y + 3, 42, 42))
+			elif j < icons.size():
 				badge("icon." + str(icons[j]), Rect2(x, y + 3, 42, 42))
-			var box: Rect2 = Rect2(x + 56, y, 519, 48)
+			var box: Rect2 = Rect2(x + 56, y, 519 + extra, 48)
 			# 这一行只有连贯的数量和单位，保留原句，不按空格拆栏。
 			if rows[j].get("key") == &"cannons":
 				line(_view._plain(rows[j]), box, 30, true, HORIZONTAL_ALIGNMENT_RIGHT)

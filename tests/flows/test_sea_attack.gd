@@ -235,13 +235,16 @@ func test_sea_command_opens_menu28_without_extra_step() -> void:
 	assert_eq((ctx.ui._interaction as ScriptedInteraction).remaining(), 0)
 
 
-## #326 + DEC-FLEET-MENU-SPLIT：海上 organization 打开精简 MENU27（船长/人事两项），关闭后不追加 SEA_STEP。
+## #326 + DEC-FLEET-MENU-SPLIT：海上 organization 打开MENU27 并进入酬金设定，关闭后不追加 SEA_STEP。
 func test_sea_organization_opens_menu27_without_extra_step() -> void:
 	var state: GameState = sea_state()
+	state.party.person_ids[0] = 2
 	var ctx: FlowContext = context(
 		state,
 		[
 			{"expect": "sea_input", "action": "organization"},
+			{"expect": "sea.menu27", "choose": 2},
+			{"expect": "city.sidebar.wage.person", "cancelled": true},
 			{"expect": "sea.menu27", "cancelled": true},
 			{"expect": "sea_input", "action": "stop"},
 			{"expect": "sea_input", "action": "stop"}
@@ -254,7 +257,12 @@ func test_sea_organization_opens_menu27_without_extra_step() -> void:
 	assert_eq(world.ticks, [start, start + 1])
 	var input: ScriptedInteraction = ctx.ui._interaction
 	assert_eq(input.remaining(), 0)
-	assert_eq(input.menus[0].options.size(), 2)
+	assert_eq(input.menus[0].options.size(), 3)
+	var wage := input.menus[1] as FleetPanelSpec
+	assert_eq(wage.kind, FleetPanelSpec.WAGE)
+	assert_eq(wage.section.id, input.menus[0].title.id)
+	assert_eq(wage.heading.id, input.menus[0].options[2].label.id)
+	assert_eq(input.menus[2].initial_focus, 2)
 
 
 ## DEC-FLEET-MENU-SPLIT：海上 fleet 打开独立舰队五项子菜单，关闭后不追加 SEA_STEP。

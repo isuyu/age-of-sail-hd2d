@@ -112,13 +112,24 @@ func open(profile: HeroProfile) -> void:
 	for part: int in 2:
 		_captions[part].text = _text(TextRef.ui("new_game.depart.%s" % ["first", "last"][part]))
 		_edits[part].text = _defaults[part].left(limit)
-	_status.text = _text(TextRef.ui("new_game.depart.hint", [limit]))
+	var hero: HeroSelectView = get_parent() as HeroSelectView
+	var ui: GameUi = hero.host if hero != null else null
+	if ui != null and not ui.device_changed.is_connected(_refresh_hint):
+		ui.device_changed.connect(_refresh_hint)
+	_refresh_hint(ui.current_device() if ui != null else HdKeyHints.last_device)
 	go.text = _text(TextRef.ui("new_game.depart.go"))
 	back.text = _text(TextRef.ui("new_game.depart.reselect"))
 	show()
 	_check()
 	go.grab_focus()
 	_mark()
+
+
+func _refresh_hint(device: StringName) -> void:
+	var key: String = "new_game.depart.hint"
+	if UiScale.mobile_layout and device != &"controller":
+		key = "new_game.depart.hint_touch"
+	_status.text = _text(TextRef.ui(key, [limit]))
 
 
 func edits() -> Array[LineEdit]:
@@ -168,11 +179,22 @@ func layout(origin: Vector2, scale: float) -> void:
 	_dim.position = Vector2.ZERO
 	_dim.size = get_viewport_rect().size
 	_dress()
-	_place(_panel, CARD)
+	var phone: bool = UiScale.is_compact()
+	var height: float = minf(88, UiScale.menu_height(FIELD.size.y * scale) / scale)
+	var hint: Rect2 = HINT
+	var card: Rect2 = CARD
+	if phone:
+		height = ceilf(UiScale.target() / scale)
+		hint.position.y = FIELD.position.y + height + 18
+		card.end.y = hint.end.y + 28 + height + 42
+		var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+		_origin_at = safe.get_center() - card.merge(SEAL).get_center() * scale
+	_place(_panel, card)
 	_place(_seal, SEAL)
 	_place(_title, TITLE)
-	_place(_slot, FACE)
-	_place(_face, FACE.grow(-FACE.size.x * 0.09))
+	var portrait: Rect2 = Rect2(645, 404, 140, 140) if phone else FACE
+	_place(_slot, portrait)
+	_place(_face, portrait.grow(-portrait.size.x * 0.09))
 	_place(_name, NAME)
 	_place(_flag, FLAG)
 	_place(_origin, ORIGIN if _flag.texture != null else ORIGIN.grow_side(SIDE_LEFT, 52))
@@ -181,17 +203,31 @@ func layout(origin: Vector2, scale: float) -> void:
 	_ink(_origin, 26, ParchmentSkin.MUTED)
 	for part: int in 2:
 		var caption: Rect2 = Rect2(CAPTION_X[part], FIELD.position.y, CAPTION_WIDTH, FIELD.size.y)
+		if phone:
+			caption.position.x = 612 + part * 362
+			caption.size.y = height
 		_place(_captions[part], caption)
 		_ink(_captions[part], 28, ParchmentSkin.MUTED)
-		_place(_edits[part], Rect2(Vector2(FIELD_X[part], FIELD.position.y), FIELD.size))
+		var field: Rect2 = Rect2(
+			FIELD_X[part], FIELD.get_center().y - height / 2, FIELD.size.x, height
+		)
+		if phone:
+			field = Rect2(caption.end.x + 10, FIELD.position.y, 254, height)
+		_place(_edits[part], field)
 		_rings[part].size = _edits[part].size
 		_ink(_counts[part], 20, ParchmentSkin.MUTED)
 		_counts[part].size = _edits[part].size - Vector2(14 * scale, 0)
-	_place(_status, HINT)
+	_place(_status, hint)
 	_ink(_status, 21, ParchmentSkin.MUTED)
 	for index: int in 2:
 		var button: Button = [go, back][index]
-		_place(button, Rect2(Vector2(BUTTON_X[index], BUTTON_Y), BUTTON))
+		var rect: Rect2 = Rect2(Vector2(BUTTON_X[index], BUTTON_Y), BUTTON)
+		if phone:
+			var width: float = UiScale.pill_minimum(height, 2.2, BUTTON.x).x
+			rect = Rect2(960 - width - 12 if index == 0 else 972.0, hint.end.y + 28, width, height)
+		elif UiScale.is_tablet():
+			rect = Rect2(BUTTON_X[index], 706, BUTTON.x, 86)
+		_place(button, rect)
 	_mark()
 
 
@@ -268,7 +304,11 @@ func _mark() -> void:
 	if not is_instance_valid(_warn):
 		return
 	_warn.reset_size()
-	var row: Rect2 = Rect2(_origin_at + HINT.position * _scale, HINT.size * _scale)
+	var row: Rect2 = (
+		_status.get_rect()
+		if UiScale.is_compact()
+		else Rect2(_origin_at + HINT.position * _scale, HINT.size * _scale)
+	)
 	var under: float = _edits[0].position.y + _edits[0].size.y + 6.0 * _scale
 	_warn.position = Vector2(
 		row.get_center().x - _warn.size.x * 0.5,
@@ -348,9 +388,44 @@ func _ink(label: Label, design: int, color: Color, bold: bool = false) -> void:
 	label.set_meta(&"ui_logical_font", pixels / UiScale.factor)
 
 
+func _touch_edit(event: InputEvent, part: int) -> void:
+	var mouse: InputEventMouseButton = event as InputEventMouseButton
+	if mouse == null or mouse.pressed or mouse.canceled or mouse.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var edit: LineEdit = _edits[part]
+	if Rect2(Vector2.ZERO, edit.size).has_point(mouse.position):
+		_request_name.call_deferred(part)
+
+
+func _request_name(part: int) -> void:
+	var ui: GameUi = BackClick.owner_ui(self)
+	if not is_visible_in_tree() or ui == null or ui._text_input_open or ui.platform == null:
+		return
+	if not ui.platform.supports_text_input():
+		return
+	var edit: LineEdit = _edits[part]
+	var captions: PackedStringArray = [
+		_captions[part].text,
+		ui.label(TextRef.ui("common.confirm")),
+		ui.label(TextRef.ui("common.back"))
+	]
+	ui._text_input_open = true
+	var result: String = await ui.platform.show_text_input(edit.text, limit, captions)
+	ui._text_input_open = false
+	if not is_visible_in_tree():
+		return
+	if not result.is_empty():
+		edit.text = NameText.printable(result).left(limit)
+		_check()
+	go.grab_focus()
+
+
 func _add_edit(part: int) -> void:
 	var edit: LineEdit = LineEdit.new()
 	edit.max_length = limit
+	if UiScale.mobile_layout:
+		edit.virtual_keyboard_enabled = false
+		edit.gui_input.connect(_touch_edit.bind(part))
 	edit.text_changed.connect(_filter.bind(edit))
 	edit.text_submitted.connect(_submitted.bind(part))
 	edit.focus_entered.connect(_mark)

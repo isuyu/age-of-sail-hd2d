@@ -11,7 +11,7 @@
 
 数据按类别打成 .nkp（docs/architecture/nkp-format.md）：data/packs.json 列出的包先展开成
 data/<路径> 条目再做上面的检查；tables、events、maps、images 不得再有散放文件。
-支持 .pck、macOS .app 目录与 .zip。分包导出（资源打包设计 §5.3）另查美术只在 art.pck、
+支持 .pck、Android .apk、macOS .app 目录与 .zip。分包导出（资源打包设计 §5.3）另查美术只在 art.pck、
 音乐音效只在 audio.pck，各包按载入顺序合并后再做上面的检查。
 
 用法：
@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import mmap
 from pathlib import Path
 import struct
 import sys
@@ -33,10 +34,11 @@ from pack import nkp  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 ART_MANIFEST = "content/art/export_manifest.json"
+MOBILE_MODELS = "content/art/mobile_models.nkp"
 ## 12-09 方案二、三：打包时换成无损 WebP 的 PNG（files）与有意不打包的条目（omitted）登记在这张包内转码表里
 ## （tools/export/split_packs.gd）。
 ART_TRANSCODE = "content/art/export_transcode.json"
-TRANSCODE_CODECS = ("webp_lossless", "webp_lossy_q90")
+TRANSCODE_CODECS = ("webp_lossless", "webp_lossy_q90", "webp_lossy_q96")
 ## 资源打包设计 §5.3：分包的文件名与各自收的路径前缀（与 PackMount、tools/export/split_packs.gd 一致）。
 SPLIT_PACKS = ["art.pck", "audio.pck"]
 SPLIT_PREFIXES = {
@@ -55,15 +57,21 @@ RETIRED_CLASSIC_SCENES = frozenset(
 )
 
 
-def parse_pck(blob: bytes) -> dict[str, bytes]:
-    """Godot 4.7 格式 4：严格读取未加密独立 PCK，校验索引边界和每项 MD5。"""
+def parse_pck(
+    blob: bytes | mmap.mmap, *, apk: zipfile.ZipFile | None = None
+) -> dict[str, bytes]:
+    """Godot 4.7 格式 4：读取未加密独立 PCK 或 Android 稀疏索引，校验索引边界和每项 MD5。"""
     if len(blob) < 112:
         raise ValueError("PCK头不完整")
     magic, version, major, _, _, flags = struct.unpack_from("<6I", blob)
     if magic != 0x43504447 or version != 4 or major != 4 or flags & 1:
         raise ValueError("仅支持Godot格式4未加密独立PCK")
     base, directory = struct.unpack_from("<QQ", blob, 24)
-    if not 112 <= base <= directory <= len(blob) - 4:
+    if apk is not None:
+        # Godot 4.7 的 Android 包把文件放在 assets/，索引自身只有 104 字节头与目录。
+        if flags != 6 or base != 0 or directory != 104:
+            raise ValueError("Android 稀疏 PCK 头无效")
+    elif not 112 <= base <= directory <= len(blob) - 4:
         raise ValueError("PCK目录位置越界")
     count = struct.unpack_from("<I", blob, directory)[0]
     cursor = directory + 4
@@ -83,9 +91,16 @@ def parse_pck(blob: bytes) -> dict[str, bytes]:
         cursor += 16
         entry_flags = struct.unpack_from("<I", blob, cursor)[0]
         cursor += 4
-        if entry_flags or name in entries or base + offset + size > directory:
+        if entry_flags or name in entries:
             raise ValueError("PCK条目标志、重复路径或载荷边界无效：" + name)
-        payload = blob[base + offset : base + offset + size]
+        if apk is None:
+            if base + offset + size > directory:
+                raise ValueError("PCK载荷边界无效：" + name)
+            payload = blob[base + offset : base + offset + size]
+        else:
+            payload = apk.read("assets/" + name)
+            if offset or len(payload) != size:
+                raise ValueError("APK 载荷与稀疏索引不符：" + name)
         if hashlib.md5(payload).digest() != md5:
             raise ValueError("PCK条目MD5不符：" + name)
         entries[name] = payload
@@ -121,9 +136,15 @@ def _pack_order(name: str) -> tuple[int, str]:
 def read_packs(path: Path) -> dict[str, dict[str, bytes]]:
     """按载入顺序取出导出产物里的各包（文件名 → 条目）。
 
-    支持 .pck、macOS .app 目录、.zip 和 Windows .exe；分包导出（资源打包设计 §5.3）的
+    支持 .pck、.apk、macOS .app 目录、.zip 和 Windows .exe；分包导出（资源打包设计 §5.3）的
     art.pck、audio.pck、ext_*.pck、patch_*.pck 与基础包放在一起，基础包必须唯一。"""
     blobs: dict[str, bytes] = {}
+    if path.suffix == ".apk":
+        with zipfile.ZipFile(path) as apk:
+            indices = [n for n in apk.namelist() if n.endswith((".pck", ".sparsepck"))]
+            if indices != ["assets/assets.sparsepck"]:
+                raise ValueError("Android 必须只有一个 assets/assets.sparsepck")
+            return {"assets.sparsepck": parse_pck(apk.read(indices[0]), apk=apk)}
     if path.is_dir():
         for pack in (path / "Contents/Resources").glob("*.pck"):
             blobs[pack.name] = pack.read_bytes()
@@ -173,6 +194,54 @@ def expand_data_packs(entries: dict[str, bytes]) -> tuple[dict[str, bytes], list
     if DATA_PACKS not in entries:
         return entries, errors + ["包内缺少 " + DATA_PACKS]
     result = dict(entries)
+    if MOBILE_MODELS in entries:
+        # 模型与 PackMount 一样按原路径挂回，稍后对照原始美术清单逐项验 GLB。
+        models = nkp.Pack(MOBILE_MODELS, entries[MOBILE_MODELS])
+        if models.meta["root"] != "" or not models.order:
+            raise ValueError("移动端模型包的挂载根或索引无效")
+        used = set()
+        astc_keys = set()
+        restored = set()
+        for key in models.order:
+            if key.startswith("mobile_astc/"):
+                relative = key.removeprefix("mobile_astc/")
+                if relative.endswith(".png"):
+                    if "content/art/" + relative not in entries:
+                        raise ValueError("ASTC 条目没有对应原图：" + relative)
+                else:
+                    model, sep, slot = relative.partition("/")
+                    if sep and not slot.isdecimal():
+                        raise ValueError("ASTC 模型槽位无效：" + relative)
+                    astc_keys.add(model)
+                models.read(key)  # 仍按包索引核对长度和 SHA；画质由移动导出复核。
+                continue
+            if key.startswith("mobile_parts/"):
+                continue
+            path = "content/art/" + key
+            if path in entries or not key.endswith(".glb"):
+                raise ValueError("移动端模型路径重复或类型不符：" + path)
+            recipe = models.read(key)
+            if not recipe.startswith(b"NK2GLB01"):
+                result[path] = recipe
+                continue
+            if len(recipe) < 72 or (len(recipe) - 40) % 32:
+                raise ValueError("模型分块索引长度错误：" + path)
+            parts = []
+            for off in range(40, len(recipe), 32):
+                part = "mobile_parts/" + recipe[off : off + 32].hex()
+                used.add(part)
+                block = models.read(part)
+                if hashlib.sha256(block).digest() != recipe[off : off + 32]:
+                    raise ValueError("模型分块摘要不符：" + path)
+                parts.append(block)
+            result[path] = b"".join(parts)
+            if hashlib.sha256(result[path]).digest() != recipe[8:40]:
+                raise ValueError("模型还原后摘要不符：" + path)
+            restored.add(recipe[8:40].hex())
+        if not astc_keys.issubset(restored):
+            raise ValueError("ASTC 条目没有对应的原始模型")
+        if used != {k for k in models.order if k.startswith("mobile_parts/")}:
+            raise ValueError("模型分块集合不一致")
     for row in json.loads(entries[DATA_PACKS])["packs"]:
         name = "data/" + row["file"]
         blob = entries.get(name)

@@ -19,6 +19,8 @@ extends RefCounted
 const STALL_SLACK: int = 2
 const CELL_FRACTION: int = 60
 
+## 追踪只属于本次航行。航路仍复用既有自动导航，目标身份不进存档。
+var intercept_fleet_uid: int = -1
 var landing_site: int = -1
 var landing_water: int = -1
 ## 点击已发现村落开启自动航行时记录的村落 2×2 左上原点（只在本服务内，不进存档）；到达泊位时自动触发登陆确认。
@@ -84,6 +86,7 @@ func run_voyage(ctx: FlowContext, from_port: int) -> VoyageEnd:
 
 ## MOD05 departure：父层已扣城市成本；不重新摆放、不加SEA_STEP，不重入A0。
 func depart(ctx: FlowContext, port_id: int) -> void:
+	intercept_fleet_uid = -1
 	auto_landing_cell = Vector2i(-1, -1)
 	var calendar: CalendarService = ctx.services.calendar
 	_state.party.days_at_sea = 0
@@ -201,7 +204,9 @@ func _advance(effective_heading: int, course: Vector2i) -> bool:
 	var current: Vector2i = (
 		MoveRules.VECTORS[_state.voyage.current_direction & 7] * _state.voyage.current_speed
 	)
-	var moved: bool = MoveRules.step(fleet, _data.world_map(), heading, speed, current, course)
+	var moved: bool = MoveRules.step(
+		fleet, _data.world_map(), heading, speed, current, course, true
+	)
 	_events.emit(&"voyage.speed_changed", {"value": speed})
 	# #130 review1：只扩展观察载荷，原MoveRules.step结果不重算、不改提交顺序。
 	_events.emit(
@@ -212,6 +217,77 @@ func _advance(effective_heading: int, course: Vector2i) -> bool:
 	return moved
 
 
+## 只在目标或提前格改变时重置航路，保留同一段的航向误差和卡滞预算。
+func start_intercept(ctx: FlowContext, uid: int) -> void:
+	intercept_fleet_uid = uid
+	auto_landing_cell = Vector2i(-1, -1)
+	_stall_goal = Vector2i(-1, -1)
+	_stall_retried = false
+	guide_intercept(ctx, true)
+
+
+func cancel_intercept(reason: String = "cancelled") -> void:
+	if intercept_fleet_uid < 0:
+		return
+	_end_intercept()
+	_events.emit(&"voyage.intercept_cancelled", {"reason": reason})
+
+
+func _end_intercept() -> void:
+	intercept_fleet_uid = -1
+	_state.voyage.auto_navigation = false
+
+
+## 局部 NPC 先走，玩家再走。各走完一次都验视野和距离，避免擦身而过。收拍后才出环，
+## 使昼夜与交涉资格反映已结算的时刻。只读视野，不调用侦察或抽取随机。
+func guide_intercept(ctx: FlowContext, steer: bool) -> bool:
+	if intercept_fleet_uid < 0:
+		return false
+	var target: Fleet = _state.fleet(intercept_fleet_uid)
+	var world: WorldService = ctx.services.world as WorldService
+	var map: WorldMapDef = _data.world_map()
+	var hero: Fleet = _state.player_fleet()
+	var reason: String = ""
+	if target != null and SeaQuickFlow.docked(target, map):
+		reason = "docked"
+	elif (
+		target == null
+		or target == hero
+		or _state.person(target.admiral_id) == null
+		or world == null
+		or not world.list_visible_fleets().has(target)
+	):
+		reason = "lost"
+	if not reason.is_empty():
+		cancel_intercept(reason)
+		_state.voyage.anchored = true
+		return false
+	if SeaAttackRules.in_range(hero, target):
+		if not steer:
+			_state.voyage.anchored = true
+			_end_intercept()
+			_events.emit(&"voyage.intercepted", {"uid": target.uid})
+		return false
+	if not steer:
+		return true
+	var cell: Vector2i = NpcRules.position(target)
+	var goal: Vector2i = cell
+	if target.heading >= 0 and target.heading < MoveRules.VECTORS.size():
+		var lead: Vector2i = cell + MoveRules.VECTORS[target.heading]
+		if MoveRules.passable(map, lead):
+			goal = lead
+	if (
+		_state.voyage.auto_navigation
+		and hero.exact_target
+		and Vector2i(hero.target_x, hero.target_y) == goal
+	):
+		return true
+	if goal != cell and not AutoPilotFlow.reachable(ctx, hero, goal):
+		goal = cell
+	AutoPilotRules.select_target(hero, _state.voyage, goal, true)
+	return true
+
+
 func run_auto_step(ctx: FlowContext) -> FlowResult:
 	var services: Services = ctx.services
 	var calendar: CalendarService = services.calendar
@@ -220,18 +296,24 @@ func run_auto_step(ctx: FlowContext) -> FlowResult:
 	var fleet: Fleet = _state.player_fleet()
 	if fleet == null or ctx.state != _state:
 		return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
+	if intercept_fleet_uid >= 0 and not guide_intercept(ctx, true):
+		return FlowResult.make()
 	# CH368CC/368D3: exact arrival尝试入港；拒绝或没有港口时清auto。
 	# RC-417（DEC-AUTOPILOT-ARRIVE-END，按 DEC-MODERNIZE；用户 2026-11-27 定“改成到达即结束”）：偏离原版“拒绝入港后重开任意点选点”，
 	# 到达即结束：下锚停在目标格（同原版重开选点时 AutoPilotFlow.destination 入口置锚、取消后的状态），
-	# 回到普通海上输入，时间照走、方向键直接开船（手动移动清锚）。点海面与菜单“任意点”两个入口同走这里。
+	# 回到普通海上输入，海面到点战术静止、方向键直接开船（手动移动清锚）。点海面与菜单“任意点”两个入口同走这里。
 	if NpcRules.position(fleet) == Vector2i(fleet.target_x, fleet.target_y):
 		return await _arrive_auto(ctx, services, calendar)
 	# 每步快照已探索图，确保本步揭图/读档后的过滤即时生效；不缓存可变知识。
 	var graph: NpcGraph = AutoPilotRules.player_graph(_data.npc_graph(), _state.world.charted_nodes)
-	var heading: int = AutoPilotRules.next_heading(fleet, _state.voyage, graph, _data.world_map())
+	var heading: int = AutoPilotRules.next_heading(
+		fleet, _state.voyage, graph, _data.world_map(), true
+	)
 	var speed: int = get_actual_speed()
 	_move(heading)  # CH368B4：自动路径优先，不清取消选点留下的锚位。
 	var reason: String = "voyage.route_not_found"
+	if not fleet.exact_target and not fleet.route_filled.has(true):
+		reason = "voyage.route_uncharted"
 	if _state.voyage.auto_navigation:
 		_check_stall(fleet, graph, speed)
 		if not _state.voyage.auto_navigation:
@@ -243,7 +325,10 @@ func run_auto_step(ctx: FlowContext) -> FlowResult:
 		# 产品差异改为停船（锚位，手动改向即解除）并提示。提示走继续标记，不取随机。
 		auto_landing_cell = Vector2i(-1, -1)
 		_state.voyage.anchored = true
-		await ctx.ui.show_text(TextRef.ui(reason))
+		if intercept_fleet_uid >= 0:
+			cancel_intercept("blocked")
+		else:
+			await ctx.ui.show_text(TextRef.ui(reason))
 	return FlowResult.make()
 
 
@@ -282,7 +367,20 @@ func _arrive_auto(ctx: FlowContext, services: Services, calendar: CalendarServic
 	_state.voyage.auto_navigation = false
 	if not village_arrival and is_at_sea():
 		_state.voyage.anchored = true
+		if not _beside_port():
+			_events.emit(&"voyage.hold")
 	return result
+
+
+func _beside_port() -> bool:
+	for offset: Vector2i in ArrivalRules.PORT_NEIGHBORS:
+		var cell := get_player_position() + offset
+		if (
+			_data.world_map().tile(cell) in [0x74, 0x78]
+			and ArrivalRules.known_port_at(_state, _data, cell) >= 0
+		):
+			return true
+	return false
 
 
 ## RC-398/RC-430：离当前要去的点的格距超过预算没缩短，先丢掉旧航点从当前格重算一次，重算后仍不缩短就清自动航行
@@ -337,7 +435,7 @@ func _replan(fleet: Fleet, graph: NpcGraph) -> bool:
 	var target: Vector2i = NpcRouteRules.resolve(fleet, graph, _data.world_map(), area)
 	if target == cell:
 		return false
-	return AutoPilotRules.local(fleet, _data.world_map(), area, target)
+	return AutoPilotRules.local(fleet, _data.world_map(), area, target, false)
 
 
 ## MOD05 port-call：每点精确marker/港口门，拒绝恢复FF；不在确认后跳过本步剩余阶段。
@@ -362,9 +460,9 @@ func port_call(ctx: FlowContext, asked: bool = false) -> int:
 		# 契约 29（portrait-callsites.md 2114D）：参谋（副官优先）问 16Dh 靠港，21170 关窗。
 		DialogPortrait.show_advisor(ctx)
 		var question: TextRef = TextRef.ui("voyage.enter_port", [port_id])
-		var answer: Choice = await ctx.ui.confirm(
-			question, DialogPortrait.advisor_card(_state, TextRef.ui("sea.dock.ask", [port_id]))
-		)
+		var card := DialogPortrait.advisor_card(_state, TextRef.ui("sea.dock.ask", [port_id]))
+		card.caption = PortInfoCard.dock_owner(ctx, port_id)
+		var answer: Choice = await ctx.ui.confirm(question, card)
 		DialogPortrait.close(ctx)
 		if ctx.services != owner or not calendar.owns(ctx):
 			calendar.replaced()
@@ -405,31 +503,10 @@ func port_call(ctx: FlowContext, asked: bool = false) -> int:
 			owner.fleet.visit_shipyard(port_id)
 		_events.emit(&"voyage.arrived", {"port_id": port_id})
 		# CH/EN port-call成功后继续扫描其余邻点；拒绝才立即返回。
-	if accepted < 0:
-		await _no_port_notice(ctx, ports, origin, asked)
-	return accepted
-
-
-## RC-431（RCW RC19diag，DEC-MODERNIZE 交互提示，登差异台账）：原版邻格里没有已知港时静默返回，玩家在“？”港旁
-## 点“靠港”或开到它的红锚都没有任何反应。现改为：邻格里有未知港（海上显示“？”，含剧情锁住的港）时说
-## “这个港口情况不明，暂时靠不了港。”；玩家明说要靠港而邻格里一个港都没有时说“附近没有港口。”。
-## 只加提示，规则照旧：未知港仍不能入港，不改 known，不取随机；委任或任意点航行到达海面时不提示。
-func _no_port_notice(
-	ctx: FlowContext, ports: Array[PortDef], origin: Vector2i, asked: bool
-) -> void:
-	var map: WorldMapDef = _data.world_map()
-	var unknown: bool = false
-	for offset: Vector2i in ArrivalRules.PORT_NEIGHBORS:
-		var cell: Vector2i = origin + offset
-		if map == null or map.tile(cell) not in [0x74, 0x78]:
-			continue
-		for port: PortDef in ports:
-			if Vector2i(port.world_x, port.world_y) == cell:
-				unknown = true
-	if unknown:
-		await ctx.ui.show_text(TextRef.ui("voyage.port_unknown"))
-	elif asked:
+	# 发现前与普通海岸一致。自动到达保持静默，只有主动靠港才提示。
+	if accepted < 0 and asked:
 		await ctx.ui.show_text(TextRef.ui("voyage.no_port_nearby"))
+	return accepted
 
 
 ## #311 / 中文20F6C..20FE9：主角后按原名册槽序；不去重、不按人物ID排序。
@@ -440,6 +517,8 @@ func _arrival_rewards(ctx: FlowContext, owner: Services, calendar: CalendarServi
 		return true
 	var identifiers: Array[int] = [_state.player.hero_id]
 	identifiers.append_array(_state.party.person_ids)
+	var mate_count: int = 0
+	var total_levels: int = 0
 	for index: int in identifiers.size():
 		var identifier: int = identifiers[index]
 		if identifier == -1 or identifier == StateReferenceSpecs.NONE_BYTE:
@@ -453,25 +532,34 @@ func _arrival_rewards(ctx: FlowContext, owner: Services, calendar: CalendarServi
 		)
 		var days: int = mini(IntOps.u8(_state.party.days_at_sea), 70 if doubled else 100)
 		var amount: int = IntOps.u16(days * days * (2 if doubled else 1))
+		var previous_level: int = person.nav_level
 		var raised: Array[int] = []
 		var messages: Array[TextRef] = owner.fleet.add_experience(
-			identifier, &"navigation", amount, raised
+			identifier, &"navigation" if index == 0 else &"port_mate_navigation", amount, raised
 		)
 		if messages.is_empty():
 			continue
-		# M7-18 / 中文20E14：每升级一人响一次5号音效，97 IRQ后清除，再等键关窗。
-		# 原版先画升级文字再发音；现代show_text等键，故先发音再显示同一文字。
+		if index != 0:
+			mate_count += 1
+			total_levels += person.nav_level - previous_level
+			continue
+		# 主角保留原位音效与等键，读档中断时尚未结算伙伴。
 		await AudioCues.port_level_up(ctx)
 		if ctx.services != owner or not calendar.owns(ctx):
 			calendar.replaced()
 			return false
 		# 中文20E35：909B 选副官优先的说话者画在右下，20EFA（796D）关窗。
 		var speaker: int = DialogPortrait.show_advisor(ctx)
-		await ctx.ui.show_text(level_up_text(_state, identifier, index == 0, speaker, raised))
+		await ctx.ui.show_text(level_up_text(_state, identifier, true, speaker, raised))
 		DialogPortrait.close(ctx)
 		if ctx.services != owner or not calendar.owns(ctx):
 			calendar.replaced()
 			return false
+	if mate_count > 0:
+		_events.emit(
+			&"fleet.port_nav_level_up_summary",
+			{"mate_count": mate_count, "total_levels": total_levels}
+		)
 	return true
 
 

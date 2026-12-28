@@ -14,17 +14,15 @@ func test_mobile_preferences_hide_windows_and_keep_volume_help() -> void:
 	panel.fit_area(Rect2(Vector2.ZERO, Vector2(1280, 720)))
 	assert_null(panel.find_child("WindowMode", true, false))
 	assert_not_null(panel.find_child("MusicVolume", true, false))
-	assert_not_null(panel.find_child("Help", true, false))
-	# §6.13.1：帮助在“操作”页；翻到该页后整行露出。
+	assert_null(panel.find_child("Help", true, false))
 	panel.fit_area(Rect2(Vector2.ZERO, UiScale.size(720, 467)))
-	var help: Button = panel.find_child("Help", true, false) as Button
-	assert_false(help.visible, "不在当前页的行不显示")
-	panel._show_page(3)
-	await wait_process_frames(5)
-	assert_true(help.is_visible_in_tree())
-	assert_true(
-		panel._scroll.get_global_rect().grow(0.05).encloses(help.get_global_rect()), "帮助必须整行露出"
-	)
+	var help: Button = panel.find_child("HelpFooter", true, false) as Button
+	assert_not_null(help)
+	for page: int in 4:
+		panel._show_page(page)
+		await wait_process_frames(5)
+		assert_true(help.is_visible_in_tree())
+		assert_false(panel._scroll.is_ancestor_of(help), "帮助常驻底栏")
 
 
 func test_zero_animation_speed_has_zero_step_duration() -> void:
@@ -53,7 +51,7 @@ func test_original_sfx_preference_has_localized_toggle() -> void:
 	assert_string_contains(button.text, "原版音效")
 	assert_string_contains(button.text, "开")
 	await RealInput.press(self, panel._tabs[1])
-	await RealInput.press(self, button.get_node(^"SettingsRow/Value/Next") as BaseButton)
+	await RealInput.press(self, button.get_node(^"SettingsRow/Value/Option0") as BaseButton)
 	var enabled: bool = panel.values["original_sfx"]
 	assert_false(enabled)
 	assert_string_contains(button.text, "关")
@@ -82,7 +80,10 @@ func test_quality_tier_cycles_auto_low_medium_high_and_maps_to_stage_tier() -> v
 	watch_signals(panel)
 	var seen: Array = []
 	for step: int in 4:
-		await RealInput.press(self, button.get_node(^"SettingsRow/Value/Next") as BaseButton)
+		await RealInput.press(
+			self,
+			button.get_node(NodePath("SettingsRow/Value/Option%d" % ((step + 1) % 4))) as BaseButton
+		)
 		seen.append(panel.values["quality_tier"])
 	assert_eq(seen, ["low", "medium", "high", null])
 	assert_signal_emit_count(panel, "changed", 4)
@@ -102,7 +103,7 @@ func test_storm_shake_preference_defaults_off_and_toggles() -> void:
 		return
 	assert_eq(shake.text, "暴风镜头摇晃：关")
 	await RealInput.press(self, panel._tabs[2])
-	await RealInput.press(self, shake.get_node(^"SettingsRow/Value/Next") as BaseButton)
+	await RealInput.press(self, shake.get_node(^"SettingsRow/Value/Option1") as BaseButton)
 	var shake_on: bool = panel.values["storm_shake"]
 	assert_true(shake_on)
 	assert_eq(shake.text, "暴风镜头摇晃：开")

@@ -137,6 +137,7 @@ func test_port_plaques_and_night_lights_attach_to_chunk() -> void:
 	chunk.core = Rect2(240, 270, 240, 135)
 	chunk.ports = [{"id": 7, "x": 250, "y": 280, "h": 0.3}, {"id": 9, "x": 300, "y": 300, "h": 0.2}]
 	add_child_autofree(chunk)
+	layer.sync_known({7: true, 9: true})
 	layer.attach_chunk(chunk)
 	var plaque: Node3D = chunk.get_node_or_null("Plaque_7")
 	assert_not_null(plaque, "港口挂牌徽标挂在区块节点下")
@@ -291,7 +292,9 @@ func test_sea_high_tier_uses_fxaa_and_drops_dof_above_height_limit() -> void:
 	var height: float = get_viewport().get_visible_rect().size.y
 	post["native_dof_max_height"] = height + 1.0
 	stage.configure(desc)
-	assert_true(stage.attributes.dof_blur_far_enabled, "画面高度不超过上限时保留景深（1080p）")
+	var desktop: bool = not Hd2dStage.is_mobile_renderer()
+	assert_eq(stage.attributes.dof_blur_far_enabled, desktop, "仅桌面端在高度上限以内保留景深")
+	assert_eq(stage.attributes.dof_blur_near_enabled, desktop)
 	post["native_dof_max_height"] = height - 1.0
 	stage.configure(desc)
 	assert_false(stage.attributes.dof_blur_far_enabled, "超过上限时关景深（1440p 及以上）")

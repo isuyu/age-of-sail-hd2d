@@ -24,6 +24,7 @@ const SCROLL_CREST: Vector2 = Vector2(84, 84)
 ## 按宽缩好的卷轴图（键：原图 RID 与像素宽）；九宫切要在原尺寸上切，不能靠 StyleBox 缩放。
 static var _scaled: Dictionary = {}
 
+var leaf: HdSubPanel.Leaf
 var _spec: InfoCardSpec
 var _art: ArtResolver
 var _panel: PanelContainer
@@ -33,6 +34,8 @@ var _dialogue_alpha: float = -1.0
 ## 这张卡是不是卷轴卡（_fit 按它定宽、贴上沿）。
 var _on_scroll: bool = false
 var _hints: HdKeyHints
+var _port: PortInfoLayout
+var _paper: HdOverlayCard
 
 
 func _ready() -> void:
@@ -40,6 +43,7 @@ func _ready() -> void:
 	# 模态：整屏接住点击，点哪里都收起，不漏给底下的设施菜单。
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	gui_input.connect(_on_click)
+	hidden.connect(_close_leaf)
 	_panel = PanelContainer.new()
 	_panel.name = "InfoCard"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -51,10 +55,59 @@ func _ready() -> void:
 	hide()
 
 
+func _close_leaf() -> void:
+	if is_instance_valid(leaf):
+		remove_child(leaf)
+		leaf.queue_free()
+		leaf = null
+
+
+func lingers(choice: Choice) -> bool:
+	return (
+		is_instance_valid(leaf)
+		and leaf.menu.id == HdSubPanel.SHIP_LIST
+		and leaf.loss == null
+		and not choice.cancelled
+	)
+
+
+func keeps_for(kind: StringName) -> bool:
+	return is_instance_valid(leaf) and kind == &"confirm"
+
+
+func _compact_card() -> bool:
+	return (
+		UiScale.is_compact()
+		and host.facility_view.visible
+		and _spec != null
+		and _spec.placement == InfoCardSpec.PLACE_PANEL
+		and not _spec is PortInfoCard
+	)
+
+
 func present(menu: MenuSpec) -> bool:
+	if HdMenuLayout.art != null and HdSubPanel.stacked(menu) and not host.facility_view.visible:
+		_spec = null
+		_port = null
+		_panel.hide()
+		if is_instance_valid(_paper):
+			_paper.hide()
+		if is_instance_valid(_hints):
+			_hints.hide()
+		size = get_viewport_rect().size
+		show()
+		leaf = HdSubPanel.Leaf.new()
+		add_child(leaf)
+		leaf.open(host, menu)
+		queue_redraw()
+		return true
 	if not menu is InfoCardSpec or HdMenuLayout.art == null:
 		return false
 	_spec = menu as InfoCardSpec
+	# 会话中断只发 answered，仍要同步撤掉纸面并交还港内操作层。
+	if _spec is PortInfoCard:
+		host.answered.connect(hide.unbind(1), CONNECT_ONE_SHOT)
+	queue_redraw()
 	_art = HdMenuLayout.art
 	show()
 	_rebuild()
@@ -67,7 +120,7 @@ func spec() -> InfoCardSpec:
 
 ## 卷轴卡（签文卡）就是全文：展开时对白框连同名牌、像章一起收起，不重复同一句话、不压卷轴。
 func covers_dialogue() -> bool:
-	return _spec != null and not _spec.backdrop.is_empty()
+	return _spec is PortInfoCard or (_spec != null and not _spec.backdrop.is_empty())
 
 
 ## 父类先把名牌、像章、留着的台词让开；这里再把对白框底调成透明或还原。
@@ -86,19 +139,65 @@ func _notification(what: int) -> void:
 		_dialogue_alpha = -1.0
 
 
-## 任意键或鼠标点击收起（确认、取消、方向键都算）。
+func _draw() -> void:
+	if _compact_card():
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
+	elif _spec is PortInfoCard:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(Color.BLACK, CityMenu.CARD_DIM))
+
+
+## 本港资料支持滚动，方向键翻页。其余卡保留任意键收起。
 func handle_input(event: InputEvent) -> bool:
+	if is_instance_valid(leaf):
+		return leaf.navigate(event)
 	if event.is_echo() or not event.is_pressed():
 		return false
+	if _port != null:
+		return _port_input(event)
+	if _compact_card():
+		return _paper_input(event)
 	if event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton:
 		_dismiss()
 		return true
 	return false
 
 
+func _paper_input(event: InputEvent) -> bool:
+	for action: StringName in [&"app_up", &"app_down"]:
+		if GameInputActions.pressed(event, action):
+			var step := roundi(_paper.scroll.size.y * 0.75)
+			_paper.scroll.scroll_vertical += step if action == &"app_down" else -step
+			return true
+	if (
+		GameInputActions.pressed(event, &"app_cancel")
+		or (GameInputActions.pressed(event, &"app_confirm") and not event is InputEventMouseButton)
+	):
+		_dismiss()
+		return true
+	return false
+
+
+func _port_input(event: InputEvent) -> bool:
+	if GameInputActions.pressed(event, &"app_up") or GameInputActions.pressed(event, &"app_down"):
+		_port.rivets.turn(-1 if GameInputActions.pressed(event, &"app_up") else 1)
+		return true
+	var click: InputEventMouseButton = event as InputEventMouseButton
+	var close: bool = (
+		click.button_index == MOUSE_BUTTON_RIGHT
+		if click != null
+		else (
+			GameInputActions.pressed(event, &"app_cancel")
+			or GameInputActions.pressed(event, &"app_confirm")
+		)
+	)
+	if close:
+		_dismiss()
+	return close
+
+
 func _on_click(event: InputEvent) -> void:
 	var click: InputEventMouseButton = event as InputEventMouseButton
-	if click != null and click.pressed:
+	if click != null and click.pressed and _port == null and leaf == null and not _compact_card():
 		accept_event()
 		_dismiss()
 
@@ -109,6 +208,8 @@ func _dismiss() -> void:
 
 
 func _k() -> float:
+	if _compact_card():
+		return ParchmentSkin.type_px(16) / 28.0
 	return UiScale.factor / 1.5
 
 
@@ -122,12 +223,32 @@ func _rebuild() -> void:
 	var k: float = _k()
 	if _hints != null:
 		_hints.hide()
-	if owns_hints():
+	if owns_hints() and not _spec is PortInfoCard and not _compact_card():
 		if _hints == null:
 			_hints = HdKeyHints.detail(host, _art)
 			add_child(_hints)
-		_hints.show()
+			_hints.minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
+		_hints.visible = not _hints.items().is_empty()
 		_hints.fit(DisplayLayout.safe_rect(get_viewport_rect().size), k)
+	if is_instance_valid(_paper):
+		_column.reparent(_panel, false)
+		remove_child(_paper)
+		_paper.queue_free()
+		_paper = null
+	_panel.visible = not _compact_card()
+	queue_redraw()
+	if _compact_card():
+		HdNumberGhost.release(host)
+		var title := _title_text() if _spec.title != null else ""
+		_paper = HdOverlayCard.new(_art, title, host.label(TextRef.ui("hud.hint.close")))
+		_paper.slim = true
+		_paper.preferred_units = 440
+		_paper.close_button.pressed.connect(_dismiss)
+		add_child(_paper)
+		_column.reparent(_paper.content_root, false)
+		_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if not _column.minimum_size_changed.is_connected(_fit):
+			_column.minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
 	for child: Node in _column.get_children():
 		_column.remove_child(child)
 		child.queue_free()
@@ -153,7 +274,15 @@ func _rebuild() -> void:
 		style.content_margin_top = side.y * SCROLL_INSET.y
 		style.content_margin_bottom = side.y * SCROLL_INSET.z
 	_panel.add_theme_stylebox_override(&"panel", style)
-	_column.add_theme_constant_override(&"separation", roundi(14 * k))
+	_port = null
+	if _spec is PortInfoCard:
+		_port = PortInfoLayout.new()
+		_port.fill(_column, host, _art, _spec as PortInfoCard, _dismiss, style)
+		_fit()
+		return
+	_column.add_theme_constant_override(
+		&"separation", UiScale.ui_px(6) if _compact_card() else roundi(14 * k)
+	)
 	if _spec.title != null and scroll != null:
 		# 定稿帧 09：卷轴上的标题是大号墨字，下接细线，不再套标题卷轴条。
 		var heading: Label = HdWidgets.line(_column, _title_text(), 40, ParchmentSkin.INK, k, true)
@@ -161,7 +290,7 @@ func _rebuild() -> void:
 		# 卷轴定宽：标题过长时缩字号，不撑宽卷轴。
 		TextFit.apply(heading, TextFit.Mode.SHRINK)
 		HdWidgets.rule(_column, _art, k)
-	elif _spec.title != null:
+	elif _spec.title != null and not _compact_card():
 		HdWidgets.title(_column, _art, _title_text(), k)
 	# 定稿帧 07：本国国旗在第一组两栏的左侧；没有两栏时单独占一行。
 	var crest_pending: bool = not _spec.crest.is_empty()
@@ -238,7 +367,10 @@ func _pairs(rows: Array, k: float) -> GridContainer:
 		var warn: bool = cells.size() > 2 and cells[2] == true
 		var caption: Label = HdWidgets.line(grid, _text(cells[0]), 26, ParchmentSkin.MUTED, k)
 		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		TextFit.apply(caption, TextFit.Mode.ELLIPSIS)
+		if _compact_card():
+			TextFit.fit_line(caption, caption.get_theme_font_size(&"font_size"))
+		else:
+			TextFit.apply(caption, TextFit.Mode.ELLIPSIS)
 		var value: Label = HdWidgets.line(
 			grid, _text(cells[1]) if cells.size() > 1 else "", 28, _ink(warn), k, true
 		)
@@ -258,7 +390,9 @@ func _table(rows: Array, k: float) -> void:
 		var data: Dictionary = item
 		var line: HBoxContainer = HBoxContainer.new()
 		line.name = "Row%d" % index
-		line.add_theme_constant_override(&"separation", roundi(18 * k))
+		line.add_theme_constant_override(
+			&"separation", UiScale.ui_px(5) if _compact_card() else roundi(18 * k)
+		)
 		var icon: String = str(data.get("icon", ""))
 		if not icon.is_empty():
 			line.add_child(_picture(icon, ICON_SIZE * k, "Icon"))
@@ -268,16 +402,19 @@ func _table(rows: Array, k: float) -> void:
 		)
 		caption.name = "Name"
 		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		TextFit.apply(caption, TextFit.Mode.ELLIPSIS)
+		if _compact_card():
+			TextFit.fit_line(caption, caption.get_theme_font_size(&"font_size"))
+		else:
+			TextFit.apply(caption, TextFit.Mode.ELLIPSIS)
 		var value: Label = HdWidgets.line(
 			line, _text(data.get("value", "")), 28, _ink(warn), k, true
 		)
 		value.name = "Value"
-		value.custom_minimum_size.x = 140 * k
+		value.custom_minimum_size.x = UiScale.ui_px(76) if _compact_card() else 140 * k
 		var tags: Array = data.get("tags", [])
 		var holder: HBoxContainer = HBoxContainer.new()
 		holder.name = "Tags"
-		holder.custom_minimum_size.x = 110 * k
+		holder.custom_minimum_size.x = 0 if _compact_card() else 110 * k
 		for tag: Variant in tags:
 			HdWidgets.tag(holder, _art, _text(tag), &"paper", k)
 		line.add_child(holder)
@@ -346,12 +483,42 @@ func _text(value: Variant) -> String:
 
 ## 子面板区：左上对齐设计位置，高度随内容；居中卡：屏幕正中。
 func _fit() -> void:
+	if _spec == null or not visible:
+		return
 	var screen: Rect2 = get_viewport().get_visible_rect()
 	# 父节点可能没有尺寸（锚点铺不满），整屏接点击要显式铺满视口。
 	global_position = screen.position
 	size = screen.size
 	var safe: Rect2 = DisplayLayout.safe_rect(screen.size)
 	var k: float = _k()
+	if is_instance_valid(_paper):
+		safe = DisplayLayout.control_safe_rect(screen.size)
+		var room := HdModalStack.stage(safe, host.facility_view)
+		var cap := UiScale.popup_limit(_paper.role, safe.size, room.size)
+		_paper.fit(HdModalStack.beside_clerk(room, host.facility_view, cap))
+		return
+	if _port != null:
+		_port.fit(_panel, DisplayLayout.control_safe_rect(screen.size))
+		return
+	if UiScale.mobile_layout and owns_hints() and is_instance_valid(_hints):
+		# 独立信息卡没有左侧命令列。把纸面和设备提示放在同一个居中区域内。
+		safe = DisplayLayout.control_safe_rect(screen.size)
+		var width: float = (
+			PANEL.size.x if _spec.placement == InfoCardSpec.PLACE_PANEL else CENTER_WIDTH
+		)
+		if _on_scroll:
+			width = SCROLL_WIDTH
+		_panel.size = Vector2(minf(roundf(width * k), safe.size.x * 0.82), 0)
+		# 卷轴的火漆由原九宫下边距保护，返回格在火漆之外多留一段间隔。
+		var gap: float = ceilf((20 if _on_scroll else 12) * k)
+		var footer: float = _hints.get_combined_minimum_size().y + gap if _hints.visible else 0
+		var extent: Vector2 = _panel.size + Vector2(0, footer)
+		_panel.global_position = (safe.get_center() - extent * 0.5).round()
+		# fit 在底边内留 20 个设计像素，换设备后仍沿用这块区域。
+		var area: Rect2 = safe
+		area.end.y = _panel.global_position.y + extent.y + 20 * k
+		_hints.fit(area, k)
+		return
 	if _spec != null and _spec.placement == InfoCardSpec.PLACE_PANEL:
 		_panel.size = Vector2(minf(PANEL.size.x * k, safe.size.x), 0)
 		_panel.global_position = safe.position + PANEL.position * k

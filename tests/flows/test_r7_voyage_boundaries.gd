@@ -12,6 +12,9 @@ class ReplacingRewardUi:
 		return Choice.answer(0)
 
 
+var scripted: ScriptedInteraction
+
+
 func context(answers: Array[Dictionary]) -> FlowContext:
 	var data: GameData = GameData.load_from(SyntheticData.write_package())
 	var state: GameState = GameState.from_dict(data.initial_state())
@@ -28,13 +31,8 @@ func context(answers: Array[Dictionary]) -> FlowContext:
 	state.party.person_ids.fill(-1)
 	state.rng.main.set_trace(true)
 	var events: EventBus = EventBus.new()
-	return FlowContext.new(
-		state,
-		data,
-		ScriptedInteraction.new(answers, fail_test),
-		events,
-		Services.for_state(state, data, events)
-	)
+	scripted = ScriptedInteraction.new(answers, fail_test)
+	return FlowContext.new(state, data, scripted, events, Services.for_state(state, data, events))
 
 
 ## R7:M05-NAV-C40：合成level0且负经验前态，零奖励不越现有增长门槛。
@@ -78,12 +76,11 @@ func test_load_in_hero_level_message_stops_roster_stock_and_arrived_event() -> v
 	ui.context = null
 
 
-## M7-18：入港结算每升级一人响一次5号音效，97 IRQ后清除；没升级的人不响。
-func test_arrival_level_up_plays_sfx_once_per_leveled_person() -> void:
+## M7-18：仅主角保留 5 号音效与 97 IRQ 等待，伙伴合并为短讯。
+func test_arrival_level_up_plays_sfx_only_for_hero() -> void:
 	var ctx: FlowContext = context(
 		[
 			{"expect": "confirm:ui:voyage.enter_port", "choose": 1},
-			{"expect": "show_text:ui:fleet.nav_level_up"},
 			{"expect": "show_text:ui:fleet.nav_level_up"},
 		]
 	)
@@ -103,9 +100,9 @@ func test_arrival_level_up_plays_sfx_once_per_leveled_person() -> void:
 			audio.append(event.data["id"])
 		elif event.type == &"audio.sfx_clear":
 			audio.append("clear")
-	# 中文20F16：接受入港先清一次（清除暴风雨），之后才是入港结算里的逐人升级音效。
-	assert_eq(audio, ["clear", 5, "clear", 5, "clear"])
-	assert_eq(waits, [97, 97])
+	# 中文20F16：接受入港先清一次（清除暴风雨），之后才是主角升级音效。
+	assert_eq(audio, ["clear", 5, "clear"])
+	assert_eq(waits, [97])
 
 
 ## R7:X-SAVE-RECOVER-C22：真实菜单Wait后的地点持久；重入泉水仍各抽一次。
@@ -214,7 +211,6 @@ func test_arrival_original_and_extension_rewards_keep_rng_domains() -> void:
 		[
 			{"expect": "confirm:ui:voyage.enter_port", "choose": 1},
 			{"expect": "show_text:ui:fleet.nav_level_up"},
-			{"expect": "show_text:ui:fleet.nav_level_up"},
 		]
 	)
 	ctx.state.person(0).nav_level = 1
@@ -238,8 +234,6 @@ func test_normal_experience_caps_use_existing_growth_threshold_loop() -> void:
 		var answers: Array[Dictionary] = [{"expect": "confirm:ui:voyage.enter_port", "choose": 1}]
 		if days > 0:
 			answers.append({"expect": "show_text:ui:fleet.nav_level_up"})
-		if days >= 100:
-			answers.append({"expect": "show_text:ui:fleet.nav_level_up"})
 		var ctx: FlowContext = context(answers)
 		ctx.state.party.days_at_sea = days
 		ctx.state.party.person_ids[0] = 7
@@ -248,6 +242,13 @@ func test_normal_experience_caps_use_existing_growth_threshold_loop() -> void:
 			ctx.state.person(identifier).nav_level = 99
 			ctx.state.person(identifier).nav_exp = 0
 		assert_eq(await ctx.services.voyage.port_call(ctx), 1)
+		assert_eq(scripted.texts.size(), 0 if days == 0 else 1)
+		var summaries: int = 0
+		for event: GameEvent in ctx.events.history():
+			if event.type == &"fleet.port_nav_level_up_summary":
+				summaries += 1
+				assert_eq(event.data, {"mate_count": 1, "total_levels": 1})
+		assert_eq(summaries, 1 if days >= 100 else 0, "主角独自升级不发伙伴汇总")
 		assert_eq(ctx.state.person(0).nav_level, 99 if days == 0 else 100)
 		assert_eq(ctx.state.person(0).nav_exp, 0 if days == 0 else 80)
 		assert_eq(ctx.state.person(7).nav_level, 100 if days >= 100 else 99)

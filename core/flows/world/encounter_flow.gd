@@ -3,6 +3,10 @@ class_name EncounterFlow
 extends RefCounted
 
 
+static func daytime(calendar: Calendar) -> bool:
+	return calendar.tick >= 18 and calendar.tick < 54
+
+
 static func run(
 	ctx: FlowContext,
 	world: WorldService,
@@ -14,7 +18,7 @@ static func run(
 	var result: FlowResult = FlowResult.make()
 	result.data["encounter_detected"] = true
 	# MOD08 exchange 1FA60..1FAAA：判定写入不属于K12；先18..53门，远处玩家直接退出。
-	if ctx.state.calendar.tick < 18 or ctx.state.calendar.tick >= 54:
+	if not daytime(ctx.state.calendar):
 		return result
 	if target == ctx.state.player_fleet():
 		if remote:

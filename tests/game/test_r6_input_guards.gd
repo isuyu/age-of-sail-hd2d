@@ -1,5 +1,5 @@
 # 验收：ACC-M13-INPUT、ACC-X-DEVICE
-# #298/#299独立审查回归：普通确认窗也不得绕过改键，非设施列表同样无滑轨。
+# #298/#299独立审查回归：普通确认窗也不得绕过改键，非设施列表使用只读细条。
 extends GutTest
 
 var host: GameUi
@@ -34,14 +34,15 @@ func test_rebound_confirm_blocks_old_enter_in_yes_no_window() -> void:
 	assert_signal_emit_count(host, "answered", 1)
 
 
-func test_non_facility_overflow_hides_native_bar_and_reveals_whole_row() -> void:
+func test_non_facility_overflow_shows_read_only_bar_and_reveals_whole_row() -> void:
 	var spec: MenuSpec = MenuSpec.make(&"fleet.post")
 	for index: int in 30:
 		spec.options.append(MenuOption.make(index, TextRef.ui("common.confirm")))
 	host.choose(spec)
 	await wait_process_frames(5)
-	assert_eq(host._scroll.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_SHOW_NEVER)
-	assert_false(host._scroll.get_v_scroll_bar().is_visible_in_tree())
+	assert_eq(host._scroll.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_AUTO)
+	assert_true(host._scroll.get_v_scroll_bar().is_visible_in_tree())
+	assert_eq(host._scroll.get_v_scroll_bar().mouse_filter, Control.MOUSE_FILTER_IGNORE)
 	host._buttons[-1].grab_focus()
 	await wait_process_frames(4)
 	assert_true(host._whole_button_visible(host._buttons[-1]))

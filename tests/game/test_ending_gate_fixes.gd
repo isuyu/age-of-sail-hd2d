@@ -160,10 +160,13 @@ func test_credits_point_licenses_to_title_screen() -> void:
 		var licenses: String = text.plain(TextRef.ui("ending.credits.licenses"))
 		assert_false(licenses.begins_with("ui:"), "%s 许可一句有文案" % locale)
 		var found: bool = false
+		var neon: bool = false
 		for block: Dictionary in blocks:
 			var line: String = block.get("text", "")
 			assert_false("下一页" in line or "下一頁" in line, "%s 片尾不说下一页：%s" % [locale, line])
 			found = found or line == licenses
+			neon = neon or "霓虹回路" in line
+		assert_true(neon, "%s 片尾保留备选配乐署名" % locale)
 		assert_true(found, "%s 名单里有许可指向" % locale)
 		var last: Dictionary = blocks.back()
 		var kind: StringName = last.get("kind", &"")

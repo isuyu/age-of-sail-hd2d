@@ -102,7 +102,10 @@ func test_background_without_regional_clerk_still_opens_and_reports_missing() ->
 	var art: ArtResolver = ArtResolver.new("user://missing-review-data")
 	art.strict = true
 	art.resolve(&"facility:market_2", &"shared")
-	var shared_index: Dictionary = art._sets[&"shared"]
+	# 索引缓存跨视图只读。只在当前解析器的副本模拟缺图，保留其余设施用例的资源。
+	var source: Dictionary = art._sets[&"shared"]
+	var shared_index := source.duplicate()
+	art._sets[&"shared"] = shared_index
 	shared_index.erase("modern:clerk:market:2")
 	assert_true(view.open_facility(art, &"market", 2, "port", "market", "date", 100))
 	assert_same(view.background.texture, art.resolve(&"facility:market_2", &"shared"))

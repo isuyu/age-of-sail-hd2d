@@ -169,7 +169,7 @@ func test_signals_panel_avoids_hud_parts() -> void:
 			var parts: Dictionary = {
 				"我方舰栏": own,
 				"指令框": hud.command_panel.get_global_rect(),
-				"风向标": HdBattleHud.compass_box(own, k),
+				"风向标": hud.minimap.get_global_rect(),
 				"短讯": hud.signals.toast.get_global_rect(),
 			}
 			for name: String in parts:

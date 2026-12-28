@@ -13,6 +13,14 @@ const SPECIAL_RANK_PERSON: StringName = InformationText.SPECIAL_RANK_PERSON
 const RANK_TABLE_FILE: int = InformationText.RANK_TABLE_FILE
 const SPECIAL_RANK_TABLE_FILE: int = InformationText.SPECIAL_RANK_TABLE_FILE
 const RANK_ENTRY_BYTES: int = InformationText.RANK_ENTRY_BYTES
+## 人物情报与导师名单共用原版技能名，按原版情报栏顺序排列。
+const SKILL_OFFSETS: Dictionary[String, int] = {
+	"survey": 0x3d5bc,
+	"cartography": 0x3d5c1,
+	"gunnery": 0x3d5ca,
+	"accounting": 0x3d5cf,
+	"negotiation": 0x3d5d4,
+}
 const ABILITIES: Array[StringName] = [
 	&"leadership", &"seamanship", &"knowledge", &"intuition", &"courage", &"swordplay", &"charm"
 ]
@@ -145,6 +153,12 @@ static func ship(service: FleetService, uid: int) -> Dictionary:
 					)
 				)
 			)
+	var figurehead := TextRef.ui("trade.unequipped")
+	if inv.figurehead > 0 and inv.figurehead <= InformationText.FIGUREHEAD_NAMES.size():
+		figurehead = InformationText.main(InformationText.FIGUREHEAD_NAMES[inv.figurehead - 1])
+	fields.append(
+		InformationText.labeled(&"figurehead", TextRef.ui("modern.figurehead"), figurehead)
+	)
 	var sailing: SailingShip = SummaryRules.project(state, service.data, desc)
 	if sailing.valid():
 		var stages: Dictionary = SpeedRules.panel_stages(sailing)
@@ -237,15 +251,11 @@ static func person(service: FleetService, id: int, own: bool) -> Dictionary:
 				InformationText.message(0x385, [service.state.party.wages_tens[roster] * 10])
 			)
 		)
-	var skill_offsets: Array[int] = [0x3d5bc, 0x3d5c1, 0x3d5ca, 0x3d5cf, 0x3d5d4]
-	var skill_keys: Array[String] = [
-		"survey", "cartography", "gunnery", "accounting", "negotiation"
-	]
-	for index: int in skill_offsets.size():
+	for skill: String in SKILL_OFFSETS:
 		var row: Dictionary = InformationText.row(
-			&"skill", InformationText.message(0x380, [InformationText.main(skill_offsets[index])])
+			&"skill", InformationText.message(0x380, [InformationText.main(SKILL_OFFSETS[skill])])
 		)
-		row["active"] = value.skills.has(skill_keys[index])
+		row["active"] = value.skills.has(skill)
 		fields.append(row)
 	if own and id == service.state.player.hero_id:
 		for fame: HeroFame in service.state.hero_fame:

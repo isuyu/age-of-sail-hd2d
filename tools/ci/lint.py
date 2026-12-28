@@ -108,6 +108,61 @@ def _check_emits(
     return 1 if failures else 0
 
 
+# UI 宪法 v1.1。按源文件和语句计数，旧页面逐处归零。罗盘、头像等自绘圆不属于控件边角。
+UI_STYLE = re.compile(
+    r"\bStyleBoxFlat\s*\.\s*new\s*\("
+    r"|\b(?:set_corner_radius(?:_all)?\s*\(|corner_radius_\w+\s*=(?!=))"
+)
+UI_SMALL_CUT = re.compile(
+    r"(?:set_corner_radius_all\(\s*[0-3]\s*\)|"
+    r"set_corner_radius\([^,]+,\s*[0-3]\s*\)|"
+    r"corner_radius_\w+\s*=\s*[0-3])$"
+)
+
+
+def ui_style_sites(source: str):
+    for number, line in enumerate(source.splitlines(), 1):
+        # 字面量和注释不能用来增加基线额度。
+        code = re.sub(r"""(?:".*?"|'.*?'|#.*$)""", "", line).strip()
+        for part in code.split(";"):
+            for site in UI_STYLE.finditer(part):
+                if not UI_SMALL_CUT.fullmatch(part[site.start() :].strip()):
+                    yield number, part.strip()
+
+
+def check_ui_styles() -> int:
+    from collections import Counter
+
+    root = ROOT / "game/ui"
+    allowed = Counter(
+        (ROOT / "tools/ci/ui_style_baseline.txt")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
+    failed = False
+    for path in sorted(root.rglob("*.gd")):
+        name = path.relative_to(root).as_posix()
+        for line, site in ui_style_sites(path.read_text(encoding="utf-8")):
+            if (
+                name == "widgets/hd/hd_surface.gd"
+                and site == "var line := StyleBoxFlat.new()"
+            ):
+                continue
+            key = f"{name} | {site}"
+            if allowed[key] <= 0:
+                print(
+                    f"game/ui/{name}:{line} 请复用 HdWidgets 或 ParchmentSkin：{site}"
+                )
+                failed = True
+            else:
+                allowed[key] -= 1
+    for key, count in allowed.items():
+        if count:
+            print(f"请移除已迁移的 UI 样式基线：{key}")
+            failed = True
+    return int(failed)
+
+
 def report_pending_line3() -> None:
     """只提示不失败；出 RC 包前由 tools/text/pending_line3.py --strict 把关。"""
     rows = pending_line3(ROOT / "content/text/review")
@@ -117,6 +172,8 @@ def report_pending_line3() -> None:
 
 def main() -> int:
     report_pending_line3()
+    if check_ui_styles():
+        return 1
     if check_hd2d_isolation():
         return 1
     if check_emit_pressed():

@@ -114,13 +114,7 @@ func test_explicit_port_accept_finishes_time_and_world_before_arrived() -> void:
 
 ## ACC-X-TIME-SEAM-C04、ACC-M05-NAV-C22、ACC-M05-SEAMS-C07
 func test_reject_port_restores_no_port_and_unknown_marker_cannot_bypass_visibility() -> void:
-	# RC-431：未知港旁靠港不入港，改为提示靠不了（原版静默）。
-	var ctx: FlowContext = context(
-		[
-			{"expect": "confirm:ui:voyage.enter_port", "choose": 0},
-			{"expect": "show_text:ui:voyage.port_unknown"}
-		]
-	)
+	var ctx: FlowContext = context([{"expect": "confirm:ui:voyage.enter_port", "choose": 0}])
 	var world: StoppingWorld = ctx.services.world
 	world.terminal = false
 	var ending: VoyageEnd = await VoyageFlow.complete_port_call(ctx, ctx.services.voyage)
@@ -533,13 +527,9 @@ func test_accept_a_then_refuse_b_keeps_a_commits_but_restores_no_port() -> void:
 ## ACC-X-TIME-SEAM-C16、ACC-M05-NAV-C19
 ## RC-417（用户 2026-11-27 定“改成到达即结束”）：到达后不再重开任意点选点，NPC 与时钟照常走一步、下锚。
 func test_auto_arrival_ends_still_runs_npc_and_one_calendar_step() -> void:
-	# RC-431：到达处邻格是未知港，靠不了港时提示一句（原版静默）。
+	# 到达未知港旁与普通海面一样保持静默。
 	var ctx: FlowContext = context(
-		[
-			{"expect": "sea_input", "cancelled": true},
-			{"expect": "show_text:ui:voyage.port_unknown"},
-			{"expect": "sea_input", "cancelled": true}
-		]
+		[{"expect": "sea_input", "cancelled": true}, {"expect": "sea_input", "cancelled": true}]
 	)
 	for location: PortLocation in ctx.state.port_locations:
 		location.known = false

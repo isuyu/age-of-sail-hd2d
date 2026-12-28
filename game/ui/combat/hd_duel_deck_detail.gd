@@ -99,6 +99,15 @@ func clear_of(at: Vector2, margin: float) -> Vector2:
 			box.position.x = body.end.x + gap
 		elif body.position.x - gap - box.size.x >= margin:
 			box.position.x = body.position.x - gap - box.size.x
+	# 人物包围框含向内伸出的兵器。左右移位仍会压回另一人时，让说明居于双剑之间。
+	if UiScale.mobile_layout and rects.size() == 2:
+		var a: Rect2 = rects[0]
+		var b: Rect2 = rects[1]
+		if box.intersects(a) or box.intersects(b):
+			var middle := (a.get_center().x + b.get_center().x) * 0.5
+			box.position.x = clampf(
+				middle - box.size.x * 0.5, margin, maxf(margin, screen - margin - box.size.x)
+			)
 	return box.position
 
 
@@ -225,7 +234,7 @@ func _restyle() -> void:
 
 ## 牌名的屏幕字号（与 _scale_fonts 同一算法）。
 func _title_points() -> int:
-	return maxi(MIN_BODY, roundi(30 * _k))
+	return maxi(MIN_BODY, TextFit.readable(30, _k))
 
 
 func _line(k: float) -> HBoxContainer:
@@ -240,7 +249,9 @@ func _scale_fonts(node: Node) -> void:
 		var label: Label = child as Label
 		if label != null and label.has_meta(&"pt"):
 			var points: float = label.get_meta(&"pt")
-			label.add_theme_font_size_override(&"font_size", maxi(MIN_BODY, roundi(points * _k)))
+			label.add_theme_font_size_override(
+				&"font_size", maxi(MIN_BODY, TextFit.readable(points, _k))
+			)
 			if label.has_meta(&"tag"):
 				_dress_tag(label)
 		_scale_fonts(child)
@@ -267,15 +278,14 @@ func _tag(art: String, color: Color, text: String = "") -> Label:
 
 func _dress_tag(label: Label) -> void:
 	var art: String = label.get_meta(&"tag")
-	var fallback: StyleBoxFlat = StyleBoxFlat.new()
 	var colors: Dictionary = {
 		"tag_counter": Color("3f5f3a"),
 		"tag_weak": Color("7a2a22"),
 		"tag_reach": Color("b8483a"),
 		"trigger_tag": HdDuelDeckBoard.PURPLE,
 	}
-	fallback.bg_color = colors.get(art, HdDuelDeckBoard.PURPLE)
-	fallback.set_corner_radius_all(6)
+	var fill: Color = colors.get(art, HdDuelDeckBoard.PURPLE)
+	var fallback := HdSurface.new(fill)
 	var pad: Array = [10, 0, 10, 1]
 	label.add_theme_stylebox_override(
 		&"normal", HdDuelDeckFrame.cut(art, _k, pad, fallback, 0.0, ART_SCALE / 0.75)

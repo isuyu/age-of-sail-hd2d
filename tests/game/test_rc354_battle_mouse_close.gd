@@ -1,6 +1,6 @@
 # 需求：REQ-M13-INPUT   验收：无（RC-354 海战三处只能右键退出：再点停住行收起、提示里“关闭”可点、根菜单不可取消；画面不变）
 # 主导 11-22 裁定：信号面板再点“信号”行收起；敌舰队名单右上提示的“关闭”可点（悬停变金）、再点“情报”行也关；
-# 指令根菜单不可取消，右键只发拒绝音。每处用真实鼠标点击（经视口注入）验证。
+# 指令根菜单不可取消，右键切换观察。每处用真实鼠标点击（经视口注入）验证。
 extends GutTest
 
 var _window: Vector2i
@@ -82,7 +82,7 @@ func test_fleet_list_closes_by_prompt_and_held_row() -> void:
 	await get_tree().process_frame
 
 
-func test_root_command_menu_refuses_cancel_with_reject_sound() -> void:
+func test_root_command_menu_keeps_pending_while_inspecting() -> void:
 	var host: CombatViewHost = _combat_host()
 	var view: Hd2dBattleView = host.battle as Hd2dBattleView
 	var hud: HdBattleHud = host.battle_hud
@@ -103,7 +103,15 @@ func test_root_command_menu_refuses_cancel_with_reject_sound() -> void:
 	await _click(hud.command_panel.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
 	assert_false(done[0], "右键不退出根菜单")
 	assert_true(hud.is_waiting(), "仍在等作答")
-	assert_true(sounds.has(&"reject"), "右键发拒绝音")
+	assert_false(sounds.has(&"reject"), "右键切入观察不响拒绝音")
+	assert_true(hud.inspecting)
+	await wait_seconds(0.22)
+	assert_false(hud.command_panel.visible)
+	assert_false(hud.own_panel.visible)
+	await _click(Vector2(600, 400), MOUSE_BUTTON_RIGHT)
+	assert_false(hud.inspecting)
+	assert_true(hud.command_panel.visible)
+	assert_true(hud.own_panel.visible)
 	await BattleInput.press_action(self, hud, &"wait")
 	await get_tree().process_frame
 	host.clear()

@@ -1,6 +1,5 @@
 # 验收：无（RC-260：环境设定“调低/调高”成对两行、数值重复、看不懂；用户 11-09 定方案 B 与项名）
-# 三项并入设置面板：“游戏”页“镜头跟船”（紧……松）、“自动航行快慢”（快……慢），“声音”页“背景音乐”开关；
-# 刻度条不显示内部数值；面板经 OptionsFlow.apply 改存档；环境设定入口打开“游戏”页、关上才返回。
+# 游戏页不再提供航行延迟与跟船设置。背景音乐开关仍由 OptionsFlow 守卫。
 extends UiWalkTest
 
 
@@ -12,26 +11,12 @@ func _row(node: String) -> Button:
 	return _panel()._column.get_node_or_null(NodePath(node)) as Button
 
 
-func _end(row: Button, side: String) -> String:
-	var label: Label = row.get_node_or_null(NodePath("SettingsRow/Value/" + side)) as Label
-	return label.text if label != null else ""
-
-
 func _page(row: Button) -> int:
 	var page: int = row.get_meta(&"page", -1)
 	return page
 
 
-func _text(end: String) -> String:
-	return main.ui.label(TextRef.ui("preferences.scale." + end))
-
-
-func _fill(row: Button) -> float:
-	var fill: Control = row.get_node_or_null(^"SettingsRow/Value/Track/Fill") as Control
-	return fill.anchor_right if fill != null else -1.0
-
-
-func test_rows_sit_on_game_and_sound_pages_with_plain_ends() -> void:
+func test_only_music_switch_is_exposed() -> void:
 	if not ready_to_walk():
 		return
 	var settings: SessionSettings = main.session.ctx.state.settings
@@ -39,25 +24,17 @@ func test_rows_sit_on_game_and_sound_pages_with_plain_ends() -> void:
 	settings.sea_delay = 2
 	main.presentation._open_preferences()
 	await get_tree().process_frame
-	var follow: Button = _row("SeaFollow")
-	var speed: Button = _row("SeaSpeed")
-	var music: Button = _row("MusicSwitch")
-	assert_null(follow, "海上镜头已持续居中，设置面板隐藏旧镜头跟船行")
-	assert_not_null(speed)
+	assert_null(_row("SeaFollow"), "海上镜头已持续居中，设置面板隐藏旧镜头跟船行")
+	assert_null(_row("SeaSpeed"), "设置页隐藏自动航行快慢")
+	assert_eq(_panel()._frame_scroll.rows().size(), 3)
+	var pack := _row("MusicPack")
+	assert_not_null(pack)
+	if pack != null:
+		assert_eq(_page(pack), 1, "配乐风格在声音页")
+	var music := _row("MusicSwitch")
 	assert_not_null(music)
-	if speed == null or music == null:
-		return
-	assert_eq(_page(speed), 0, "自动航行快慢在“游戏”页")
-	assert_eq(_page(music), 1, "背景音乐在“声音”页")
-	assert_eq(_end(speed, "Low"), _text("fast"), "用户定稿：快 ↔ 慢")
-	assert_eq(_end(speed, "High"), _text("slow"))
-	for row: Button in [speed]:
-		var texts: Array = row.find_children("*", "Label", true, false).map(
-			func(node: Node) -> String: return (node as Label).text
-		)
-		for text: String in texts:
-			assert_false(text.is_valid_int(), "不显示内部数值：%s" % text)
-	assert_almost_eq(_fill(speed), 0.2, 0.001, "sea_delay 2：条两成，越满越慢")
+	if music != null:
+		assert_eq(_page(music), 1, "背景音乐在声音页")
 	_panel()._close()
 
 
@@ -69,24 +46,17 @@ func test_steps_write_save_through_rules() -> void:
 	ctx.state.settings.sea_delay = 2
 	main.presentation._open_preferences()
 	await get_tree().process_frame
-	var speed: Button = _row("SeaSpeed")
-	var music: Button = _row("MusicSwitch")
-	if speed == null or music == null:
-		fail_test("缺行")
+	var music := _row("MusicSwitch")
+	assert_not_null(music)
+	if music == null:
 		return
-	var slower: Callable = speed.get_meta(&"adjust")
-	slower.call(1, false)
-	assert_eq(ctx.state.settings.sea_delay, 3, "往右更慢：每步等得更久")
-	for press: int in 10:
-		slower.call(1, false)
-	assert_eq(ctx.state.settings.sea_delay, 10, "到头停住，不越过 10")
-	slower.call(-1, false)
-	assert_eq(ctx.state.settings.sea_delay, 9, "往左更快")
 	var before: bool = ctx.state.settings.enabled_option_2
 	var allowed: bool = ctx.music_can_toggle.is_valid() and ctx.music_can_toggle.call()
 	var toggle: Callable = music.get_meta(&"adjust")
 	toggle.call(1, true)
 	assert_eq(ctx.state.settings.enabled_option_2, before != allowed, "背景音乐照原版守卫切换")
+	assert_eq(ctx.state.settings.sea_delay, 2)
+	assert_eq(ctx.state.settings.scroll_range, 3)
 	_panel()._close()
 
 

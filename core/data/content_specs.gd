@@ -841,7 +841,7 @@ const DEFINITIONS: Dictionary = {
 		"properties":
 		{
 			"money": {"type": "integer", "minimum": 0, "maximum": 4294967295},
-			"bank_hundreds": {"type": "integer", "minimum": -32768, "maximum": 32767},
+			"bank_hundreds": {"type": "integer", "minimum": -32768, "maximum": 100000},
 			"bank_remainder": {"type": "integer", "minimum": 0, "maximum": 255},
 			"hero_id": {"type": "integer", "minimum": 0, "maximum": 2147483647},
 			"custom_name": {"type": "string", "minLength": 0}
@@ -876,7 +876,7 @@ const DEFINITIONS: Dictionary = {
 				"type": "array",
 				"items": {"type": "integer", "minimum": -1, "maximum": 2147483647},
 				"minItems": 20,
-				"maxItems": 20
+				"maxItems": 200
 			}
 		},
 		"required":

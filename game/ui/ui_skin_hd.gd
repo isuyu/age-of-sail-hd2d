@@ -39,7 +39,7 @@ const HEADERS: Dictionary = {
 	"market.sell.goods": ["market.header.goods", "market.header.price"],
 }
 ## 界面字库是思源黑体子集（#415，简体 SC、繁体 TC，FontResolver.resolve_hd）；
-## 字库缺失时才退回系统黑体。
+## 黑体缺失时才退回系统黑体。iOS 不能显式挂 SystemFont，改用包内备份。
 const FONT_NAMES: PackedStringArray = ["PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC"]
 
 ## 当前界面语言；由协调器在应用偏好时设定，切换后字体缓存作废。
@@ -65,10 +65,11 @@ const MENU_ICONS: Dictionary = {
 		"info.sea_chart",
 		"info.log",
 		"info.port_map",
-		"info.current_task"
+		"info.current_task",
+		"verb.port_info"
 	],
 	# A2 城市 09、16 与 DEC-FLEET-MENU-SPLIT：港内与海上“人事”“舰队”“系统”同一套图标。
-	"city.sidebar.menu27": ["personnel.captain", "personnel.assign"],
+	"city.sidebar.menu27": ["personnel.captain", "personnel.assign", "sea.wage"],
 	"city.sidebar.fleet":
 	[
 		"sea.formation",
@@ -78,7 +79,7 @@ const MENU_ICONS: Dictionary = {
 		"personnel.scrap"
 	],
 	"city.sidebar.functions": ["verb.settings", "verb.save", "verb.load", "verb.quit"],
-	"sea.menu27": ["personnel.captain", "personnel.assign"],
+	"sea.menu27": ["personnel.captain", "personnel.assign", "sea.wage"],
 	"sea.fleet":
 	[
 		"sea.formation",
@@ -194,11 +195,20 @@ static func set_locale(value: StringName) -> void:
 		locale = value
 		_fonts.clear()
 		_serifs.clear()
+	# 协调器初始化和保存语言偏好都经过这里。独立画布上的港名等没有父主题。
+	var project_theme: Theme = ThemeDB.get_project_theme()
+	if project_theme != null and font() != null:
+		project_theme.default_font = font()
 
 
 static func font(bold: bool = false) -> Font:
 	if not _fonts.has(bold):
-		var resolved: Font = FontResolver.new().resolve_hd(locale, bold)
+		var resolver: FontResolver = FontResolver.new()
+		var resolved: Font = resolver.resolve_hd(locale, bold)
+		if resolved == null and OS.get_name() == "iOS":
+			resolved = resolver.resolve(locale)
+			if resolved == null:
+				resolved = ThemeDB.fallback_font
 		if resolved != null:
 			_fonts[bold] = resolved
 			return resolved
@@ -662,6 +672,12 @@ static func header(column: VBoxContainer, columns: Array[String], scale: float) 
 ## 用户 2026-10-21：列表行尾的金额（如商品价格）放在行最右端、右对齐。原版文本是“名称　数字”
 ## 一个字符串；只在显示时拆开，选项值与原文（tooltip）不变。
 static func dress_row(button: Button, menu_id: StringName, art: ArtResolver) -> void:
+	if menu_id == &"facility.pub":
+		var original := button.get_theme_stylebox(&"normal")
+		var well := ParchmentSkin.well(art)
+		for side in 4:
+			well.set_content_margin(side, original.get_margin(side))
+		button.add_theme_stylebox_override(&"normal", well)
 	button.icon = row_icon(art, menu_id, button)
 	button.add_theme_constant_override(&"h_separation", roundi(UiScale.px(ICON_GAP)))
 	HdRowCells.dress(button, ParchmentSkin.ink(menu_id, CREAM), SELECTED, DISABLED)
@@ -755,7 +771,7 @@ static func footer_row(row: HBoxContainer, buttons: Array[Button], scale: float)
 		width = maxf(width, button.get_combined_minimum_size().x)
 	for button: Button in buttons:
 		if is_instance_valid(button):
-			button.custom_minimum_size = Vector2(width, height)
+			button.custom_minimum_size = UiScale.text_minimum(Vector2(width, height))
 	var lost: bool = viewport != null and viewport.gui_get_focus_owner() == null
 	if lost and focused is Button and buttons.has(focused) and focused.is_inside_tree():
 		focused.grab_focus()
@@ -823,7 +839,9 @@ static func style_back(back: Button, scale: float) -> void:
 	back.clip_text = false
 	back.autowrap_mode = TextServer.AUTOWRAP_OFF
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	back.custom_minimum_size = Vector2(FOOTER_BUTTON.x * scale / 1.5, button_height(scale))
+	back.custom_minimum_size = UiScale.text_minimum(
+		Vector2(FOOTER_BUTTON.x * scale / 1.5, button_height(scale))
+	)
 
 
 ## A3 通-02：设施根菜单末行“离开”。与命令行同一套纸面行样式（悬停浅纸、焦点金条由整行滚动控制器给），

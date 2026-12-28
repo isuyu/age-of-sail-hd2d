@@ -40,6 +40,7 @@ var colors: Dictionary = {}
 ## 类别 → 映射表里的类别项（material、decal、flora 键）。
 var category_rows: Dictionary = {}
 ## 盒体与贴花用的遮挡半透明材质；set_focus 统一更新。
+var ghosts := Hd2dCityGhost.new()
 var fade_materials: Array[ShaderMaterial] = []
 ## 低模树的材质：不用主角周围的圆，只随挡住视线的树与房子的包围盒淡出（set_focus 的 trees）。
 var tree_fade_materials: Array[ShaderMaterial] = []
@@ -951,6 +952,7 @@ func set_focus(
 	all_cuts.append_array(house_cuts)
 	_set_boxes(fade_materials, boxes, house_weights, house_cuts)
 	_set_boxes(tree_fade_materials, with_trees, all_weights, all_cuts)
+	ghosts.update(uv, radius, depth, boxes, with_trees)
 
 
 ## values 截取或补足到 count 个，缺的按 fill。

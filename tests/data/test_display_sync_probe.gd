@@ -1,7 +1,7 @@
 # 验收：无（显示同步探针统计器自检）
 extends GutTest
 
-const Probe = preload("res://prototypes/hd2d_spike/display_sync_probe.gd")
+const Probe = preload("res://tests/support/display_sync_probe.gd")
 
 
 func _frames(value: float, count: int = 600) -> Array[float]:

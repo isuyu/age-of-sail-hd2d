@@ -4,6 +4,9 @@
 class_name Hd2dSeaChunk
 extends Node3D
 
+const BAKE_SHADER: Shader = preload("hd2d_sea_ground_bake.gdshader")
+const MOBILE_SHADER: Shader = preload("hd2d_sea_ground_mobile.gdshader")
+
 ## 树扇区边长（格），与预烘焙一致
 const TREE_SECTOR: int = 32
 ## 运行时把每个树扇区再按 TREE_SPLIT × TREE_SPLIT 切成小格（8 格见方），每小格一个 MultiMeshInstance3D。
@@ -42,14 +45,20 @@ const REQUIRED_TEX: Array[String] = [
 const MAX_LAMPS: int = 4
 ## 海面在区块四周多铺的格数（大西洋接缝一侧不铺，那里与另一块并排显示）
 const WATER_MARGIN: float = 40.0
+## 仅作远景。2.2 倍拉远时为窄画幅的北侧远角留余量，不参与区块就绪判断。
+const ICE_MARGIN: float = 64.0
+const ICE_SHADER: Shader = preload("hd2d_sea_polar_ice.gdshader")
 ## 地面着色器的 hscale 默认值（hd2d_sea_ground.gdshader，代码不改它）
 const HSCALE: float = 0.9
+const MIP_COLORS: Array[String] = ["pg_sand", "pg_ice_a", "pg_ice_b", "pg_rock"]
 
 var chunk: Vector2i = Vector2i.ZERO
 var rect: Rect2 = Rect2()  # 区块（含四周边距）在世界里的范围，x 为当前摆放位置（可能平移过 2160 的整数倍）
 var core: Rect2 = Rect2()  # 本块自己的 240×135 格（同样按摆放位置）
 var ports: Array = []  # 港口 {id, x, y, h}（世界格原始坐标，不随摆放平移；h 为地面高度）
 var ground_mat: ShaderMaterial = null
+var bake_mat: ShaderMaterial
+var mobile_mat: ShaderMaterial
 var water_mat: ShaderMaterial = null
 var tier: int = Hd2dSeaQuality.HIGH
 var tex_half: bool = false  # 载入时贴图减半过（低档）；与新档位不符时要重载，见 Hd2dSeaTerrain.set_tier
@@ -58,7 +67,7 @@ var _terrain: Array[MeshInstance3D] = []
 var _water: Array[MeshInstance3D] = []
 var _tree_q: Array[Vector4] = []  # 每组：横向缩放对数的下限、上限，纵向缩放对数的下限、上限
 var _tree_c: Array[Vector4] = []  # 每组颜色系数：R = tone × (x + y × warm)，B = tone × (z + w × warm)
-## 扇区 Vector2i → {"mmi": Array[MultiMeshInstance3D], "shadow": 与 mmi 一一对应的投影替身,
+## 扇区 Vector2i → {"mmi": Array[MultiMeshInstance3D], "shadow": 与 mmi 一一对应的投影替身（移动端为空）,
 ## "data": Array[{"n": 原长, "z": zstd 压缩的字段平面}], "group": Array[int], "up": bool}
 ## 树本身不投影；每个 mmi 旁挂一个只画阴影图的多实例（网格为椭球替身，实例数据相同），见 Hd2dSeaShared.tree_shadow_mesh
 var _tree_secs: Dictionary = {}
@@ -82,7 +91,8 @@ static func build_at_core(
 	path: String,
 	core_x: float,
 	focus: Vector2,
-	tier_level: int
+	tier_level: int,
+	half_width: float = 17.0
 ) -> Hd2dSeaChunk:
 	# 用 CACHE_MODE_REUSE：Godot 4.7 在工作线程里对同一路径第二次用 CACHE_MODE_IGNORE 载入会返回空（卸掉再载就失败）。
 	# 区块数据只读，拼完节点就丢掉引用，不会常驻缓存
@@ -110,18 +120,19 @@ static func build_at_core(
 	c.core = Rect2(Vector2(core_x, cr.position.y), cr.size)
 	c.name = "chunk_%02d_%02d" % [c.chunk.x, c.chunk.y]
 	c.position = Vector3(c.rect.position.x, 0.0, c.rect.position.y)
-	c._build_materials(d)
-	c._build_sectors()
+	var heights: Image = c._build_materials(d)
+	var hrange: Vector2 = d["hrange"]
+	c._build_sectors(heights, hrange)
 	var trees: Array = d["trees"]
 	c._build_trees(trees)
 	c._build_props(d)
-	c.upload_trees_near(focus)
+	c.upload_trees_near(focus, half_width)
 	return c
 
 
 ## 区块里的贴图都存成 PNG 字节（无损、比原始数据小得多）。两通道的（高度图的高低字节、离岸距离与浮冰、河道）
 ## PNG 里按灰度 + 透明存，读出后按原字节当 RG8 用（着色器读 .r、.g），不经过颜色换算
-## half：每格 8 像素的贴图减半（低档）。格点贴图（高度，尺寸为格数 × 8 + 1）先补一行一列再取偶数下标，正好落在原格点上
+## half：每格 8 像素的贴图减半（低档）。格点贴图（高度，尺寸为格数 × 8 + 1）复制末行末列，避免最近邻缩小取到补零的边，正好落在原格点上
 static func _tex(png: PackedByteArray, as_rg: bool = false, half: bool = false) -> ImageTexture:
 	return _texture_of(_img(png, as_rg, half))
 
@@ -138,7 +149,10 @@ static func _img(png: PackedByteArray, as_rg: bool, half: bool) -> Image:
 		var w: int = img.get_width()
 		var h: int = img.get_height()
 		if w % 2 == 1:
+			# Godot 缩小一半时取奇数下标，补零会在大西洋接缝和南极露出一条水面。
 			img.crop(w + 1, h + 1)
+			img.blit_rect(img, Rect2i(w - 1, 0, 1, h), Vector2i(w, 0))
+			img.blit_rect(img, Rect2i(0, h - 1, w + 1, 1), Vector2i(0, h))
 			w += 1
 			h += 1
 		img.resize(w / 2, h / 2, Image.INTERPOLATE_NEAREST)
@@ -154,7 +168,7 @@ static func _texture_of(img: Image) -> ImageTexture:
 	return t
 
 
-func _build_materials(d: Dictionary) -> void:
+func _build_materials(d: Dictionary) -> Image:
 	var tx: Dictionary = d["tex"]
 	var off: Vector3 = Vector3(rect.position.x, 0.0, rect.position.y)
 	ground_mat = ShaderMaterial.new()
@@ -174,7 +188,11 @@ func _build_materials(d: Dictionary) -> void:
 	for k: String in [
 		"biome", "pg_tint", "pg_a", "pg_b", "pg_sand", "pg_ice_a", "pg_ice_b", "pg_rock", "pg_mode"
 	]:
-		ground_mat.set_shader_parameter(k, _tex(_bytes(tx, k)))
+		# 仅纯色图生成多级纹理。其余图含字节高度、离岸距离、河道、浮冰、群系遮罩或混合参数。
+		var image: Image = _img(_bytes(tx, k), false, false)
+		if k in MIP_COLORS:
+			image.generate_mipmaps()
+		ground_mat.set_shader_parameter(k, _texture_of(image))
 	water_mat = ShaderMaterial.new()
 	water_mat.shader = Hd2dSeaShared.WATER_SHADER
 	_depth = _img(_bytes(tx, "depth"), false, false)
@@ -190,9 +208,35 @@ func _build_materials(d: Dictionary) -> void:
 	ground_mat.set_shader_parameter("tile_off", off)
 	water_mat.set_shader_parameter("tile_off", off)
 	_apply_tier_params()
+	return hm_img
 
 
-func _build_sectors() -> void:
+## 地形与海面扇区相差半个扇区，分别按自己的起点查高度。额外查半格，覆盖最粗网格间距和离岸图插值。
+## 只比较高字节，临界所在的整个 256 级区间都保留。遇到一个可能露出的格点就停止。
+static func _hidden_sector(
+	data: PackedByteArray, grid: Vector2i, step: int, origin: Vector2i, cutoff: int, water: bool
+) -> bool:
+	var start: Vector2i = origin * step - Vector2i.ONE * (step / 2)
+	var end: Vector2i = origin * step + Vector2i.ONE * (Hd2dSeaShared.SECTOR * step + step / 2)
+	# 海面另有外扩边距，超出地形覆盖范围的扇区不能剔除。
+	if water and (start.x < 0 or start.y < 0 or end.x >= grid.x or end.y >= grid.y):
+		return false
+	start = start.max(Vector2i.ZERO)
+	end = end.min(grid - Vector2i.ONE)
+	for y: int in range(start.y, end.y + 1):
+		var row: int = y * grid.x
+		for i: int in range((row + start.x) * 2, (row + end.x + 1) * 2, 2):
+			if data[i] <= cutoff if water else data[i] >= cutoff:
+				return false
+	return true
+
+
+func _build_sectors(heights: Image, hrange: Vector2) -> void:
+	var grid: Vector2i = heights.get_size()
+	var step: int = (grid.x - 1) / int(rect.size.x)
+	var data: PackedByteArray = heights.get_data()
+	var deep: int = floori(inverse_lerp(hrange.x, hrange.y, -0.25 / HSCALE) * 65535.0 / 256.0)
+	var inland: int = floori(inverse_lerp(hrange.x, hrange.y, 0.15 / HSCALE) * 65535.0 / 256.0)
 	var s: float = Hd2dSeaShared.SECTOR
 	var holder: Node3D = Node3D.new()
 	holder.name = "terrain"
@@ -200,6 +244,9 @@ func _build_sectors() -> void:
 	var aabb_t: AABB = AABB(Vector3(-s / 2.0, -2.0, -s / 2.0), Vector3(s, 8.0, s))
 	for sz: int in ceili(rect.size.y / s):
 		for sx: int in ceili(rect.size.x / s):
+			var origin: Vector2i = Vector2i(sx, sz) * Hd2dSeaShared.SECTOR
+			if _hidden_sector(data, grid, step, origin, deep, false):
+				continue
 			var mi: MeshInstance3D = MeshInstance3D.new()
 			mi.mesh = _shared.terrain_mesh(tier)
 			mi.material_override = ground_mat
@@ -216,19 +263,51 @@ func _build_sectors() -> void:
 	var aabb_w: AABB = AABB(Vector3(-s / 2.0, -1.0, -s / 2.0), Vector3(s, 2.0, s))
 	var nx: int = ceili((rect.size.x + ew + ee) / s)
 	var nz: int = ceili((rect.size.y + WATER_MARGIN * 2.0) / s)
+	var north := rect.position.y == 0.0
+	var south := rect.end.y == Hd2dSeaChunkSource.WORLD_H
+	if north or south:
+		ground_mat.set_shader_parameter("world_width", float(Hd2dSeaChunkSource.WORLD_W))
+		water_mat.set_shader_parameter("polar_height", float(Hd2dSeaChunkSource.WORLD_H))
+		_build_polar_ice(wh, north)
 	for sz: int in nz:
+		var z := sz * s - WATER_MARGIN
+		if (north and z + s <= 0.0) or (south and z >= rect.size.y):
+			continue
 		for sx: int in nx:
 			var cx: float = -ew + sx * s + s / 2.0
 			if ee == 0.0 and cx + s / 2.0 > rect.size.x + 0.01:
 				continue  # 接缝一侧不越界，免得与另一块的海面重叠
+			var origin: Vector2i = Vector2i(sx * s - ew, z)
+			if _hidden_sector(data, grid, step, origin, inland, true):
+				continue
 			var wmi: MeshInstance3D = MeshInstance3D.new()
 			wmi.mesh = _shared.water_mesh(tier)
 			wmi.material_override = water_mat
-			wmi.position = Vector3(cx, -0.02, -WATER_MARGIN + sz * s + s / 2.0)
+			wmi.position = Vector3(cx, -0.02, z + s / 2.0)
 			wmi.custom_aabb = aabb_w
 			wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			wh.add_child(wmi)
 			_water.append(wmi)
+
+
+## 极行外侧的水面扇区换成一张静态面片。沿用区块宽度和世界位置，环缝两侧各止于本边。
+func _build_polar_ice(holder: Node3D, north: bool) -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(rect.size.x, ICE_MARGIN)
+	var ice := MeshInstance3D.new()
+	ice.name = "PolarIce"
+	ice.mesh = plane
+	ice.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ice.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	var z := -ICE_MARGIN * 0.5 if north else rect.size.y + ICE_MARGIN * 0.5
+	# 与两极最外一行浮冰的高度对齐，保持拼接处静止。
+	ice.position = Vector3(rect.size.x * 0.5, 0.035, z)
+	var mat := ShaderMaterial.new()
+	mat.shader = ICE_SHADER
+	mat.set_shader_parameter("world_width", float(Hd2dSeaChunkSource.WORLD_W))
+	mat.set_shader_parameter("pole", 0.0 if north else float(Hd2dSeaChunkSource.WORLD_H))
+	ice.material_override = mat
+	holder.add_child(ice)
 
 
 func _build_trees(groups: Array) -> void:
@@ -241,7 +320,7 @@ func _build_trees(groups: Array) -> void:
 		_tree_c.append(g["c"])
 		var mesh_name: String = g["mesh"]
 		var mesh: Mesh = _shared.tree_mesh(mesh_name)
-		var proxy: Mesh = _shared.tree_shadow_mesh(mesh_name)
+		var proxy: Mesh = null if _shared.quality.mobile else _shared.tree_shadow_mesh(mesh_name)
 		var secs: Dictionary = g["sectors"]
 		for sk: Vector2i in secs:
 			if not _tree_secs.has(sk):
@@ -257,9 +336,11 @@ func _build_trees(groups: Array) -> void:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				holder.add_child(mmi)
 				mmis.append(mmi)
+				if proxy == null:
+					continue
 				var caster: MultiMeshInstance3D = _tree_mmi(proxy)
 				caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-				caster.visible = Hd2dSeaQuality.TREE_SHADOW[tier]
+				caster.visible = _shared.quality.tree_shadow[tier]
 				holder.add_child(caster)
 				shadows.append(caster)
 			data.append(secs[sk])
@@ -396,6 +477,33 @@ func _sample_corners(img: Image, hrange: Vector2) -> void:
 	_corner_width = columns
 
 
+## 只有航海地形管理器绑定环形图。海战独立搭建地面，继续使用带分区、坡度的原材质。
+func bind_clipmap(texture: Texture2D, rate: int, offset: Vector2i) -> void:
+	if mobile_mat == null:
+		bake_mat = _ground_variant(BAKE_SHADER)
+		mobile_mat = _ground_variant(MOBILE_SHADER)
+		for mesh: MeshInstance3D in _terrain:
+			mesh.material_override = mobile_mat
+	bake_mat.set_shader_parameter(&"segments", float(_shared.quality.terrain_segments[tier]))
+	bake_mat.set_shader_parameter(&"density", float(rate))
+	bake_mat.set_shader_parameter(&"tile_off", position)
+	mobile_mat.set_shader_parameter(&"tile_off", position)
+	mobile_mat.set_shader_parameter(&"clipmap", texture)
+	mobile_mat.set_shader_parameter(&"density", float(rate))
+	mobile_mat.set_shader_parameter(&"ring_offset", Vector2(offset))
+
+
+func _ground_variant(shader: Shader) -> ShaderMaterial:
+	var result := ShaderMaterial.new()
+	result.shader = shader
+	for uniform: Dictionary in shader.get_shader_uniform_list():
+		var key := StringName(str(uniform.name))
+		var value: Variant = ground_mat.get_shader_parameter(key)
+		if value != null:
+			result.set_shader_parameter(key, value)
+	return result
+
+
 ## 东西向环绕：整块平移，使核心左上角落在 core_x；材质的 tile_off 一起改
 func place_at_core(core_x: float) -> void:
 	var dx: float = core_x - core.position.x
@@ -427,7 +535,7 @@ func set_tier(t: int) -> void:
 		for mmi: MultiMeshInstance3D in e["mmi"]:
 			mmi.multimesh.instance_count = 0
 		for caster: MultiMeshInstance3D in e["shadow"]:
-			caster.visible = Hd2dSeaQuality.TREE_SHADOW[tier]
+			caster.visible = _shared.quality.tree_shadow[tier]
 			caster.multimesh.instance_count = 0
 		e["up"] = false
 	for mmi: MultiMeshInstance3D in _peaks:
@@ -440,6 +548,8 @@ func set_tier(t: int) -> void:
 func set_lamps(
 	points: Array[Vector3], focus: Vector3, color: Color, energy: float, reach: float
 ) -> int:
+	if _shared != null and _shared.quality.mobile:
+		return 0
 	var area: Rect2 = Rect2(Vector2(global_position.x, global_position.z), rect.size).grow(reach)
 	var near: Array[Vector3] = []
 	for point: Vector3 in points:
@@ -478,13 +588,13 @@ func set_lamps(
 
 func _apply_tier_params() -> void:
 	ground_mat.set_shader_parameter("canopy_lit", Hd2dSeaQuality.CANOPY_LIT[tier])
-	water_mat.set_shader_parameter("detail", Hd2dSeaQuality.WATER_DETAIL[tier])
+	water_mat.set_shader_parameter("detail", _shared.quality.water_detail[tier])
 
 
 func _peak_shadow() -> GeometryInstance3D.ShadowCastingSetting:
 	return (
 		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if tier >= Hd2dSeaQuality.MEDIUM
+		if not _shared.quality.mobile and tier >= Hd2dSeaQuality.MEDIUM
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	)
 
@@ -493,9 +603,11 @@ func _peak_shadow() -> GeometryInstance3D.ShadowCastingSetting:
 
 
 ## 焦点（世界格）半径内、还没上传的树扇区
-func tree_sectors_wanted(focus: Vector2) -> Array[Vector2i]:
+func tree_sectors_wanted(focus: Vector2, half_width: float = 17.0) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	var r: float = Hd2dSeaQuality.TREE_RADIUS[tier]
+	if _tree_secs.is_empty():
+		return out
+	var r: float = _shared.quality.upload_radius(tier, half_width)
 	var l: Vector2 = focus - rect.position
 	for sk: Vector2i in _tree_secs:
 		if not _tree_secs[sk]["up"] and _sector_dist(sk, l) < r:
@@ -507,8 +619,10 @@ func tree_sectors_wanted(focus: Vector2) -> Array[Vector2i]:
 
 
 ## 焦点半径（加 16 格回差）以外、已上传的树扇区：释放实例数据，不占显存
-func release_far_trees(focus: Vector2) -> void:
-	var r: float = Hd2dSeaQuality.TREE_RADIUS[tier] + 16.0
+func release_far_trees(focus: Vector2, half_width: float = 17.0) -> void:
+	if _tree_secs.is_empty():
+		return
+	var r: float = _shared.quality.upload_radius(tier, half_width) + 16.0
 	var l: Vector2 = focus - rect.position
 	for sk: Vector2i in _tree_secs:
 		var e: Dictionary = _tree_secs[sk]
@@ -525,6 +639,10 @@ func _sector_dist(sk: Vector2i, l: Vector2) -> float:
 	var c: Vector2 = Vector2(
 		clampf(l.x, sk.x * s, sk.x * s + s), clampf(l.y, sk.y * s, sk.y * s + s)
 	)
+	# 最远档画面四角在 44 格圆外，按方形包围，避免横移时边角才长出树。
+	if _shared.quality.mobile:
+		var delta: Vector2 = (c - l).abs()
+		return maxf(delta.x, delta.y)
 	return c.distance_to(l)
 
 
@@ -538,7 +656,7 @@ func decode_trees(sk: Vector2i) -> Array[PackedFloat32Array]:
 	var e: Dictionary = _tree_secs[sk]
 	var w: float = rect.size.x / 65535.0
 	var h: float = rect.size.y / 65535.0
-	var keep_ratio: float = Hd2dSeaQuality.TREE_KEEP[tier]
+	var keep_ratio: float = _shared.quality.tree_keep[tier]
 	var keep: int = roundi(keep_ratio * 32.0)
 	var sectors: Array = e["data"]
 	for i: int in sectors.size():
@@ -611,9 +729,10 @@ func decode_trees(sk: Vector2i) -> Array[PackedFloat32Array]:
 ## 把解码好的实例数据交给 MultiMesh（主线程，或块还没挂上场景树时的后台线程）
 func apply_trees(sk: Vector2i, bufs: Array[PackedFloat32Array]) -> void:
 	var e: Dictionary = _tree_secs[sk]
-	for i: int in bufs.size():
-		for list: String in ["mmi", "shadow"]:
-			var mmi: MultiMeshInstance3D = e[list][i]
+	for list: String in ["mmi", "shadow"]:
+		var instances: Array = e[list]
+		for i: int in instances.size():
+			var mmi: MultiMeshInstance3D = instances[i]
 			var mm: MultiMesh = mmi.multimesh
 			mm.instance_count = bufs[i].size() / 16
 			if mm.instance_count > 0:
@@ -622,8 +741,8 @@ func apply_trees(sk: Vector2i, bufs: Array[PackedFloat32Array]) -> void:
 
 
 ## 同步上传焦点半径内还没上传的树扇区（build 里在后台线程用）
-func upload_trees_near(focus: Vector2) -> void:
-	for sk: Vector2i in tree_sectors_wanted(focus):
+func upload_trees_near(focus: Vector2, half_width: float = 17.0) -> void:
+	for sk: Vector2i in tree_sectors_wanted(focus, half_width):
 		apply_trees(sk, decode_trees(sk))
 
 
@@ -666,8 +785,10 @@ func vram_bytes() -> int:
 					}
 					. get(it.get_format(), 4)
 				)
-				n += it.get_width() * it.get_height() * bpp
-	n += tree_instances() * 64 * 2  # 树与投影替身各一份实例数据
+				var size: int = it.get_width() * it.get_height() * bpp
+				n += size + (size / 3 if k in MIP_COLORS else 0)
+	if not _tree_secs.is_empty():
+		n += tree_instances() * 64 * (1 if _shared.quality.mobile else 2)  # 桌面端另有投影替身
 	for mmi: MultiMeshInstance3D in _peaks:
 		n += mmi.multimesh.instance_count * 48
 	return n

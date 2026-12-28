@@ -35,7 +35,7 @@ static func spec(kind: StringName, rows: Array, comment: TextRef = null) -> Info
 	return card
 
 
-## 事业运：航海水平、战斗水平差多少经验；爵位差多少名声或“名声已够”，海盗与爵位越表不出这一行。
+## 事业运：航海水平、战斗水平差多少经验；爵位差多少名声或“名声已够”，满爵单列提示，海盗不出这一行。
 static func career(reading: Dictionary) -> InfoCardSpec:
 	var nav_gap: int = reading["nav_gap"]
 	var battle_gap: int = reading["battle_gap"]
@@ -44,7 +44,9 @@ static func career(reading: Dictionary) -> InfoCardSpec:
 		[_name("battle"), TextRef.ui("fortune.card.exp_gap", [battle_gap])]
 	]
 	var fame_message: int = reading["fame_message"]
-	if fame_message == FAME_GAP:
+	if reading.get("max_rank", false):
+		rows.append([_name("rank"), TextRef.ui("fortune.card.max_rank")])
+	elif fame_message == FAME_GAP:
 		var fame_gap: int = reading["fame_gap"]
 		rows.append([_name("rank"), TextRef.ui("fortune.card.fame_gap", [fame_gap])])
 	elif fame_message == FAME_ENOUGH:

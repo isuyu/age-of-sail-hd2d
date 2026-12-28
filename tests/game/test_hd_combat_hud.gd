@@ -77,7 +77,8 @@ func test_battle_hud_layout_follows_design_rects() -> void:
 	assert_eq(hud.command_panel.size.y, 473.0, "面板高 = 86 + 行数 × 73 + 22")
 	assert_eq(hud.top_bar.size, Vector2(1920 - PreferenceGear.slot_width(), 56), "右上角让给偏好齿轮")
 	assert_eq(hud.buttons[0].custom_minimum_size.y, 71.0, "行距 73，行高 71")
-	assert_eq(hud.rects().size(), 4)
+	assert_eq(hud.rects().size(), 5)
+	assert_has(hud.rects(), hud.minimap.get_global_rect(), "偏好入口也应避开小地图")
 
 
 func test_battle_hud_command_goes_back_once_and_stops_waiting() -> void:

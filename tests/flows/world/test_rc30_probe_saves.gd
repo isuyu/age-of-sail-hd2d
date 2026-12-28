@@ -3,7 +3,7 @@
 # （与游戏读档同一校验），读回的状态装进新会话后断言：恢复点在海上、港口已知、近窗内没有别的舰队、没有异常天气，
 # 粮水够；站在原地发一次“靠港”（VoyageService.port_call，确认答“是”）就进了该港。
 # 存档字节写到 user://rc30_probe_saves/<种类>/slot_10.json（服务器作业另写进 _logs），并打印绝对路径与
-# SHA-256，供拷到 D:\nk2-rc。
+# SHA-256，供本地核对。
 extends GutTest
 
 const SLOT: String = "slot_10"

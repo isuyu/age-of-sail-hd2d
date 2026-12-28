@@ -1103,7 +1103,7 @@ func _crew_allot(ctx: FlowContext, uid: int) -> int:
 	return crew + give
 
 
-## 港务所出港：同 PortFlow.visit 先跑剧情钩子，再进港务所补给、确认出港（HarborSailFlow 调 VoyageService.depart）。
+## 港务所出港：同 PortFlow.visit 先跑剧情钩子，再进港务所补给、确认出港。
 func _depart() -> FlowResult:
 	var ctx: FlowContext = _ctx()
 	var port: int = ctx.state.world.current_port_id
@@ -1118,6 +1118,9 @@ func _depart() -> FlowResult:
 	_begin_supply()
 	var result: FlowResult = await visit.call(port, 3)
 	_end_supply()
+	# 路线驱动只调用 default_facility，需补上 PortFlow.visit 收到出港确认后的离港步骤。
+	if result.data.get("resume_voyage", false) and _ctx() == ctx:
+		await ctx.services.voyage.depart(ctx, port)
 	action.call(
 		{
 			"op": "depart",

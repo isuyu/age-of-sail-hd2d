@@ -51,6 +51,11 @@ static func card(
 	body.add_child(buttons)
 	var yes_button: Button = HdWidgets.button(buttons, art, yes, &"primary", k, BUTTON)
 	var no_button: Button = HdWidgets.button(buttons, art, no, &"secondary", k, BUTTON)
+	if UiScale.mobile_layout:
+		for button: Button in [yes_button, no_button]:
+			button.custom_minimum_size.y = maxf(
+				button.custom_minimum_size.y, ceilf(44 * UiScale.device_factor)
+			)
 	return [box, yes_button, no_button]
 
 
@@ -78,6 +83,10 @@ static func system(
 		choice.text = caption
 		choice.focus_mode = Control.FOCUS_ALL
 		choice.custom_minimum_size = BUTTON * k
+		if UiScale.mobile_layout:
+			choice.custom_minimum_size.y = maxf(
+				choice.custom_minimum_size.y, ceilf(44 * UiScale.device_factor)
+			)
 		# 系统框的“是／否”与羊皮纸卡同一字号下限。
 		choice.add_theme_font_size_override(&"font_size", TextFit.font_size(28, k))
 		buttons.add_child(choice)

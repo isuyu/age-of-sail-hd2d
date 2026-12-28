@@ -6,6 +6,7 @@ extends GutTest
 
 const COMMON: String = "res://game/views/hd2d/common/"
 ## 人物公告板的顶点段（人物材质与被挡时的剪影共用）。
+const SURFACE_INCLUDE: String = COMMON + "hd2d_character_surface.gdshaderinc"
 const BILLBOARD_INCLUDE: String = COMMON + "hd2d_character_billboard.gdshaderinc"
 
 
@@ -13,6 +14,19 @@ func _texture() -> Texture2D:
 	var image: Image = Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	image.fill(Color.WHITE)
 	return ImageTexture.create_from_image(image)
+
+
+func test_npc_stencil_excludes_only_visible_npc_pixels_from_hero_xray() -> void:
+	var npc: Hd2dCharacter = Hd2dCharacter.new()
+	autofree(npc)
+	npc.setup(null, "hd2d:npc:test:walker", _texture())
+	npc.dress({})
+	var shader: Shader = npc.sprite_material.shader
+	assert_true(shader.code.contains("stencil_mode write, 1;"))
+	assert_true(Hd2dCharacter.SPRITE_SHADER.code.contains("stencil_mode write, 0;"))
+	assert_true(Hd2dCharacter.XRAY_SHADER.code.contains("stencil_mode read, compare_not_equal, 1;"))
+	for surface: Shader in [shader, Hd2dCharacter.SPRITE_SHADER]:
+		assert_true(surface.code.contains(SURFACE_INCLUDE), "主角和 NPC 共用裁切与公告板")
 
 
 func test_dress_uses_character_material_and_contact_shadow() -> void:
@@ -202,7 +216,7 @@ func test_pixel_aa_and_snap_on_by_default() -> void:
 	snap = character.sprite_material.get_shader_parameter("pixel_snap")
 	assert_false(aa, "可由场景描述关掉（对比用）")
 	assert_false(snap)
-	var source: String = Hd2dCharacter.SPRITE_SHADER.code
+	var source: String = PackFiles.read_text(SURFACE_INCLUDE)
 	assert_true(source.contains("filter_linear;"), "抗锯齿取样要线性过滤，过渡宽度由 fwidth 定")
 	assert_true(source.contains("fwidth(coord)"))
 	# run22 实测：写 alpha to coverage 的两项会让人物半透明、透明行出现点状黑线。无头 GUT 不出图，
@@ -210,7 +224,7 @@ func test_pixel_aa_and_snap_on_by_default() -> void:
 	assert_false(source.contains("ALPHA_ANTIALIASING_EDGE"), "不用 alpha to coverage")
 	assert_false(source.contains("ALPHA_TEXTURE_COORDINATE"))
 	assert_true(source.contains("ALPHA = texel.a * COLOR.a;"), "关掉 pixel_aa 时 alpha 照样取贴图")
-	assert_true(Hd2dCharacter.SPRITE_SHADER.code.contains(BILLBOARD_INCLUDE), "顶点段与剪影共用 include")
+	assert_true(source.contains(BILLBOARD_INCLUDE), "顶点段与剪影共用 include")
 	source = _billboard_source()
 	assert_true(source.contains("if (!shadow_pass && pixel_snap) {"), "原点对齐只在主绘制、开关打开时做")
 	assert_true(source.contains("round(pixel) - pixel"), "原点投到屏幕后取整到像素")

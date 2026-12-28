@@ -7,8 +7,8 @@ extends RefCounted
 ## 每港商业、工业各自累计投资上限（中文2A2B6、31AD0）。
 const INVEST_LIMIT: int = 50000
 
-# MOD10 CB4 中文战利品扫描（MAIN.EXE 15749），库存固定20槽。
-const BATTLE_ITEM_SLOTS: int = 20
+# 会话接入后与偏好共用同一份运行期规则；单独构造服务时沿用原版。
+var extended: FlowContext.ExtendedRules = FlowContext.ExtendedRules.new()
 
 var _state: GameState
 var _data: GameData
@@ -55,17 +55,32 @@ func remove_first_carried_item(item_id: int) -> bool:
 	return true
 
 
-## #162：中文2F4AC..2F4D7/2F571，20槽中最后一个FF；不压缩、不抽随机。
+func bag_capacity() -> int:
+	return InventoryRules.max_slots(extended.item_bag_200)
+
+
+func bag_full() -> bool:
+	return InventoryRules.empty_slot(_state.party.item_ids, bag_capacity()) < 0
+
+
+## 仅成功写入时扩容，新槽必须填 -1（0 是合法物品）。
+func _store_item(item_id: int, last: bool) -> int:
+	var bag: Array[int] = _state.party.item_ids
+	var target: int = InventoryRules.empty_slot(bag, bag_capacity(), last)
+	if target >= 0:
+		while bag.size() <= target:
+			bag.append(-1)
+		bag[target] = item_id
+	return target
+
+
+## #162：中文2F4AC..2F4D7/2F571，最后一个FF；不压缩、不抽随机。
 func grant_carried_item_last_empty(item_id: int) -> bool:
 	if not _data.has_id(&"items", item_id):
 		return false
-	var target: int = -1
-	for slot: int in mini(20, _state.party.item_ids.size()):
-		if _state.party.item_ids[slot] == -1:
-			target = slot
+	var target: int = _store_item(item_id, true)
 	if target < 0:
 		return false
-	_state.party.item_ids[target] = item_id
 	# A3：王宫证书卡与“获得 ××”短讯用；只通知，不改判定。
 	_events.emit(&"economy.item_granted", {"item_id": item_id, "slot": target})
 	return true
@@ -78,11 +93,7 @@ func add_battle_item(item_id: int) -> bool:
 			_warned[&"economy.battle_item_invalid"] = true
 			Diagnostics.warn(&"economy.battle_item_invalid")
 		return false
-	for slot: int in mini(BATTLE_ITEM_SLOTS, _state.party.item_ids.size()):
-		if _state.party.item_ids[slot] < 0:
-			_state.party.item_ids[slot] = item_id
-			return true
-	return false
+	return _store_item(item_id, false) >= 0
 
 
 ## MOD08 treasure：首个原版宝图编号与宝物差F6才原位替换；无匹配不增添物品。
@@ -674,7 +685,12 @@ func apply_world_port(port_id: int, values: Dictionary) -> bool:
 
 ## #84 中文1CB29..1CBE8：K10算利息，K08有界提交，不改变现金/重编码余数。
 func apply_world_bank(hundreds: int, remainder: int) -> bool:
-	if hundreds < -32768 or hundreds > 32767 or remainder < 0 or remainder > 255:
+	if (
+		hundreds < -32768
+		or hundreds > IntOps.div_trunc(BankRules.DEPOSIT_CAP, 100)
+		or remainder < 0
+		or remainder > 255
+	):
 		warn_unwired(&"economy.world_bank_rejected")
 		return false
 	_state.player.bank_hundreds = hundreds
@@ -682,8 +698,9 @@ func apply_world_bank(hundreds: int, remainder: int) -> bool:
 	return true
 
 
-## 中文1CAA8..1CB29：换季后清20槽中23h..28h；其他物品不动，不取随机。
+## 中文1CAA8..1CB29：换季后清除全部随身槽（含扩展槽）中的原版 23h..28h；其他物品不动，不取随机。
 func expire_world_permits() -> void:
+	var nations: Array[int] = []
 	for slot: int in _state.party.item_ids.size():
 		var identifier: int = _state.party.item_ids[slot]
 		var key: String = _data.key_of(&"items", identifier)
@@ -692,6 +709,11 @@ func expire_world_permits() -> void:
 		var ordinal: int = key.trim_prefix("original:item:").to_int()
 		if ordinal >= 0x23 and ordinal <= 0x28:
 			_state.party.item_ids[slot] = -1
+			var nation: int = ordinal - 0x23
+			if not nations.has(nation):
+				nations.append(nation)
+	if not nations.is_empty():
+		_events.emit(&"economy.permits_expired", {"nations": nations})
 
 
 ## 中文1E8FC..1E917：中文+11h是investigation_days，不使用英文+0Eh(port_id)。
@@ -786,17 +808,17 @@ func facility_session(kind: StringName, port_id: int) -> FacilitySession:
 	return _facility
 
 
-## 中文2ECFB：每港三普通商品，tick6..11秘密品，FF过滤且不减库存。
+## FB1 #6：秘密时段只加售，保留本港常规品顺序。过滤空槽、无效与重复商品，不减库存。
 func item_shop_offers(port_id: int) -> Array[int]:
 	var result: Array[int] = []
 	var port: PortState = _state.port(port_id)
 	if port == null:
 		return result
 	var candidates: Array[int] = port.shop_item_ids.duplicate()
-	if _state.calendar.tick >= 6 and _state.calendar.tick < 12:
-		candidates = [port.secret_item_id]
+	if FacilityRules.shop_secret_hours(_state.calendar.tick):
+		candidates.append(port.secret_item_id)
 	for identifier: int in candidates:
-		if identifier >= 0 and _data.has_id(&"items", identifier):
+		if identifier >= 0 and identifier not in result and _data.has_id(&"items", identifier):
 			result.append(identifier)
 	return result
 
@@ -821,7 +843,7 @@ func item_purchase_failure(identifier: int) -> StringName:
 	var definition: ItemDef = _data.item(identifier)
 	if definition == null:
 		return &"missing"
-	if not _state.party.item_ids.has(-1):
+	if bag_full():
 		return &"full"
 	if definition.category < 7 and _state.party.item_ids.has(identifier):
 		return &"duplicate"

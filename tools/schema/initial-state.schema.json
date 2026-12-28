@@ -880,7 +880,7 @@
             "minimum": -1,
             "type": "integer"
           },
-          "maxItems": 20,
+          "maxItems": 200,
           "minItems": 20,
           "type": "array"
         },
@@ -1220,7 +1220,7 @@
       "additionalProperties": false,
       "properties": {
         "bank_hundreds": {
-          "maximum": 32767,
+          "maximum": 100000,
           "minimum": -32768,
           "type": "integer"
         },

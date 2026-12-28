@@ -31,7 +31,7 @@ var terrain: BattleTerrain
 var grid: BattleGrid
 var unit_layer: BattleUnitLayer
 var fx: BattleFxPlayer
-## 画面一角的风向标（COMBAT-7）：HD 面板下在我方舰栏上方，否则在画面右下角。
+var inspection: BattleInspection
 var wind_vane: BattleWindVane
 ## 视窗外敌舰的方位箭头（RC-227）。
 var bearings: BattleBearingArrows
@@ -232,7 +232,7 @@ func _ship_scale() -> Dictionary:
 
 
 func refresh() -> void:
-	if session == null or session.ctx == null or board == null:
+	if not _active or session == null or session.ctx == null or board == null:
 		return
 	var started: int = FrameLog.begin()
 	_refresh_now()
@@ -264,23 +264,24 @@ func _refresh_now() -> void:
 		_show_bearings()
 		return
 	panels.layout()
-	panels.set_info(_ship_info())
+	panels.set_info(BattleHudFeed.ship_info(self))
 	_show_bearings()
 
 
-## 风向标：HD 面板下贴在我方舰栏上方，否则在画面右下角；指针按规则风向经镜头投到画面的方向。
+## HD 风向标由左上海图布局。
 func _show_wind(battle: BattleState) -> void:
 	var k: float = UiScale.factor / 1.5
-	if hud != null and is_instance_valid(hud) and hud.own_panel != null:
-		wind_vane.place_above(hud.own_panel.get_global_rect(), k)
-	else:
+	if hud == null:
 		wind_vane.place_in_corner(Rect2(board.position, board.size), k)
 	var center: Vector3 = projection.center(battle.viewport.get_center())
 	wind_vane.show_wind(battle.wind_direction, battle.wind_strength, board.stage.camera(), center)
 
 
-## 方位箭头：方向按镜头把格投到屏幕后取；画面区域内贴边，避开面板和风向标。
 func _show_bearings() -> void:
+	if not _hibernating and inspection != null:
+		inspection.update_frame()
+		if inspection.available():
+			return
 	if _hibernating or _offscreen.is_empty():
 		bearings.clear()
 		return
@@ -288,9 +289,9 @@ func _show_bearings() -> void:
 	for cell: Vector2i in _offscreen:
 		targets.append(cell_screen_position(cell))
 	var keepouts: Array[Rect2] = [wind_vane.get_global_rect()]
-	if hud != null and is_instance_valid(hud):
-		keepouts.append_array(hud.arrow_keepouts())
-	var anchor: Vector2 = cell_screen_position(_shown_view.get_center())
+	if hud != null:
+		keepouts = hud.arrow_keepouts()
+	var anchor := cell_screen_position(_shown_view.get_center())
 	bearings.show_targets(anchor, targets, board.get_global_rect(), keepouts, UiScale.factor / 1.5)
 
 
@@ -308,33 +309,7 @@ func _layout_board() -> void:
 	)
 
 
-## 右栏舰船信息：正在下令的船在前（▶），其后为己方其余船只；数值与 classic 状态行相同。
-func _ship_info() -> String:
-	var lines: Array[String] = []
-	var combat: CombatService = session.ctx.services.combat
-	var selected: BattleUnit = combat.get_battle_unit(_selected_uid) if _selected_uid >= 0 else null
-	if selected != null:
-		lines.append("▶ " + _unit_line(selected))
-	if _battle != null:
-		for side: BattleSide in _battle.sides:
-			if not side.is_player:
-				continue
-			for unit: BattleUnit in side.units:
-				if unit != selected and unit.durability > 0:
-					lines.append(_unit_line(unit))
-	return "\n".join(lines)
-
-
-func _unit_line(unit: BattleUnit) -> String:
-	return overlay.label(
-		TextRef.ui(
-			"battle.unit_status",
-			[_ship_name(unit.ship_uid), unit.durability, unit.crew, unit.ammunition]
-		)
-	)
-
-
-## 只画 core 判定可见的单位（§4）；镜头对准 core 的逻辑视窗中心。
+## 选格仍用逻辑视窗内的 units，根指令时单独扩展船模层。
 func _show_units(
 	visible: Array[BattleUnit], battle: BattleState, offscreen: Array[Vector2i]
 ) -> void:
@@ -343,7 +318,9 @@ func _show_units(
 	_shown_view = battle.viewport
 	unit_layer.animation_speed = animation_speed
 	fx.animation_speed = animation_speed
-	unit_layer.show_units(units, _looks(visible, battle))
+	var drawn := inspection.ships(visible) if inspection != null else visible
+	unit_layer.show_units(drawn, _looks(drawn, battle))
+	unit_layer.actor = _selected_uid if inspection != null and inspection.available() else -1
 	fx.update_damage()
 	var view: Rect2i = battle.viewport
 	grid.set_view(view)
@@ -418,6 +395,7 @@ func request_input(spec: BattleInputSpec) -> BattleCommand:
 		if spec.id == &"combat.move":
 			_clicks.show(self)
 		result = await answered
+		inspection.finish()
 		_retreat.note_command(result, spec.unit_uid, _hud_menu)
 		_spec = null
 		_hud_menu = null
@@ -463,7 +441,10 @@ func _mark_input(spec: BattleInputSpec) -> void:
 		_preview = Vector2i(-1, -1)
 		unit_layer.clear_previews()
 		_clicks.reset()
-		grid.set_cursor(unit.position if unit != null else Vector2i(-1, -1))
+		# 根层白环已标出当前船，保留格光标给选格和转向。
+		grid.set_cursor(
+			unit.position if unit != null and unit_layer.actor < 0 else Vector2i(-1, -1)
+		)
 		return
 	_clicks.show(self)
 
@@ -689,11 +670,18 @@ func on_event(event: GameEvent) -> void:
 		String(event.type).begins_with("combat.")
 		and not String(event.type).begins_with("combat.duel_")
 	):
-		_queue.append(
-			BattleFrame.capture(
-				session.ctx.services.combat as CombatService, event, _terrain_classes
-			)
-		)
+		var combat: CombatService = session.ctx.services.combat
+		var frame := BattleFrame.capture(combat, event, _terrain_classes)
+		if hud != null:
+			frame.set_meta(&"contacts", combat.list_all_active_units())
+		_queue.append(frame)
+
+
+func show_frame(frame: BattleFrame) -> void:
+	if hud != null and frame.has_meta(&"contacts"):
+		hud.minimap.contacts = frame.get_meta(&"contacts")
+	_show_units(frame.units, frame.battle, frame.offscreen_enemies)
+	_show_bearings()
 
 
 ## 宿主转来的 audio.sfx / audio.sfx_clear：接管则排进播放队列，返回 true（见 BattleSfxCues）。
@@ -724,8 +712,7 @@ func _play_event(frame: BattleFrame) -> void:
 	elif event.type == &"combat.moved":
 		unit_layer.hold(_int(event.data, "id"))
 	if frame.battle != null:
-		_show_units(frame.units, frame.battle, frame.offscreen_enemies)
-		_show_bearings()
+		show_frame(frame)
 	if event.type == &"combat.move_preview":
 		_clicks.on_preview(event.data)
 		var point: Vector2i = event.data.get("point", Vector2i(-1, -1))
@@ -786,6 +773,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	board.consume_pointer(event)
 	if overlay.paused or not is_menu_waiting():
+		return
+	if inspection != null and inspection.available():
+		inspection.pointer(event)
 		return
 	var moving: bool = _spec != null and _spec.id == &"combat.move"
 	if event is InputEventMouseMotion:
@@ -924,6 +914,8 @@ func _apply_light() -> void:
 ## HD 皮肤：挂上海战面板（ui-hd2d.md §6.8），隐藏旧面板与右栏、铺满整屏，指令接到 _selected，立刻发一次状态。
 func attach_hud(value: HdBattleHud) -> void:
 	hud = value
+	inspection = BattleInspection.new()
+	inspection.attach(self)
 	hud.command.connect(_selected)
 	hud.flush_pending = flush_hud
 	hud.paused = overlay.paused

@@ -21593,7 +21593,7 @@
   "format_version": 1,
   "generator": "tools/story/reachability.py",
   "inputs": {
-    "events/index.json": "c24d0721d7d95cc7cc38324f64a495882bd20cf23dc083898833372d47f78c8e",
+    "events/index.json": "a03ca19347e41c581e43cef44e9c5ff5e25f637147be57b45dbb3d5299635362",
     "events/snr0.json": "f6661f4e0b45a61f95988aff1e75932b0ccdc012f35c9fb15b91afd60e4b537d",
     "events/snr1.json": "995bafd43c2810089c0d107c7fe00d6b803d18b4d89ddb5dc1ca35c3e421d940",
     "events/snr2.json": "62ae991cf6d6f038ab64cd38374d046942d341199c2e6476efbc49d10d79106a",

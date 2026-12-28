@@ -3,7 +3,7 @@ class_name FacilityView
 extends Control
 signal settings_requested
 
-## 图块组 3 按文化区细分店员的三个区（殖民地 ID 方案 C）。
+const UnifiedDialogueDock = preload("res://game/ui/facility/unified_dialogue_dock.gd")
 const COLONY_REGIONS: Array[StringName] = [&"americas", &"africa", &"southeast_asia"]
 ## HD 名称卡片压进对话框上沿的深度（1080p 设计像素）：只压住边框，不碰正文。
 const PLATE_OVERLAP: float = 16.0
@@ -21,7 +21,7 @@ const TOP_BAR: Rect2 = Rect2(16, 16, 1888, 72)
 var background: TextureRect
 var clerk: TextureRect
 var status: PanelContainer
-var dialogue: PanelContainer
+var dialogue: UnifiedDialogueDock
 ## RC-210：当前对话页的标识（组合根注入 GameTextBox.page_token）。立绘关掉时那句话常还留在框里
 ## （旅馆闲聊选到船队里的人，说完回名单），名牌先留着原说话人，等换页或收页再退回设施称呼。
 var page_token: Callable = func() -> int: return 0
@@ -211,14 +211,15 @@ func _ready() -> void:
 	add_child(settings_button)
 	_settings_icon = _picture(settings_button, false)
 	_settings_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	dialogue = PanelContainer.new()
+	dialogue = UnifiedDialogueDock.new()
+	dialogue.name = "UnifiedDialogueDock"
 	dialogue.visibility_changed.connect(_place_hints)
 	# D2：HD 下没有台词时整个对话框收起，名牌跟着收起，不单独浮着。
 	dialogue.visibility_changed.connect(_sync_nameplate)
 	dialogue.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dialogue)
 	line = _label(self)
-	line.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# 名牌与对白框有意叠压16px，需盖在独立文字宿主的CanvasLayer上方。
 	_name_layer = CanvasLayer.new()
@@ -337,12 +338,8 @@ func open_facility(
 	clerk.self_modulate = light_tint
 	barmaid.self_modulate = light_tint
 	if heading_caption.is_empty():
-		heading_caption = (
-			heading_formatter.call(
-				TextRef.ui("facility.status.heading", [port_title, facility_title])
-			)
-			if heading_formatter.is_valid()
-			else facility_title
+		heading_caption = FacilityChrome._port_heading(
+			port_title, facility_title, heading_formatter
 		)
 	heading.text = heading_caption
 	date_label.text = date
@@ -367,6 +364,8 @@ func close_facility() -> void:
 	if _selection.is_empty() and not visible:
 		return
 	hide()
+	if UiScale.mobile_layout and _art != null:
+		_art._trim_facilities(background.texture)
 	_selection = ""
 	background.texture = null
 	clerk.texture = null
@@ -381,7 +380,6 @@ func close_facility() -> void:
 	_show_barmaid(false)
 
 
-## 宿主给出台词与正文框同一套主题、墨色；空串表示框内无字。
 ## 文字区按正文框主题的内边距铺在对话框上（框底由对话框自己画，这里只取边距）。
 ## 女侍出现时老板压暗（facilities.md §5.2）；没有女侍立绘时老板照常。
 func _show_barmaid(shown: bool) -> void:
@@ -427,7 +425,7 @@ func _palace_figure(art: ArtResolver, tileset: int, port_key: StringName) -> Str
 	return minister if indexed(art, minister) else &""
 
 
-## RC-351：PalaceAudience 推近谒见时换国王、拉回王宫根菜单时换回大臣；立绘与像章随之更新。
+## RC-351：君主开口时换国王，关窗或回根菜单时换回大臣；立绘与像章随之更新。
 func _set_palace_audience(on: bool) -> void:
 	if on == palace_audience:
 		return
@@ -592,10 +590,15 @@ func show_ship(value: int, menu_id: StringName) -> void:
 
 
 func _refresh_line() -> void:
-	line.text = _spoken
+	line.text = _spoken.strip_edges()
 	line.position = dialogue.position
 	line.size = dialogue.size
-	line.visible = dialogue.visible and not line.text.is_empty() and covers.is_empty()
+	line.visible = (
+		dialogue.visible
+		and not dialogue.choosing()
+		and not line.text.is_empty()
+		and covers.is_empty()
+	)
 
 
 func set_submenu(value: bool) -> void:
@@ -667,11 +670,7 @@ func _fit_hd(origin: Vector2, scale: float) -> void:
 	hd_bar.parchment = true
 	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport_rect().size)
 	var bar_k: float = UiScale.factor / 1.5
-	hd_bar.position = safe.position + TOP_BAR.position * bar_k
-	hd_bar.size = Vector2(
-		safe.size.x - TOP_BAR.position.x * 2.0 * bar_k - PreferenceGear.slot_width(),
-		TOP_BAR.size.y * bar_k
-	)
+	hd_bar.fit_header(safe, TOP_BAR.position * bar_k, TOP_BAR.size.y * bar_k)
 	var right: Array[String] = [date_label.text, money_label.text]
 	var icon_keys: Array[String] = [
 		"facility." + String(FacilityChrome.bar_icon(facility, region)),
@@ -703,10 +702,7 @@ func _fit_hd(origin: Vector2, scale: float) -> void:
 	if reach > barmaid.size.y:
 		barmaid.position.x -= (reach - barmaid.size.x) * 0.5
 		barmaid.size = Vector2(reach, reach)
-	# §6.1 通用位置。主导 11-19：酒馆也用标准右侧窄框（与招募卡帧 04、王宫、交易所一致），
-	# 不再照定稿帧 10 加宽，左下角留给提示条与短讯；女侍、店员立绘压在框后。
-	dialogue.position = origin + Vector2(752, 872) * k
-	dialogue.size = Vector2(1152, 184) * k
+	dialogue.arrange(safe, origin, k)
 	nameplate.add_theme_font_override(&"font", UiSkinHd.font(true))
 	nameplate.add_theme_font_size_override(&"font_size", ceili(UiSkinHd.MENU_SIZE * scale))
 	nameplate.add_theme_color_override(&"font_color", UiSkinHd.CREAM)
@@ -715,7 +711,7 @@ func _fit_hd(origin: Vector2, scale: float) -> void:
 	# 用户 10-29：卡片只压住对话框边框（PLATE_OVERLAP），不盖正文；卡片按字形撑高时整体往上长。
 	var plate_height: float = maxf(nameplate.size.y, nameplate.get_combined_minimum_size().y)
 	nameplate.position = Vector2(
-		origin.x + 776 * k, dialogue.position.y - plate_height + PLATE_OVERLAP * k
+		dialogue.position.x + 24 * k, dialogue.position.y - plate_height + PLATE_OVERLAP * k
 	)
 	_plate_home = Rect2(nameplate.position, nameplate.size)
 	_grown = 0.0
@@ -746,6 +742,13 @@ func _place_hints() -> void:
 	var box: Rect2 = Rect2(dialogue.position, dialogue.size).merge(nameplate.get_rect())
 	if medallion.visible:
 		box = box.merge(medallion.get_rect())
+	# 船首像名单与详情卡占据对白框上方，放大后提示条仍需留在左下角。
+	if dialogue.visible and facility == &"shipyard" and key_hints.get_rect().intersects(box):
+		var ui: GameUi = BackClick.owner_ui(self)
+		if ui != null and ui.menu_id == HdPickList.FIGUREHEAD and not UiScale.mobile_layout:
+			var room: float = box.position.x - _hint_left - HINT_GAP * _hint_k
+			var fit: float = UiScale.factor / 1.5 * room / key_hints.size.x
+			key_hints.fit_left(DisplayLayout.safe_rect(get_viewport_rect().size), fit, _hint_left)
 	# 整屏子画面盖着对白框时（covers），提示条不必让到对白框上方。
 	if covers.is_empty() and dialogue.visible and key_hints.get_rect().intersects(box):
 		key_hints.position = Vector2(
@@ -916,8 +919,10 @@ func _set_speaker(active: bool, display_name: String, stable_id: StringName) -> 
 	_dialog_speaker = display_name
 	_dialog_speaker_id = stable_id if active else &""
 	monarch_speaking = active and not monarch_id.is_empty() and stable_id == monarch_id
-	if monarch_speaking and facility == &"palace":
-		palace_audience = true  # 同一句起换君主立绘；推近由 PalaceAudience 跟上。
+	if facility == &"palace" and palace_audience != monarch_speaking:
+		# 晋见期间镜头持续推近。关闭君主窗后由大臣审核，参谋插话仍用来宾像章。
+		palace_audience = monarch_speaking
+		return
 	_apply_speaker()
 
 
@@ -985,16 +990,9 @@ func _sync_nameplate() -> void:
 			and dialogue.visible
 			and not _narrating
 		)
-		# RC-175：有名字却没有立绘的说话人（如王宫侍从）不借店员的脸，不显示像章、正文不让位。
-		var faceless: bool = (
-			_dialog_speaker_active
-			and not _dialog_speaker.is_empty()
-			and _dialog_speaker_id.is_empty()
-		)
-		medallion.visible = (
-			nameplate.visible
-			and not faceless
-			and medallion.face.texture != null
-			and medallion.mask.texture != null
-		)
+		var guest := dialogue.guest(self)
+		var tint := Color(0.65, 0.65, 0.65) if guest else Color.WHITE
+		clerk.modulate = Color(0.55, 0.55, 0.55) if barmaid.visible else tint
+		barmaid.modulate = tint
+		medallion.visible = nameplate.visible and guest
 		_place_medallion()

@@ -6,7 +6,8 @@ extends RefCounted
 
 static func run(ctx: FlowContext, _port_id: int) -> FlowResult:
 	var last_uid: int = -1
-	while true:
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
 		var costs: Dictionary = {}
 		for row: Dictionary in rows(ctx):
 			costs[row["uid"]] = row["repair_cost"]
@@ -32,7 +33,10 @@ static func run(ctx: FlowContext, _port_id: int) -> FlowResult:
 		if cost == 0:
 			await ShipyardUi.message(ctx, 204)
 			continue
-		if not await _confirm(ctx, cost):
+		var accepted: bool = await _confirm(ctx, cost)
+		if ctx.state != owner:
+			break
+		if not accepted:
 			await ShipyardUi.message(ctx, 206)
 			continue
 		if not ctx.services.economy.can_pay(cost):
@@ -46,7 +50,7 @@ static func run(ctx: FlowContext, _port_id: int) -> FlowResult:
 		)
 		# 英文版此处显示 MESSAGE2.DAT 第 47 条（合并号 1047）；中文 MAIN.EXE 扣钱补耐久后
 		# 只在 0x3122B 刷新、0x31230 直接回选船，不显示完工提示，照中文原版不显示。
-	return FlowResult.make()
+	return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 
 
 ## A3 修理表（只读）：选船菜单里每条船（活动船）的耐久、水手、已用舱位与修理费；修理费 0 即“完好”（204 句），

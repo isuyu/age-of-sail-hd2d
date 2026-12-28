@@ -58,8 +58,10 @@ func _click(view: Hd2dCityView, point: Vector2) -> void:
 	event.position = point
 	event.global_position = point
 	event.button_index = MOUSE_BUTTON_LEFT
-	event.pressed = false
-	view.controls._unhandled_input(event)
+	for pressed: bool in [true, false]:
+		event.pressed = pressed
+		view.controls._input(event)
+		view.controls._unhandled_input(event)
 
 
 func _wait_input(view: Hd2dCityView, probe: Array[CityCommand]) -> void:

@@ -1,6 +1,6 @@
 # 单挑甲板读招（docs/design/duel-deck.md §9，B 羊皮纸方案关键帧 05b–07b、12b、13b）的手牌区与出招状态机。
-# 底部木托盘上手牌排成扇形，右侧圆形按钮（进步、退步、特技、奥义）。手牌与圆钮共用一套状态：
-# - 悬停（鼠标移上、或键盘手柄左右移动）：牌抬起放大，界面另显详情卡；够不着的牌也能停下看详情，但选不中。
+# 底部木托盘整行展示手牌，上沿是战术条（进步、退步、特技、奥义）。手牌与战术钮共用一套状态：
+# - 悬停（鼠标移上、或键盘手柄左右移动）：牌抬起放大，界面另显详情卡；超出射程的牌仍可查看详情和出牌。
 # - 单击选中：牌升起带金光，下方出“出招 / 取消”；再点一次选中的牌或点“出招”才出。
 # - 快捷出牌（用户 2026-11-10 定）：双击一张牌，或按住确认键（手柄 A）不放约半秒，直接出。
 # - 取消键（手柄 B）或右键：退掉选中；Y（app_stop）开关牌表。
@@ -12,27 +12,20 @@ signal play(item: Control)
 signal focus_changed(item: Control)
 signal table_toggled
 
+const Haptics = preload("res://game/input/mobile_haptics.gd")
 const DESIGN: Vector2 = Vector2(1920, 1080)
 ## 按住确认键多久算快捷出牌。
 const HOLD_SECONDS: float = 0.45
-## 托盘里摆牌的区域（设计稿坐标）：木托盘左端到圆钮之前，手牌在里面居中铺开，牌高约占托盘八成五（主导 11-10 第 4 轮）。
-const TRAY: Rect2 = Rect2(80, 782, 1560, 280)
+## 托盘里摆牌的区域（设计稿坐标）：木托盘左端到战术钮之前，手牌在里面居中铺开，牌高约占托盘八成五（主导 11-10 第 4 轮）。
+const TRAY: Rect2 = Rect2(48, 782, 1824, 280)
 ## 相邻两张牌的最大间距（占牌宽的倍数）：小于 1，相互略有重叠（B 方案）。
 const GAP_MAX: float = 1.08
 const LIFT_HOVER: float = 36.0
 const LIFT_SELECT: float = 96.0
 ## 每张牌离中间一张的转角（度）与下沉。
-const FAN_DEGREES: float = 2.6
-const FAN_DROP: float = 1.2
+const FAN_DEGREES: float = 0.28
+const FAN_DROP: float = 0.2
 const FOLLOW: float = 18.0
-## 圆钮在设计稿里的圆心与半径：上前、后退、特技、奥义，品字排在托盘右端内侧，下面是“牌表”钮。
-const ROUND_SPOTS: Dictionary = {
-	&"forward": Vector3(1704, 828, 50),
-	&"back": Vector3(1816, 828, 50),
-	&"skill": Vector3(1704, 938, 50),
-	&"ultimate": Vector3(1816, 938, 56),
-}
-const MIN_DISC: float = 56.0
 ## 选中后“出牌／取消”两钮（相对抬起那张牌底下中点，设计像素），合起来不超过牌宽（±BUTTON_HALF）。
 const CONFIRM_AT: Rect2 = Rect2(-98, 0, 108, 56)
 const CANCEL_AT: Rect2 = Rect2(18, 0, 80, 48)
@@ -46,11 +39,11 @@ const PLAY_CANCEL_AT: Rect2 = Rect2(38, -20, 92, 52)
 const PLANK_HALF: float = 130.0
 const PLANK_INK: Color = Color("f3e6c8")
 const DISC_BUTTONS: Vector2 = Vector2(1760, 746)
-const TABLE_SPOT: Rect2 = Rect2(1662, 1008, 196, 46)
+const TABLE_SPOT: Rect2 = Rect2(1697, 164, 180, 120)
 
 var cards: Array[HdDuelDeckCard] = []
 var discs: Array[HdDuelDeckRound] = []
-## 导航顺序：手牌从左到右，再圆钮。
+## 导航顺序：手牌从左到右，再战术钮。
 var items: Array[Control] = []
 var hover: int = -1
 var selected: int = -1
@@ -65,12 +58,22 @@ var card_size: Vector2 = HdDuelDeckCard.BASE
 var confirm_button: Button
 var cancel_button: Button
 var table_button: Button
+var tactics := Panel.new()
+var upper := Vector2.ZERO
 var _hold: float = -1.0
 var _origin: Vector2 = Vector2.ZERO
 var _k: float = 1.0
+var _fan_width: float = TRAY.size.x
+var _wing := 0.0
 
 
 func _init() -> void:
+	tactics.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tactics.add_theme_stylebox_override(
+		&"panel", HdSurface.new(Color("26180f"), ParchmentSkin.GOLD, 2)
+	)
+	tactics.hide()
+	add_child(tactics)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	confirm_button = _button(30)
@@ -78,14 +81,14 @@ func _init() -> void:
 	cancel_button = _button(24, "step")
 	cancel_button.pressed.connect(deselect)
 	table_button = _button(24, "step")
-	table_button.pressed.connect(func() -> void: table_toggled.emit())
+	table_button.pressed.connect(_toggle_table)
 	add_child(table_button)
 	for button: Button in [confirm_button, cancel_button]:
 		button.hide()
 		add_child(button)
 
 
-## 换排布区与牌大小；不在出牌摆法时圆钮收起、牌不成扇形（定稿 B/09、B/10）。
+## 换排布区与牌大小；不在出牌摆法时战术钮收起、牌不成扇形（定稿 B/09、B/10）。
 func set_layout(rect: Rect2, card: Vector2) -> void:
 	area = rect
 	card_size = card
@@ -108,7 +111,7 @@ func set_frame(origin: Vector2, k: float) -> void:
 	_place_static()
 
 
-## 换一手：清掉旧牌和圆钮，放进新的（牌按传进来的顺序从左到右）。
+## 换一手：清掉旧牌和战术钮，放进新的（牌按传进来的顺序从左到右）。
 func fill(new_cards: Array[HdDuelDeckCard], new_discs: Array[HdDuelDeckRound]) -> void:
 	clear()
 	cards = new_cards
@@ -141,6 +144,7 @@ func fill(new_cards: Array[HdDuelDeckCard], new_discs: Array[HdDuelDeckRound]) -
 
 
 func clear() -> void:
+	tactics.hide()
 	for item: Control in items:
 		if item.get_parent() == self:
 			remove_child(item)
@@ -196,6 +200,8 @@ func focus_first(prefer: StringName = &"") -> void:
 func select(index: int) -> void:
 	if not _playable(index):
 		return
+	if selected != index and active and not paused:
+		Haptics.light()
 	selected = index
 	hover = index
 	announced = true
@@ -205,6 +211,13 @@ func select(index: int) -> void:
 func deselect() -> void:
 	selected = -1
 	_refresh()
+
+
+func _toggle_table() -> void:
+	# 正按住手柄确认时切到牌表，撤销本次长按，避免在暗幕下出牌。
+	if UiScale.mobile_layout:
+		_hold = -1.0
+	table_toggled.emit()
 
 
 func _input(event: InputEvent) -> void:
@@ -230,7 +243,7 @@ func _input(event: InputEvent) -> void:
 	elif GameInputActions.pressed(event, &"app_cancel"):
 		deselect()
 	elif GameInputActions.pressed(event, &"app_stop"):
-		table_toggled.emit()
+		_toggle_table()
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -277,7 +290,7 @@ func _on_pointed(item: Control, inside: bool) -> void:
 		announced = true
 		_point(index)
 	elif index == hover:
-		announced = false
+		announced = UiScale.mobile_layout and selected >= 0
 		_point(selected)
 
 
@@ -333,12 +346,15 @@ func _lit() -> int:
 	return hover if announced else -1
 
 
-## 出招 / 取消：选中手牌时在牌下方居中，选中圆钮时在圆钮那一列上方。
+## 出招 / 取消：选中手牌时在牌下方居中，选中战术钮时在战术钮那一列上方。
 func _place_confirm() -> void:
 	var shown: bool = selected >= 0 and selected < items.size()
 	confirm_button.visible = shown
 	cancel_button.visible = shown
 	if not shown:
+		return
+	if area == TRAY and _k > 0:
+		_touch_confirm(items[selected])
 		return
 	var item: Control = items[selected]
 	var center: Vector2
@@ -346,7 +362,7 @@ func _place_confirm() -> void:
 		var goal: Vector2 = (_card_goal(cards.find(item as HdDuelDeckCard)) - _origin) / _k
 		center = Vector2(goal.x + HdDuelDeckCard.BASE.x * 0.5, 1012)
 	else:
-		# 圆钮：两钮放在圆钮那一列正上方（放左边会压到最右的手牌）。
+		# 战术钮：两钮放在战术钮那一列正上方（放左边会压到最右的手牌）。
 		center = DISC_BUTTONS
 	# 两钮收在抬起那张牌的牌宽之内（主导 11-21：出牌、取消与任何手牌不得相交），邻牌由 _card_goal 让开。
 	var rects: Array[Rect2] = [
@@ -361,101 +377,134 @@ func _place_confirm() -> void:
 	cancel_button.size = rects[1].size * _k
 
 
+## 居中缩进整个甲板，手牌、头像、教学与出牌动画继续使用同一个原点。
+static func board_area(view: Vector2) -> Rect2:
+	var safe: Rect2 = DisplayLayout.control_safe_rect(view)
+	# 牌扇两端以底边中点旋转，下角会越过托盘，纵向再多留 1.5%。
+	var pad := Vector2(safe.size.x * 0.055, safe.size.y * 0.07).ceil()
+	pad.x = maxf(pad.x, PreferenceGear.slot_width())
+	return Rect2(safe.position + pad, safe.size - 2 * pad)
+
+
+## 矮宽屏将托盘向左展开，避免七张手牌的红签相互遮挡。右侧牌表键保持原位，让开浮层关闭钮。
+static func tray_wing(view: Vector2, k: float) -> float:
+	if not UiScale.mobile_layout or k <= 0:
+		return 0
+	var safe := DisplayLayout.control_safe_rect(view)
+	return maxf(0, floorf((minf(safe.size.x * 0.88, 2220 * k) - DESIGN.x * k) / 2))
+
+
+## 移动端用同一排木牌确认手牌与步法，边缘选牌时将整排夹回托盘内。
+func _touch_confirm(_item: Control) -> void:
+	var gap: float = ceilf(12 * _k)
+	var height := maxf(HdCombatHud.touch_action_size().y, ceilf(68 * _k))
+	var width_px := minf(ceilf(height * 2.8), floorf((_fan_width * _k - gap) * 0.5))
+	confirm_button.size = Vector2(width_px, height)
+	cancel_button.size = confirm_button.size
+	var left: float = _origin.x + TRAY.position.x * _k - _wing
+	var margin := UiScale.ui_px(4)
+	width_px = minf(width_px, floorf((tactics.position.x - left - gap - margin) / 2))
+	confirm_button.size.x = width_px
+	cancel_button.size.x = width_px
+	confirm_button.position = Vector2(left, tactics.get_rect().get_center().y - height / 2)
+	cancel_button.position = confirm_button.position + Vector2(width_px + gap, 0)
+
+
 ## 有没有定稿 B 的出牌、取消木牌切图（第二批 7）。
 static func planks() -> bool:
 	var play: Texture2D = HdDuelDeckArt.tex(PLANK_ART + "play_normal")
 	return play != null and HdDuelDeckArt.tex(PLANK_ART + "cancel_normal") != null
 
 
-## 出牌、取消两钮换木牌九宫底（随界面缩放重设）、奶油字；没有切图时不动。
-func _dress_planks() -> void:
-	if not planks():
-		return
-	var states: Dictionary[StringName, String] = {
-		&"normal": "normal",
-		&"hover": "hover",
-		&"focus": "hover",
-		&"pressed": "pressed",
-		&"disabled": "disabled",
-	}
-	for pair: Array in [[confirm_button, "play_"], [cancel_button, "cancel_"]]:
-		var button: Button = pair[0]
-		for state: StringName in states:
-			var name: String = PLANK_ART + str(pair[1]) + states[state]
-			var style: HdDuelDeckNine = HdDuelDeckArt.nine(name, _k * PLANK, 1.0)
-			if style == null:
-				style = HdDuelDeckArt.nine(PLANK_ART + str(pair[1]) + "normal", _k * PLANK, 1.0)
-			button.add_theme_stylebox_override(state, style)
-		for color: StringName in [
-			&"font_color", &"font_hover_color", &"font_focus_color", &"font_pressed_color"
-		]:
-			button.add_theme_color_override(color, PLANK_INK)
-
-
 func _place_static() -> void:
-	for disc: HdDuelDeckRound in discs:
-		var spot: Vector3 = ROUND_SPOTS.get(disc.get_meta(&"spot", &"forward"), Vector3.ZERO)
-		# 720 档直径不小于 56 像素（主导 11-10）。
-		var side: float = maxf(spot.z * 2.0 * _k, MIN_DISC)
-		disc.size = disc.fit(side)
-		disc.position = _origin + Vector2(spot.x, spot.y) * _k - disc.size * 0.5
-		disc.pivot_offset = disc.size * 0.5
+	if _k <= 0:
+		return
+	var play := area == TRAY
+	tactics.visible = play and not discs.is_empty()
+	var view := get_viewport_rect().size if is_inside_tree() else DESIGN
+	_wing = tray_wing(view, _k)
+	_fan_width = TRAY.size.x + 2 * _wing / _k
+	if play and not cards.is_empty():
+		var slot := (_fan_width - 12 * (maxi(7, cards.size()) - 1)) / maxi(7, cards.size())
+		var width := minf(slot, 286)
+		card_size = Vector2(width, minf(328, width * 1.23))
 	for card: HdDuelDeckCard in cards:
 		card.size = card_size * _k
 		card.pivot_offset = Vector2(card.size.x * 0.5, card.size.y)
-	_dress_planks()
-	table_button.position = _origin + TABLE_SPOT.position * _k
-	table_button.size = TABLE_SPOT.size * _k
+	var height := (
+		maxf(ceilf(48 * UiScale.device_factor), UiScale.target())
+		if UiScale.mobile_layout
+		else 76 * _k
+	)
+	var gap := maxf(2, roundf(6 * _k))
+	var skin := tactics.get_theme_stylebox(&"panel") as HdSurface
+	skin.inset_skin(Vector2(0, HdDuelDeckRound.face_inset(height)))
+	var span := _fan_width * _k
+	var wide := minf(height * 1.8, (span * 0.56 - gap * (discs.size() + 1)) / maxi(1, discs.size()))
+	var right := _origin.x + TRAY.end.x * _k + _wing
+	tactics.size = Vector2((wide + gap) * discs.size() + gap, height + 2 * gap)
+	tactics.position = Vector2(right, _origin.y + 712 * _k) - tactics.size
+	var ordered := discs.duplicate()
+	for disc: HdDuelDeckRound in discs:
+		if disc.get_meta(&"spot", &"") == &"back":
+			ordered.erase(disc)
+			ordered.push_front(disc)
+	for i: int in ordered.size():
+		var disc: HdDuelDeckRound = ordered[i]
+		disc.size = Vector2(wide, height)
+		disc.position = tactics.position + Vector2(gap + i * (wide + gap), gap)
+		disc.pivot_offset = disc.size * 0.5
 	for button: Button in [confirm_button, cancel_button, table_button]:
-		var points: float = button.get_meta(&"pt", 24.0)
-		button.add_theme_font_size_override(
-			&"font_size", maxi(HdDuelDeckBoard.MIN_FONT, roundi(points * _k))
-		)
-	# 规划 C3：小窗口里字号到下限 16 后钮的最小高会超过设计高，往下撑出窗口；这时底边贴窗口下缘往上长。
-	if is_inside_tree():
-		var bottom: float = get_viewport_rect().size.y
-		var tall: float = maxf(table_button.size.y, table_button.get_combined_minimum_size().y)
-		if table_button.position.y + tall > bottom:
-			table_button.position.y = bottom - tall
+		button.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(14))
+	table_button.position = upper + TABLE_SPOT.position * _k
+	table_button.size = Vector2(
+		maxf(TABLE_SPOT.size.x * _k, height), maxf(TABLE_SPOT.size.y * _k, height)
+	)
 	_place_confirm()
+
+
+## 选中步法时手牌也会抬起，说明卡须同时避开手牌和战术钮。
+func detail_top(target: Rect2, tray_top: float) -> float:
+	var top: float = minf(target.position.y, tray_top)
+	if UiScale.mobile_layout:
+		for card: HdDuelDeckCard in cards:
+			top = minf(top, goal_rect(card).position.y)
+		for disc: HdDuelDeckRound in discs:
+			top = minf(top, disc.position.y)
+	return top
 
 
 ## 第 index 张牌该在的左上角（屏幕坐标）：扇形排开；选中的牌原位升起，其余不动。
 func _card_goal(index: int) -> Vector2:
 	var count: int = cards.size()
 	var width: float = card_size.x
-	var gap: float = minf(width * GAP_MAX, (area.size.x - width) / maxf(count - 1, 1))
+	var span: float = _fan_width if area == TRAY else area.size.x
+	var gap: float = minf(width * GAP_MAX, (span - width) / maxf(count - 1, 1))
+	if count == 7 and area == TRAY:
+		gap = (span - width) / 6
 	var total: float = width + gap * (count - 1)
-	var x: float = area.position.x + (area.size.x - total) * 0.5 + gap * index
+	var x: float = area.position.x + (span - total) * 0.5 + gap * index
 	var offset: float = index - (count - 1) * 0.5
 	var y: float = area.position.y + (offset * offset * FAN_DROP if area == TRAY else 0.0)
-	# 选中的可能是圆钮：只拿牌去带类型数组里找（拿圆钮 find 会报类型错）。
-	var picked: HdDuelDeckCard = (
-		items[selected] as HdDuelDeckCard if selected >= 0 and selected < items.size() else null
-	)
-	var chosen: int = cards.find(picked) if picked != null else -1
-	if area == TRAY and chosen >= 0 and index != chosen:
-		# 牌挤得密时邻牌让出两钮的宽度（两钮外缘离邻牌留 8）。
-		var half: float = PLANK_HALF if planks() else BUTTON_HALF
-		x += signf(index - chosen) * maxf(0.0, half + 8.0 - (gap - width * 0.5))
+	if area == TRAY:
+		x -= _wing / _k
+		y += HdDuelDeckCard.BASE.y - card_size.y
 	var item: Control = cards[index]
 	var at: int = items.find(item)
 	var lit: int = _lit()
-	if at == selected:
-		y -= LIFT_SELECT
-	elif at == lit:
-		y -= LIFT_HOVER
+	if area == TRAY and (at == selected or at == lit):
+		y -= minf(16, 1060 - card_size.y - 714)
 	return _origin + Vector2(x, y) * _k
 
 
-## 悬停或选中时这张牌（或圆钮）最终停的位置（屏幕坐标，含升起与放大），详情卡据此摆在它正上方。
+## 悬停或选中时这张牌（或战术钮）最终停的位置（屏幕坐标，含升起与放大），详情卡据此摆在它正上方。
 func goal_rect(item: Control) -> Rect2:
 	var card: HdDuelDeckCard = item as HdDuelDeckCard
 	if card == null or not card in cards:
 		return item.get_global_rect()
 	var at: int = items.find(card)
 	var lit: int = _lit()
-	var grow: float = 1.12 if at == selected else (1.08 if at == lit else 1.0)
+	var grow: float = 1.02 if at == selected or at == lit else 1.0
 	var base: Vector2 = card_size * _k
 	var goal: Vector2 = _card_goal(cards.find(card))
 	var wide: Vector2 = base * grow
@@ -470,11 +519,12 @@ func _follow(weight: float) -> void:
 		var at: int = items.find(card)
 		var raised: bool = at == selected or at == lit
 		var offset: float = index - (count - 1) * 0.5
-		var fan: bool = not raised and area == TRAY
+		var fan: bool = not raised and area == TRAY and not UiScale.mobile_layout
 		var turn: float = deg_to_rad(offset * FAN_DEGREES) if fan else 0.0
-		var grow: float = 1.12 if at == selected else (1.08 if at == lit else 1.0)
+		var grow: float = 1.02 if at == selected or at == lit else 1.0
 		card.position = card.position.lerp(_card_goal(index), weight)
 		card.rotation = lerpf(card.rotation, turn, weight)
+		card._note.rotation = -card.rotation
 		card.scale = card.scale.lerp(Vector2(grow, grow), weight)
 
 

@@ -57,7 +57,7 @@ static func run(ctx: FlowContext, voyage: VoyageService) -> FlowResult:
 			return FlowResult.make()
 		point = points[answer.value]
 		tile = ctx.data.world_map().tile(point)
-		if tile >= 0x74 and tile <= 0x7b:
+		if _known_port(ctx, point, tile):
 			await voyage.port_call(ctx, true)
 			return FlowResult.make() if calendar.owns(ctx) else calendar.replaced()
 		if ArrivalRules.land_tile(tile):
@@ -159,6 +159,11 @@ static func _landable(ctx: FlowContext, points: Array[Vector2i]) -> Array[Vector
 	var cells: Array[Vector2i] = []
 	for point: Vector2i in points:
 		var tile: int = ctx.data.world_map().tile(point)
-		if (tile >= 0x74 and tile <= 0x7b) or ArrivalRules.land_tile(tile):
+		if ArrivalRules.land_tile(tile) or _known_port(ctx, point, tile):
 			cells.append(point)
 	return cells
+
+
+static func _known_port(ctx: FlowContext, point: Vector2i, tile: int) -> bool:
+	var origin := ArrivalRules.port_origin(point, tile, ctx.data.world_map().width)
+	return origin.x >= 0 and ArrivalRules.known_port_at(ctx.state, ctx.data, origin) >= 0

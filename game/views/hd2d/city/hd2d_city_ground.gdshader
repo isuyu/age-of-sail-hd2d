@@ -1,9 +1,18 @@
 // 城市地面（hd2d-city.md 第 3、4.1 节）：一张平面覆盖整张地图。逐格查材质层号，
 // 有材质的格按世界坐标平铺材质贴图（128 像素 = 2 米），没有材质的格（水面等）用类别占位色。
-// 平面四周各多出 apron_meters 米（城市取景限位的兜底，hd2d.md §6）：地图外取最近的边缘格，
-// 主角贴着地图边、画面角上露出地图外时，看到的是边缘地面的延续而不是背景色。
+// 平面四周各多出 apron_meters 米（城市取景限位的兜底，hd2d.md §6）：在地图内收掉街区纹样，
+// 外侧只保留世界坐标下的草土起伏和薄雾，不沿边缘格延伸。
+// 移动端在 RGBA8 画布中以同一套线性颜色、同一套 UV 烤一次。桌面端仍在三维片元里直接着色。
+#if CURRENT_RENDERER == RENDERER_MOBILE
+shader_type canvas_item;
+render_mode unshaded, blend_disabled;
+#include "../common/hd2d_bake_color.gdshaderinc"
+#define TO_LINEAR(c) linear_rgb(c)
+#else
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+#define TO_LINEAR(c) c
+#endif
 
 // 逐格占位色（地图宽 × 高，左上为第 0 格）。
 uniform sampler2D cell_colors : source_color, filter_nearest;
@@ -18,6 +27,8 @@ uniform bool use_materials = false;
 // 地图尺寸（米）与一张材质覆盖的米数。
 uniform vec2 map_meters = vec2(1.0);
 uniform float apron_meters = 0.0;
+uniform vec3 apron_tint : source_color = vec3(0.67, 0.65, 0.42);
+uniform vec3 apron_haze : source_color = vec3(0.46, 0.61, 0.62);
 uniform float tile_meters = 2.0;
 uniform float roughness : hint_range(0.0, 1.0) = 0.9;
 // 整片地面乘色（paving 的 ground_tint；默认白色不变）。
@@ -86,14 +97,13 @@ vec3 dried(vec3 color, int layer, vec2 world) {
 	if (dry_layer <= 0 || dry_base <= 0 || layer != dry_layer) {
 		return color;
 	}
-	vec3 sand = texture(materials, vec3(world / tile_meters, float(dry_base - 1))).rgb;
+	vec3 sand = TO_LINEAR(texture(materials, vec3(world / tile_meters, float(dry_base - 1))).rgb);
 	float lum = dot(color, vec3(0.299, 0.587, 0.114));
 	return sand * dry_shade * mix(1.0, lum / dry_lum, dry_detail);
 }
 
 
-void fragment() {
-	vec2 world = UV * (map_meters + 2.0 * apron_meters) - apron_meters;
+vec3 city_ground(vec2 world) {
 	vec2 cells = vec2(textureSize(cell_layers, 0));
 	vec2 local = clamp(world / map_meters, vec2(0.0), vec2(0.9999)) * cells;
 	vec2 wobble = vec2(
@@ -142,10 +152,10 @@ void fragment() {
 		corner[0] = nearest;
 		layer[0] = int(round(texelFetch(cell_layers, nearest, 0).r * 255.0));
 	}
-	vec3 color = texelFetch(cell_colors, corner[best], 0).rgb;
+	vec3 color = TO_LINEAR(texelFetch(cell_colors, corner[best], 0).rgb);
 	if (use_materials && layer[best] > 0) {
 		color = dried(
-			texture(materials, vec3(world / tile_meters, float(layer[best] - 1))).rgb,
+			TO_LINEAR(texture(materials, vec3(world / tile_meters, float(layer[best] - 1))).rgb),
 			layer[best],
 			world
 		);
@@ -178,8 +188,8 @@ void fragment() {
 			float grit = value_noise(world * 3.0 + vec2(5.3, 1.9)) * 0.6
 				+ value_noise(world * 7.0 + vec2(8.1, 2.7)) * 0.4;
 			float a = smoothstep(0.25, 0.75, dry_share + (grit - 0.5) * dry_fade);
-			vec3 sand = texture(materials, vec3(world / tile_meters, float(dry_base - 1))).rgb;
-			vec3 grass = texture(materials, vec3(world / tile_meters, float(dry_layer - 1))).rgb;
+			vec3 sand = TO_LINEAR(texture(materials, vec3(world / tile_meters, float(dry_base - 1))).rgb);
+			vec3 grass = TO_LINEAR(texture(materials, vec3(world / tile_meters, float(dry_layer - 1))).rgb);
 			color = mix(sand, dried(grass, dry_layer, world), a);
 			layer[best] = a > 0.5 ? dry_layer : dry_base;
 		}
@@ -210,14 +220,14 @@ void fragment() {
 				other_weight = qw[k];
 			}
 		}
-		vec3 cobble = texture(materials, vec3(world / tile_meters, float(street_layer - 1))).rgb
-			* street_tint;
+		vec3 cobble = TO_LINEAR(texture(materials, vec3(world / tile_meters, float(street_layer - 1))).rgb)
+			* TO_LINEAR(street_tint);
 		if (share > 0.0 && share < 1.0 && other > 0) {
 			float grit = value_noise(world * 5.0) * 0.6
 				+ value_noise(world * 11.0 + vec2(3.1, 7.7)) * 0.4;
 			float a = smoothstep(0.3, 0.7, share + (grit - 0.5) * street_fade);
 			vec3 sand = dried(
-				texture(materials, vec3(world / tile_meters, float(other - 1))).rgb, other, world
+				TO_LINEAR(texture(materials, vec3(world / tile_meters, float(other - 1))).rgb), other, world
 			);
 			color = mix(sand, cobble, a);
 			layer[best] = a > 0.5 ? street_layer : other;
@@ -266,14 +276,56 @@ void fragment() {
 			+ value_noise(world * macro_scale * 2.7 + vec2(31.7, 5.3)) * 0.35;
 		color *= 1.0 + macro_amount * (wave - 0.5) * 2.0;
 	}
-	ALBEDO = color * (stone_tinted && here.g > 0.5 ? stone_tint : ground_tint);
+	vec3 surface = color * TO_LINEAR((stone_tinted && here.g > 0.5 ? stone_tint : ground_tint));
 	// RCW-0282：原图四边以外保留程序地面，避免 repeat_disable 把边缘纹素拉满外裙。
 	if (district_size.x > 0.0 && district_size.y > 0.0) {
 		vec2 site = (world + district_origin) / district_size;
 		if (site.x >= 0.0 && site.x < 1.0 && site.y >= 0.0 && site.y < 1.0) {
 			vec4 stone = texture(district, site);
-			ALBEDO = mix(ALBEDO, stone.rgb, stone.a);
+			surface = mix(surface, TO_LINEAR(stone.rgb), stone.a);
 		}
 	}
+	return surface;
+}
+
+// 距边界为正时在图外。把碎石和阴湿线在内侧约一米内淡完，外侧不再读格表或街区图。
+// 雾色也写进反照率，让它随黄昏、夜间灯光和阴影一起变暗。
+vec3 ground_color(vec2 world) {
+	vec2 outside = max(-world, world - map_meters);
+	float edge = max(outside.x, outside.y);
+	if (edge <= -1.8 || apron_meters <= 0.0) {
+		return city_ground(world);
+	}
+	float field = value_noise(world * 0.17 + vec2(8.1, 3.7));
+	float brush = value_noise(world * 0.72 + field * 1.6);
+	// 斜向短笔触避开格轴，避免正视时排成横行。
+	vec2 stroke = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * world;
+	float grain = value_noise(stroke * vec2(2.2, 3.6) + brush);
+	float reach = length(max(outside, vec2(0.0)));
+	float haze = smoothstep(0.0, apron_meters * 0.68, reach * (0.85 + 0.45 * field));
+	float patch = field * 0.52 + brush * 0.36 + grain * 0.12;
+	float dapple = smoothstep(0.25, 0.73, patch);
+	vec3 shade = mix(vec3(0.36, 0.49, 0.46), vec3(1.00, 0.87, 0.81), dapple);
+	shade *= 0.94 + 0.12 * grain;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// Compatibility 在 sRGB 空间乘色，近似还原线性空间的明暗幅度。
+	shade = sqrt(shade);
+#endif
+	vec3 soil = TO_LINEAR(apron_tint) * shade;
+	vec3 meadow = mix(soil, TO_LINEAR(apron_haze), haze * 0.78);
+	if (edge >= 0.0) {
+		return meadow;
+	}
+	return mix(city_ground(world), meadow, smoothstep(-0.8 - patch, 0.0, edge));
+}
+
+void fragment() {
+	vec2 world = UV * (map_meters + 2.0 * apron_meters) - apron_meters;
+	vec3 surface = ground_color(world);
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	COLOR = vec4(srgb(surface), 1.0);
+#else
+	ALBEDO = surface;
 	ROUGHNESS = roughness;
+#endif
 }

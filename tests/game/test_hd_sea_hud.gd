@@ -24,8 +24,7 @@ func after_each() -> void:
 	get_tree().root.size = _size
 
 
-## 定稿尺寸（1920 像素）：资源条 x8 y8 高 64；“菜单”钮 x8 y84 200×56；指令列收起时一行都不显示；
-## 舰队栏贴左下、常驻条紧贴安全区边缘。
+## 海上采用港内顶栏的尺寸和外边距，仪表座留出十点底距。
 func test_sea_layout_matches_version_b() -> void:
 	_hud.set_phase(GameFlow.Phase.SEA)
 	_hud.set_sea_status(_fields(), "东北风 3 · 无海流")
@@ -34,18 +33,18 @@ func test_sea_layout_matches_version_b() -> void:
 	var origin: Vector2 = safe.position
 	var bar: Rect2 = _hud.top_bar.get_global_rect()
 	assert_true(_hud.top_bar.visible, "海上顶栏换成资源条")
-	assert_almost_eq(bar.position, origin + Vector2(8, 8) * k, Vector2.ONE * 0.5)
-	assert_almost_eq(bar.size.y, 64 * k, 0.5)
+	assert_almost_eq(bar.position, origin + GameHud.TOP_BAR.position * k, Vector2.ONE * 0.5)
+	assert_almost_eq(bar.size.y, HdTopBar.port_height(k), 0.5)
 	var menu: Rect2 = _hud.sea_menu.button.get_global_rect()
 	assert_true(_hud.sea_menu.button.visible, "平时只留菜单钮")
-	assert_almost_eq(menu.position, origin + Vector2(8, 84) * k, Vector2.ONE * 0.5)
+	assert_almost_eq(menu.position, origin + Vector2(16, 100) * k, Vector2.ONE * 0.5)
 	assert_almost_eq(menu.size, Vector2(200, 56) * k, Vector2.ONE * 0.5)
 	assert_eq(_hud.sea_menu.arrow.text, "▼", "收起态")
 	for button: Button in _rows():
 		assert_false(button.visible, "指令列收起")
 	var fleet: Rect2 = _hud.fleet_bar.get_global_rect()
-	assert_almost_eq(fleet.position.x, origin.x, 0.5)
-	assert_almost_eq(fleet.end.y, safe.end.y, 0.5, "贴下边")
+	assert_almost_eq(fleet.position.x, origin.x + 10, 0.5)
+	assert_almost_eq(fleet.end.y, safe.end.y - 10, 0.5, "下边距")
 	assert_gte(fleet.size.x, HdFleetBar.WIDTH * k - 0.5, "至少紧缩定稿宽度")
 	assert_eq(_hud.fleet_bar.weather_label.text, "东北风 3 · 无海流")
 	var rects: Array[Rect2] = _hud.occupied_rects()
@@ -81,24 +80,20 @@ func test_sea_status_goes_to_resource_bar() -> void:
 	assert_lte(last.get_global_rect().end.x, bar.get_global_rect().end.x - 8, "数字右侧留白")
 
 
-## 补给不足（通知卡片，用户 2026-11-03）：食物、淡水字段名称不变色，只是名称本身的标签隐去、由顶栏分段重画，
-## 数字变红并开呼吸光；回港后清掉。
+## 告警改成深红胶囊，普通字段仍为深墨字。
 func test_low_supply_turns_numbers_red() -> void:
 	_hud.set_phase(GameFlow.Phase.SEA)
 	var fields: Array[String] = _fields()
 	_hud.set_sea_status(fields, "无风 · 无海流", [3] as Array[int])
 	var bar: HdTopBar = _hud.top_bar
 	assert_eq(bar.alerts, [3] as Array[int])
-	assert_eq(bar.right_labels[2].self_modulate.a, 0.0, "淡水字段改由顶栏分段画")
-	assert_eq(bar.right_labels[1].self_modulate.a, 1.0, "食物照旧")
-	assert_true(bar.is_processing(), "呼吸光逐帧重画")
-	var water: Label = bar.right_labels[2]
-	water.text = "淡水" + String.chr(0xA0) + "0"
-	assert_eq(bar._alert_cut(water.text), 3, "U+00A0 后面才是数字")
+	assert_eq(bar.right_labels[2].get_theme_color(&"font_color"), HdTopBar.ALERT_INK)
+	assert_eq(bar.right_labels[1].get_theme_color(&"font_color"), bar.ink())
+	assert_false(bar.is_processing(), "静态胶囊无需逐帧刷新")
 	_hud.set_phase(GameFlow.Phase.PORT)
 	_hud.set_status("里斯本", ["1522年5月17日"] as Array[String])
 	assert_true(bar.alerts.is_empty(), "港内不变红")
-	assert_eq(bar.right_labels[2].self_modulate.a, 1.0)
+	assert_eq(bar.right_labels[2].get_theme_color(&"font_color"), bar.ink())
 	assert_false(bar.is_processing())
 
 
@@ -198,7 +193,7 @@ func test_fleet_bar_shows_captions() -> void:
 	assert_eq(durability.text, "耐久")
 	assert_eq(crew.text, "水手")
 	assert_eq(_hud.fleet_bar.bars[0].value_label.text, "120/160", "全舰队合计")
-	assert_eq(durability.get_theme_color(&"font_color"), ParchmentSkin.INK, "纸上深墨字")
+	assert_eq(durability.get_theme_color(&"font_color"), HdFleetBar.IVORY, "深木象牙字")
 	assert_eq(_hud.fleet_bar.name_label.get_theme_color(&"font_color"), ParchmentSkin.INK)
 
 
@@ -276,34 +271,19 @@ func test_hidden_port_buttons_do_not_stretch_sea_occupied_column() -> void:
 	assert_lt(left, viewport.x * 0.5, "海上文字框左缘在舰队栏右侧，不被推出画面")
 
 
-## 补给告警样式（用户 11-24：改回定稿帧 04）：数字背后一团柔边红光，罩住整格文字，不出顶栏。
-func test_alert_glow_covers_field_text_inside_bar() -> void:
-	var font: Font = UiSkinHd.font()
-	for k: float in [2.0 / 3.0, 1.0, 4.0 / 3.0]:
-		var px: int = roundi(28 * k)
-		for digits: String in ["淡水 0", "淡水 12", "食物 100"]:
-			var width: float = font.get_string_size(digits, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-			var bar_height: float = 64 * k
-			var box: Rect2 = HdTopBar.alert_glow_rect(300, width, bar_height, px)
-			assert_almost_eq(box.get_center().x, 300 + width * 0.5, 0.01, "%s：光以整格文字为中心" % digits)
-			assert_lt(box.position.x, 300.0, "光比文字宽")
-			assert_gte(box.position.y, 0.0, "光不出顶栏上沿")
-			assert_lte(box.end.y, bar_height + 0.01, "光不出顶栏下沿")
-
-
-## 光的四周淡到全透明，没有方块接缝。
-func test_alert_glow_fades_to_nothing_at_edges() -> void:
-	var ramp: Gradient = (HdTopBar._alert_glow() as GradientTexture2D).gradient
-	assert_eq(ramp.sample(0.0).a, 1.0)
-	assert_eq(ramp.sample(1.0).a, 0.0, "边缘全透明")
-
-
-## 红字要在纸面与红光最浓处都看得清：明度差拉开。
-func test_alert_ink_contrasts_with_paper_and_glow() -> void:
-	var paper: Color = Color("d5bf8a")
-	var lit: Color = paper.lerp(HdTopBar.ALERT_GLOW, HdTopBar.ALERT_GLOW_ALPHA.y)
-	assert_gt(paper.get_luminance() - HdTopBar.ALERT_INK.get_luminance(), 0.3, "红字比纸面暗得多")
-	assert_gt(lit.get_luminance() - HdTopBar.ALERT_INK.get_luminance(), 0.2, "红字比红光暗得多")
+## 告警胶囊只扩展横向内边距，纵向必须露出纸边。
+func test_alert_pill_inside_bar() -> void:
+	_hud.set_phase(GameFlow.Phase.SEA)
+	_hud.set_sea_status(_fields(), "", [2, 3] as Array[int])
+	var bar := _hud.top_bar
+	for field: int in bar.alerts:
+		var label := bar.right_labels[field - 1]
+		var rect := HdTopBar.alert_rect(label)
+		assert_true(Rect2(Vector2.ZERO, bar.size).encloses(rect))
+		assert_gt(rect.size.x, label.size.x)
+		assert_lt(rect.size.y, bar.size.y)
+		for slot: Rect2 in bar.icon_slots():
+			assert_false(rect.intersects(slot))
 
 
 func _rows() -> Array[Button]:

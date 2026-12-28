@@ -1,5 +1,5 @@
 # 显示格式统一入口（用户 2026-10-26 定）：原文全角数字转半角；金额一律加千分位；人物全名一律带分隔点；
-# 持有金钱按原版拆成金块与金币。
+# 现金与单笔金额按原版拆成金块与金币，输入框和标明金币的单价列保留原数。
 # 只改显示，不改原文记录、审校指纹与规则数值。文本服务格式化与界面层都从这里取，不各写一套。
 # 人物全名统一用 InformationText.person_name（原版全名模板 MESSAGE 0x381，分隔点由语言包给出）。
 class_name DisplayFormat
@@ -9,6 +9,63 @@ extends RefCounted
 const COINS_PER_BAR: int = 10000
 ## 千分位分隔符的界面键；各语言包可改，缺省为英文逗号。
 const MONEY_SEPARATOR_KEY: StringName = &"ui:facility.status.money_separator"
+## 只认单笔金额与余额。比例、输入范围、按金币比较的单价列仍显示原数。
+const COIN_FIELDS: Array[StringName] = [
+	&"ui:trade.coins",
+	&"ui:trade.quote_half",
+	&"ui:money.coins",
+	&"ui:shipyard.sell.offer",
+	&"ui:shipyard.deal.credit_value",
+	&"ui:shipyard.figurehead_price",
+	&"ui:fleet.cannon_price",
+	&"ui:number.total",
+	&"ui:market.invest_done",
+	&"ui:goal.story.pieter.save_money",
+	&"ui:facility.bank.after.deposit",
+	&"ui:facility.bank.after.withdraw",
+	&"ui:facility.bank.after.borrow",
+	&"ui:facility.bank.after.repay",
+]
+## 原文只认已核实的报价、结算和酬金。别名与 variants 解析后才到这里，按原文身份匹配。
+## 原文固定金额、已有金块单位的数字、赌注和补给数量均不在内。
+const COIN_MESSAGES: Array[StringName] = [
+	# 船厂买卖、修理、改造与会计建议。
+	&"dos-zh:MESSAGE.DAT:byte:00001C39",
+	&"dos-zh:MESSAGE.DAT:byte:00001C78",
+	&"dos-zh:MESSAGE.DAT:byte:00001D31",
+	&"dos-zh:MESSAGE.DAT:byte:00001DD3",
+	&"dos-zh:MESSAGE.DAT:byte:000020F6",
+	&"dos-zh:MESSAGE.DAT:byte:00002216",
+	&"dos-zh:MESSAGE.DAT:byte:00002255",
+	&"dos-zh:MESSAGE.DAT:byte:00002283",
+	&"dos-zh:MESSAGE.DAT:byte:0000622F",
+	&"dos-zh:MESSAGE.DAT:byte:00006255",
+	# 交易所议价、银行、援助、报酬、工资和缴款。
+	&"dos-zh:MESSAGE.DAT:byte:000008DD",
+	&"dos-zh:MESSAGE.DAT:byte:0000162E",
+	&"dos-zh:MESSAGE.DAT:byte:00006110",
+	&"dos-zh:MESSAGE.DAT:byte:00006137",
+	&"dos-zh:MESSAGE.DAT:byte:00001266",
+	&"dos-zh:MESSAGE.DAT:byte:000012A1",
+	&"dos-zh:MESSAGE.DAT:byte:000012F6",
+	&"dos-zh:MESSAGE.DAT:byte:0000134F",
+	&"dos-zh:MESSAGE.DAT:byte:0000137D",
+	&"dos-zh:MESSAGE.DAT:byte:00001618",
+	&"dos-zh:MESSAGE.DAT:byte:00003282",
+	&"dos-zh:MESSAGE.DAT:byte:00003497",
+	&"dos-zh:MESSAGE.DAT:byte:000034AD",
+	&"dos-zh:MESSAGE.DAT:byte:000034D7",
+	&"dos-zh:MESSAGE.DAT:byte:00003508",
+	&"dos-zh:MESSAGE.DAT:byte:00003548",
+	&"dos-zh:MESSAGE.DAT:byte:0000373B",
+	&"dos-zh:MESSAGE.DAT:byte:000037BB",
+	&"dos-zh:MESSAGE.DAT:byte:00003FCE",
+	&"dos-zh:MESSAGE.DAT:byte:00003FF4",
+	&"dos-zh:MESSAGE.DAT:byte:00006447",
+	&"dos-zh:SNR0.MES:byte:00000459",
+	&"dos-zh:SNR0.MES:byte:00000588",
+	&"dos-zh:SNR0.MES:byte:00000823",
+]
 ## RC-135：数字与紧跟的量词、单位之间插不可见的连字符 U+2060（WORD JOINER），自动换行不在两者间断开。
 ## 字体里没有这个字形也不画方块（HarfBuzz 把默认可忽略字符画成零宽空白），见 test_text_unit_join。
 const WORD_JOINER: String = "\u2060"
@@ -175,7 +232,7 @@ static func group_digits(formatted: String, separator: String = ",") -> String:
 ## 返回占位后面紧跟、属于金额的字面零个数（原文“{0:d}000枚金币”以千为单位）；不是金额返回 -1。
 static func money_zeros(before: String, after: String) -> int:
 	# “{n}枚”后不接“金币”的四句（会计压价建议、酬金、“就{n}枚吧”）也是金额：全部内容里“数字＋枚”只计金币。
-	var tail: RegEx = RegEx.create_from_string("^(0*) ?(?:枚?金[币幣块塊]|枚)")
+	var tail: RegEx = RegEx.create_from_string("^(0*)[ 　]?(?:枚?金[币幣]|[个個]?金[块塊]|枚)")
 	var found: RegExMatch = tail.search(after)
 	if found != null:
 		return found.get_string(1).length()
@@ -187,8 +244,41 @@ static func money_zeros(before: String, after: String) -> int:
 	return 0 if bound.search(before) != null else -1
 
 
-## 持有金钱（顶栏、主公情报、银行、交易所持金等）：拆成“4 金块 9,986 金币”，金块为 0 时只写金币。
-## 价格、报价等单笔金额不拆，直接用 money()。“金块”“金币”与千分位都由语言包给出，界面层用 TextService 显示。
+## 旧式交易菜单中卖货行的第三栏是数量，第四栏才是价格。行情表只加千分位，保持制表符分栏。
+static func is_market_price(id: StringName, index: int) -> bool:
+	if id == &"ui:market.cargo":
+		return index == 3
+	return (
+		index > 0
+		and id in [&"ui:market.offer", &"ui:market.rate.cell", &"ui:market.rate.cell_none"]
+	)
+
+
+## 只在已知的金额槽上用完整金额替代“数字＋单位”。返回需跳过的模板字符数，-1 保留原格式。
+## 不检查已展开的其他参数，避免把人名、数量上限、金块数或其他带千分位的数字当成金币。
+static func coin_suffix(id: StringName, index: int, after: String, digits: String) -> int:
+	if not digits.is_valid_int():
+		return -1
+	if id in [&"ui:market.offer", &"ui:market.cargo"] and is_market_price(id, index):
+		return 0
+	if id in [&"ui:shipyard.material.price", &"ui:trade.gap_value", &"ui:palace.power.income"]:
+		return 0
+	# 保留原版小额的“枚金币”措辞。无单位或只有“枚”的报价补齐单位。
+	var large: bool = absi(int(digits)) >= COINS_PER_BAR
+	if large and id in COIN_FIELDS:
+		for unit: String in [" 金币", " 金幣", "金币", "金幣"]:
+			if after.begins_with(unit):
+				return unit.length()
+	if after.begins_with("枚") and id in COIN_MESSAGES:
+		# 会计建议与议价答复等只有量词“枚”。
+		if after.begins_with("枚金币") or after.begins_with("枚金幣"):
+			return 3 if large else -1
+		return 1
+	return -1
+
+
+## 现金、报价与成交金额：拆成“4 金块 9,986 金币”，金块为 0 时只写金币。
+## “金块”“金币”与千分位都由语言包给出，界面层用 TextService 显示。
 ## RC-140：现金按原版存 32 位；原版显示（1fea:CDD6/CE02 调 1000:37EE/3722）是有符号长整除与取余，
 ## 这里同样先按 signed32 解读，回绕到 2³² 附近的值显示为负数，不显示成四十多万金块。
 static func purse(value: int) -> TextRef:

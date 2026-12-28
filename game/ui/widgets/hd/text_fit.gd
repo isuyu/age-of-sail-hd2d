@@ -29,6 +29,19 @@ static func font_size(design: int, k: float) -> int:
 	return ceili(maxi(design, MIN_DESIGN_SIZE) * k)
 
 
+## 版面已按安全区收窄时，文字仍至少占 12 个物理点。k 为实际 1920 设计倍率。
+static func readable(design: float, k: float) -> int:
+	return maxi(ceili(MIN_PIXELS), UiScale.font_size(design * k / UiScale.factor))
+
+
+## 标签按可用宽度缩排，保留设备下限。用向上取整补偿 _shrink 的向下取整。
+static func fit_line(label: Label, pixels: int) -> void:
+	var minimum := readable(0, 1)
+	var base := maxi(pixels, minimum)
+	var ratio := minf(1.0, maxf(SHRINK_FLOOR, (minimum + 0.01) / base))
+	apply(label, Mode.SHRINK, ratio, base)
+
+
 ## SHRINK 的下限比例：默认 0.75，但缩完不低于 16 像素。
 static func shrink_floor(size: int) -> float:
 	return clampf(MIN_PIXELS / maxf(size, 1.0), SHRINK_FLOOR, 1.0)

@@ -11,7 +11,8 @@ extends RefCounted
 ## 出处：menu-table.json 4 行，输入行 8..11（0..3）；A2（DEC-MODERNIZE，用户 11-11 批准）追加 4“随身物”、5“系统”
 ## 两个直达入口，规则与原四行不变；A2 城市 07 再加 6“海港地图”（点目标条直达情报第 9 项），对账② 加 7“当前委托”，
 ## DEC-FLEET-MENU-SPLIT（用户 12-15 拍板 Q4-A）加 8“舰队”独立指令树。
-const SIDE_MENU_COUNT: int = 9
+## 9 是港名直达的本港资料，与情报共用，不推进漫步。
+const SIDE_MENU_COUNT: int = 10
 const INVALID_DATE_BYTE: int = 240  # 中文2059A..205B5：月/日/tick任一BYTE≥F0
 
 ## 侧栏序号0..3（输入行8..11）→ func(ctx: FlowContext) -> FlowResult。

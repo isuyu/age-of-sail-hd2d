@@ -52,6 +52,7 @@ func _label(ref: TextRef) -> String:
 func _cards() -> NoticeCards:
 	var cards: NoticeCards = NoticeCards.new()
 	add_child_autofree(cards)
+	cards.set_art(HdMenuLayout.art)
 	cards.time_scale = 0.0
 	cards.blocked = func() -> bool: return true
 	return cards
@@ -233,8 +234,7 @@ func test_streak_slips_stay_mid_desk_every_frame() -> void:
 		assert_almost_eq(x, desk.get_center().x, 1.0, "每一帧都在柜台正中：%s" % [xs])
 
 
-func test_last_sale_card_shows_with_desk_closed_and_keeper_line_waits() -> void:
-	# 主导 11-26：卖掉最后一件柜台关了，卖出卡照样在屏幕中间出；店主“好像什么也没带呀”排在卡后。
+func test_last_sale_slip_under_header_does_not_delay_speech() -> void:
 	var cards: NoticeCards = _cards()
 	cards.blocked = func() -> bool: return false
 	cards.avoid = func() -> Array[Rect2]: return [Rect2(), Rect2(), Rect2()]
@@ -242,9 +242,8 @@ func test_last_sale_card_shows_with_desk_closed_and_keeper_line_waits() -> void:
 	add_child_autofree(box)
 	box.speed = 0
 	var talk: GameInteraction = GameInteraction.new(host, box)
-	talk.hold_text = cards.centered_busy
-	var slip: Dictionary = _slip("卖出 甲，得 1 金币")
-	slip["center"] = true
+	cards.header = func() -> float: return 90.0
+	var slip := DealSlips.slip(host.label, "卖出 甲", [], 1)
 	cards.push(slip)
 	var said: Array[bool] = [false]
 	var speak: Callable = func() -> void:
@@ -253,12 +252,15 @@ func test_last_sale_card_shows_with_desk_closed_and_keeper_line_waits() -> void:
 	speak.call()
 	await wait_process_frames(2)
 	assert_eq(cards.slots.size(), 1, "柜台关了卡照样出")
-	var middle: Vector2 = cards.slots[0].card.get_global_rect().get_center()
-	var screen: Vector2 = cards._safe().get_center()
-	assert_almost_eq(middle.x, screen.x, 1.0, "不依附柜台，停在屏幕中间")
-	assert_false(box.active, "卡还在时店主那句先等")
+	var area := DisplayLayout.control_safe_rect(cards.get_viewport().get_visible_rect().size)
+	assert_almost_eq(
+		cards.slots[0].card.get_global_rect().end.x, area.end.x - UiScale.ui_px(4), 1.0
+	)
+	assert_true(box.active, "对白与回执并行")
+	assert_false(cards.centered_busy())
+	assert_eq(cards.slots[0].card.mouse_filter, Control.MOUSE_FILTER_IGNORE)
+	assert_almost_eq(cards.slots[0].card.position.y, 90.0 + UiScale.ui_px(4), 1.0)
 	cards._dismiss(cards.slots[0])
-	assert_true(await _until(func() -> bool: return box.active), "卡收起后店主那句再出")
 	box.dismiss()
 	assert_true(await _until(func() -> bool: return said[0]))
 
@@ -286,3 +288,31 @@ func test_bag_reading_flashes_when_it_changes() -> void:
 	ask.call()
 	await wait_process_frames(2)
 	assert_eq(_flashes(), 0, "读数没变不再闪")
+
+
+func test_receipt_prefers_right_gap_and_avoids_goods_on_merge_and_bust() -> void:
+	var cards := _cards()
+	cards.header = func() -> float: return 90.0
+	cards.avoid = func() -> Array[Rect2]: return [Rect2(), TradeDeskMarks.menu_rect(host)]
+	host.choose(_shop(3))
+	await wait_process_frames(4)
+	var board := host.trade_desk._board
+	var safe := DisplayLayout.control_safe_rect(cards.get_viewport().get_visible_rect().size)
+	for title: String in ["获得 甲", "获得 甲 ×99"]:
+		var slip := DealSlips.slip(host.label, title, [], 1)
+		slip["merge"] = "item_trade"
+		cards.push(slip)
+		await wait_process_frames(3)
+		assert_eq(cards.slots.size(), 1)
+		var card := cards.slots[0].card
+		assert_almost_eq(card.get_global_rect().end.x, safe.end.x - UiScale.ui_px(4), 1.0)
+		assert_almost_eq(card.position.y, 90.0 + UiScale.ui_px(4), 1.0)
+		assert_eq(card.mouse_filter, Control.MOUSE_FILTER_IGNORE)
+		for key: String in ["TradeTitle", "TradePrice", "TradeDeal", "TradeShelf"]:
+			var protected := board.get_node(key) as Control
+			assert_eq(UiGeometry.pair_errors(card, protected, &"receipt"), PackedStringArray(), key)
+	var head := Rect2(safe.end.x - UiScale.ui_px(200), 90, UiScale.ui_px(200), safe.size.y * 0.5)
+	cards.portrait = func() -> Rect2: return head
+	await wait_process_frames(2)
+	assert_false(cards.slots[0].card.get_global_rect().intersects(head))
+	host.cancel()

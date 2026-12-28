@@ -61,9 +61,11 @@ func _sample(point: Vector2) -> void:
 
 func _wait_ready(point: Vector2, label: String) -> void:
 	var cell: Vector2i = Vector2i(int(posmod(point.x, W)), int(point.y))
+	# 同步遮罩读取的旗舰格；只挪地形会让视图一直在合成档的未落位坐标等满 20 秒。
+	_view._position = cell
+	_view.ground.follow(cell, point, Vector2.ZERO)
 	var deadline: int = Time.get_ticks_msec() + int(READY_WAIT_S * 1000.0)
 	while not _terrain().is_ready_at(cell) and Time.get_ticks_msec() < deadline:
-		_view.ground.follow(cell, point, Vector2.ZERO)
 		await wait_process_frames(1)
 		_sample(point)
 	assert_true(_terrain().is_ready_at(cell), "%s：%s 在 %d 秒内画得出来" % [label, cell, READY_WAIT_S])
@@ -80,6 +82,7 @@ func _sail(from: Vector2, to: Vector2, label: String) -> void:
 		last = now
 		point = point.move_toward(to, step)
 		var cell: Vector2i = Vector2i(int(posmod(point.x, W)), int(point.y))
+		_view._position = cell
 		_view.ground.follow(cell, point, heading)
 		await wait_process_frames(1)
 		_sample(point)
@@ -112,6 +115,7 @@ func _tour(tier: int) -> void:
 		await _wait_ready(CORNERS[index], "四角 %d" % index)
 	for seam: Vector3 in SEAMS:
 		await _sail(Vector2(seam.y, seam.x), Vector2(seam.z, seam.x), "接缝纬度 %d" % int(seam.x))
+	assert_eq(_view.cover.elapsed_ms, 0, "全程没有触发遮罩超时退路")
 	_check(tier)
 	_view.leave()
 

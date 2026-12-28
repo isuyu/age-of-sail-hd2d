@@ -72,6 +72,8 @@ func _key(code: Key) -> void:
 		var key: InputEventKey = InputEventKey.new()
 		key.keycode = code
 		key.physical_keycode = code
+		if pressed and code >= KEY_0 and code <= KEY_9:
+			key.unicode = code
 		key.pressed = pressed
 		Input.parse_input_event(key)
 		await wait_process_frames(2)
@@ -204,6 +206,10 @@ func test_table_stays_under_number_card() -> void:
 	ask.call()
 	await wait_process_frames(3)
 	assert_true(view.visible, "数量卡出来时表还在")
+	await _key(KEY_6)
+	assert_true(view._spent.text.ends_with(ui.label(TextRef.ui("harbor.quick.gold", [120]))))
+	assert_eq(view._cash.get_theme_color(&"font_color"), SupplyTableView.PAPER_ALERT)
+	assert_true(count.is_empty())
 	var bench: Control = view.get_node(^"Bench")
 	var right: float = bench.get_global_rect().end.x
 	assert_true(ui._panel.position.x >= right, "数量卡在表右侧，不压表")
@@ -212,6 +218,8 @@ func test_table_stays_under_number_card() -> void:
 	ui.cancel()
 	await wait_process_frames(2)
 	assert_true(view.visible, "数量卡取消后表照旧留着，等规则层重问")
+	assert_eq(view._spent.text, ui.label(TextRef.ui("harbor.table.spent", [120])))
+	assert_eq(view._cash.get_theme_color(&"font_color"), ParchmentSkin.INK)
 
 
 ## 主导 11-20：实际窗口、实拍同样长的标题（船名与项、现有与最多可补）下，数量卡与表留 16 像素间距、不出屏；
@@ -287,9 +295,8 @@ func test_blocked_yes_is_a_grey_button() -> void:
 	await wait_process_frames(2)
 
 
-## RC-355（UI-15）：船多（最多 10 条）时表不伸出屏幕，行区按整行高、上下铆扣带里挂翻页铆扣，不压格子；
-## 船少时照原样不出铆扣。1280、1920 两档都看。
-func test_many_ships_page_with_rivets_inside_screen() -> void:
+## 视口按整行定高，表头与物资格同列，末船可达。
+func test_many_ships_scroll_inside_screen() -> void:
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		get_window().size = window
 		UiScale.configure(1.0, 100, Vector2(window))
@@ -302,14 +309,22 @@ func test_many_ships_page_with_rivets_inside_screen() -> void:
 			var screen: Rect2 = view.get_viewport_rect()
 			assert_true(bench.get_global_rect().end.y <= screen.end.y + 0.5, "%s：面板不伸出屏幕" % tag)
 			var scroll: ScrollContainer = view.find_child("ShipScroll", true, false)
-			assert_false(scroll.get_v_scroll_bar().visible, "%s：不出竖滚动条" % tag)
-			var rivets: RivetScroll = scroll.get_node("Rivets") as RivetScroll
-			var paged: bool = rivets.down.visible
+			var bar := scroll.get_v_scroll_bar()
+			var paged := bar.visible
+			var rows := scroll.find_child("Rows", true, false) as VBoxContainer
+			var pitch := (rows.get_child(0) as Control).size.y / UiScale.ui_unit()
+			assert_between(pitch, 55.9, 60.1)
+			var header := view.find_child("Head_food", true, false) as Control
+			assert_almost_eq(
+				header.get_global_rect().get_center().x,
+				view.cells()[1].get_global_rect().get_center().x,
+				1.0
+			)
 			if count <= 3:
-				assert_false(paged, "%s：放得下不出铆扣" % tag)
+				assert_false(paged, "%s：放得下不出滚条" % tag)
 			if count == 10:
 				assert_true(paged, "%s：十条船要翻页" % tag)
-				# 主导 11-22：两档都至少整行放下 3 条船（定稿 3 行观感），铆扣带压到最小。
+				# 主导 11-22：两档都至少整行放下 3 条船（定稿 3 行观感）。
 				var whole: int = 0
 				for cell: Button in view.cells():
 					var box: Rect2 = cell.get_global_rect()
@@ -318,7 +333,8 @@ func test_many_ships_page_with_rivets_inside_screen() -> void:
 						whole += 1
 				assert_true(whole >= 12, "%s：一页至少 3 条船（%d 格）" % [tag, whole])
 			if paged:
-				assert_true(rivets.up.disabled, "%s：首页上铆扣禁用" % tag)
+				assert_eq(bar.value, 0.0, tag)
+				assert_true(UiGeometry.pair_errors(rows, bar, &"gutter").is_empty())
 				var area: Rect2 = scroll.get_global_rect()
 				for cell: Button in view.cells():
 					var box: Rect2 = cell.get_global_rect()
@@ -334,12 +350,14 @@ func test_many_ships_page_with_rivets_inside_screen() -> void:
 					var shown: Rect2 = cell.get_global_rect().intersection(scroll.get_global_rect())
 					if shown.size.y <= 0.0:
 						continue
-					for hint: FacilityScrollHint in [rivets.up, rivets.down]:
-						assert_false(hint.get_global_rect().intersects(shown), "%s：铆扣不压格子" % tag)
-				assert_true(await RealInput.click_control(get_tree(), rivets.down))
+					assert_false(bar.get_global_rect().intersects(shown), tag)
+				await RealInput.wheel(get_tree(), get_viewport(), area.get_center(), false)
 				await wait_process_frames(2)
-				assert_true(rivets.can_back(), "%s：点铆扣翻过去了" % tag)
-				assert_eq(answer.size(), 0, "%s：点铆扣不作答" % tag)
+				assert_gt(bar.value, 0.0, tag)
+				view._focus(view.cells().size() - 1)
+				await wait_process_frames(2)
+				assert_true(area.grow(1).encloses(view.cells()[-1].get_global_rect()))
+				assert_eq(answer.size(), 0, tag)
 			host.cancel()
 			await wait_process_frames(2)
 

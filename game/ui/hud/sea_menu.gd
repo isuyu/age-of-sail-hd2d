@@ -1,5 +1,5 @@
 # 验收：无（A2 海上 01、05 定稿帧 B 版；用户 2026-11-11 选定“平时只留一个菜单钮”）
-# 海上“菜单”钮：平时左上资源条下只有这一颗，点开才在它下面展开指令列（情报、人事、指令、航海、停船）；
+# 海上“菜单”钮：移动端与港内共用右下铜锚，桌面保留左上文字钮。点开才展开指令列（情报、人事、指令、航海、停船）；
 # 再点一次、右键、Esc 或点海面收起。快捷键直接开子菜单时指令列跟着展开、对应项高亮，子菜单关掉后一起收起。
 # 只管外观与位置；指令按钮本身和发命令仍归 GameHud。
 class_name SeaMenu
@@ -14,8 +14,8 @@ const INTERRUPTS: Array[StringName] = [
 	&"world.sea_event"
 ]
 ## 1920 设计值：菜单钮矩形；指令列首行顶边、行高、行距（定稿帧 05）。
-const BUTTON: Rect2 = Rect2(8, 84, 200, 56)
-const COLUMN_TOP: float = 154.0
+const BUTTON: Rect2 = Rect2(16, 100, 200, 56)
+const COLUMN_TOP: float = 170.0
 const ROW: float = 56.0
 const GAP: float = 6.0
 const FONT: int = 28
@@ -43,6 +43,7 @@ var button: Button
 ## 钮右端的开合标记：收起 ▼、展开 ▲。
 var arrow: Label
 var open: bool = false
+var quick_ring: HdQuickRing
 ## 键盘／手柄展开指令列时当前选中的行（0..action_count 为主命令＋停船，-1 为未导航）。
 var nav_row: int = -1
 ## 从海上根子菜单按左键退回主命令列时保持展开，不走关闭延迟收起。
@@ -60,6 +61,8 @@ var quiet: bool = false:
 				_shown_before_quiet = button.visible
 			button.visible = false if value else _shown_before_quiet
 			_tint_host(QUIET_TINT if value else 1.0)
+			if is_instance_valid(_host):
+				(_host as GameHud).fleet_bar.quiet(value)
 		quiet = value
 var _shown_before_quiet: bool = false
 ## 手动收栏触发退出确认时，答「否」会直接重开原子界面，不经过根菜单。
@@ -70,6 +73,8 @@ var _stick_x: int = 0
 var _host: Node
 var _art: ArtResolver
 var _k: float = -1.0
+var _anchor_boxes: Dictionary[String, StyleBox] = {}
+var _anchor_open: bool = false
 ## [纸钮, 悬停, 选中]；界面倍率变了重取。
 var _styles: Array[StyleBox] = []
 
@@ -101,6 +106,10 @@ static func interrupts(event: GameEvent) -> bool:
 func set_art(art: ArtResolver) -> void:
 	_art = art
 	_styles.clear()
+	_anchor_boxes.clear()
+	if UiScale.mobile_layout and art != null:
+		_anchor_boxes = CityMenu.anchor_art(button, art)
+		_anchor_open = false
 
 
 ## 指令列此刻要不要展开：玩家点开了，或有子菜单开着（active 为所开主命令下标）。
@@ -110,8 +119,16 @@ func expanded(active: int) -> bool:
 
 ## 摆菜单钮并换开合外观。caption 为钮上的字（“菜单”）。
 func layout(safe: Rect2, k: float, caption: String, shown_open: bool) -> void:
+	arrow.visible = not UiScale.mobile_layout
+	if UiScale.mobile_layout:
+		button.accessibility_name = caption
+		if _anchor_open != shown_open:
+			CityMenu.anchor_state(button, _anchor_boxes, shown_open)
+			_anchor_open = shown_open
+		CityMenu.place_anchor(button, safe, k)
+		return
 	button.position = safe.position + BUTTON.position * k
-	button.size = BUTTON.size * k
+	button.size = Vector2(BUTTON.size.x * k, UiScale.menu_height(BUTTON.size.y * k))
 	if not caption.is_empty():
 		button.text = caption
 	button.icon = row_icon("command.sail")
@@ -123,10 +140,16 @@ func layout(safe: Rect2, k: float, caption: String, shown_open: bool) -> void:
 
 ## 指令列第 index 行的矩形（全局坐标）。squeeze 为行高与行距的压缩比（见 squeeze_for）。
 func row_rect(index: int, safe: Rect2, k: float, squeeze: float = 1.0) -> Rect2:
-	var top: float = COLUMN_TOP + (ROW + GAP) * squeeze * index
+	if UiScale.mobile_layout:
+		var size := Vector2(CityMenu.grid_width(safe, k), CityMenu.grid_height(k))
+		var anchor := CityMenu.anchor_rect(safe, k)
+		var corner := Vector2(anchor.end.x, anchor.position.y - CityMenu.GAP * k)
+		return CityMenu.compact_row(Rect2(corner - size, size), k, index)
+	var height: float = UiScale.menu_height(ROW * k)
+	var top: float = (COLUMN_TOP - ROW) * k + height + (height + GAP * k) * squeeze * index
 	return Rect2(
-		safe.position + Vector2(BUTTON.position.x, top) * k,
-		Vector2(BUTTON.size.x, ROW * squeeze) * k
+		safe.position + Vector2(BUTTON.position.x * k, top),
+		Vector2(BUTTON.size.x * k, height * squeeze)
 	)
 
 
@@ -134,11 +157,11 @@ func row_rect(index: int, safe: Rect2, k: float, squeeze: float = 1.0) -> Rect2:
 static func fleet_top(safe: Rect2, k: float) -> float:
 	if HdFleetBar.bar_top < INF:
 		return HdFleetBar.bar_top
-	return safe.end.y - (HdFleetBar.SMALL.y if k < .8 else GameHud.FLEET_BAR.size.y * k)
+	return safe.end.y - HdFleetBar.HEIGHT * maxf(1., k * 1.5) - 10 * UiScale.device_factor
 
 
 func squeeze_for(count: int, safe: Rect2, k: float) -> float:
-	if count <= 0:
+	if UiScale.mobile_layout or count <= 0:
 		return 1.0
 	var top: float = row_rect(0, safe, k).position.y
 	var bottom: float = row_rect(count - 1, safe, k).end.y
@@ -156,8 +179,39 @@ func blocks_sea_move() -> bool:
 	return (
 		hud != null
 		and hud.is_sea()
-		and (open or (hud.city_menu.busy.is_valid() and hud.city_menu.busy.call()))
+		and (
+			open
+			or (is_instance_valid(quick_ring) and quick_ring.visible)
+			or (hud.city_menu.busy.is_valid() and hud.city_menu.busy.call())
+		)
 	)
+
+
+## 只接管无修饰键、无焦点的桌面 Tab。取消键仍先让模态层处理。
+func drawer_key(hud: GameHud, event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	if (
+		key == null
+		or not key.pressed
+		or key.echo
+		or quiet
+		or is_picking(hud)
+		or expanded(hud.active_command)
+		or blocks_sea_move()
+	):
+		return false
+	if (
+		key.keycode == KEY_TAB
+		and key.get_modifiers_mask() == 0
+		and not UiScale.mobile_layout
+		and hud.get_viewport().gui_get_focus_owner() == null
+	):
+		hud.fleet_bar.set_collapsed(not hud.fleet_bar.collapsed)
+		return true
+	if not hud.fleet_bar.collapsed and GameInputActions.pressed(event, &"app_cancel"):
+		hud.fleet_bar.close_details()
+		return true
+	return false
 
 
 func reset_nav() -> void:
@@ -442,7 +496,10 @@ func row_icon(key: String) -> Texture2D:
 func dress(target: Button, active: bool, k: float) -> void:
 	_prepare(k)
 	# RC-411：同一颗钮外观依据没变就不再重设十几项主题覆盖（每项都触发一次主题变更与重算最小尺寸）。
-	var basis: Array = [active, k, _styles[0], UiSkinHd.font(true)]
+	var size := TextFit.font_size(FONT, k)
+	if UiScale.mobile_layout:
+		size = maxi(size, ceili(14 * UiScale.device_factor))
+	var basis: Array = [active, k, _styles[0], UiSkinHd.font(true), size]
 	if target.get_meta(&"sea_menu_dress", []) == basis:
 		return
 	target.set_meta(&"sea_menu_dress", basis)
@@ -462,7 +519,7 @@ func dress(target: Button, active: bool, k: float) -> void:
 		target.add_theme_color_override(ink, ParchmentSkin.INK)
 	target.add_theme_color_override(&"font_disabled_color", ParchmentSkin.OFF)
 	target.add_theme_font_override(&"font", UiSkinHd.font(true))
-	target.add_theme_font_size_override(&"font_size", TextFit.font_size(FONT, k))
+	target.add_theme_font_size_override(&"font_size", size)
 	target.add_theme_constant_override(&"h_separation", roundi(ICON_GAP * k))
 	target.add_theme_constant_override(&"icon_max_width", roundi(ICON * k))
 

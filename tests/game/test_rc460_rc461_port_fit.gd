@@ -103,7 +103,7 @@ func _bag(labels: Array[String]) -> ItemMenuSpec:
 	return spec
 
 
-func test_bag_caption_keeps_count() -> void:
+func test_bag_icons_keep_name_and_count() -> void:
 	var labels: Array[String] = ["common.yes", "save.load_failed", "task.current.none", "common.no"]
 	for percent: int in PERCENTS:
 		get_window().size = Vector2i(1920, 1080)
@@ -119,15 +119,18 @@ func test_bag_caption_keeps_count() -> void:
 		var clip: Control = bag.find_child("CardsClip", true, false) as Control
 		assert_not_null(clip, "有卡格裁切区")
 		for card: Button in bag._cards:
-			var caption: Label = card.get_parent().get_node(^"Caption") as Label
-			var tag: String = "%d%% %s" % [percent, caption.text]
-			assert_true(caption.text.ends_with(" ×1"), "%s：数量完整" % tag)
-			var font: Font = caption.get_theme_font(&"font")
-			var size: int = caption.get_theme_font_size(&"font_size")
-			var width: float = font.get_string_size(caption.text, 0, -1, size).x
-			assert_lte(width, caption.size.x + 0.5, "%s：字宽不超过标签宽" % tag)
+			var tag: String = "%d%% %s" % [percent, card.tooltip_text]
+			assert_false(card.has_node(^"Caption"))
+			assert_false(card.has_node(^"CaptionStrip"))
+			assert_false(card.tooltip_text.is_empty())
+			assert_eq(card.accessibility_name, card.tooltip_text)
+			var quantity := card.get_node(^"Quantity") as Label
+			assert_eq(quantity.text, "×1", "%s：数量完整" % tag)
+			assert_false(TextFit.overflows(quantity))
+			assert_eq(card.size.x, card.size.y)
+			assert_true(card.get_global_rect().encloses(quantity.get_global_rect()))
 			if clip != null:
-				var rect: Rect2 = caption.get_global_rect()
+				var rect: Rect2 = card.get_global_rect()
 				assert_true(clip.get_global_rect().grow(0.5).encloses(rect), "%s：不越出裁切区" % tag)
 		host.release_for_quit()
 		await wait_process_frames(2)
@@ -180,7 +183,8 @@ func test_action_bar_relayouts_on_scale_change() -> void:
 		bag.show()
 		await wait_process_frames(3)
 		var paper: Control = bag.get_node(^"Paper") as Control
-		var expected: float = ItemBagView.PANEL.size.x * UiScale.factor / 1.5
+		assert_eq(bag._built_k, UiScale.factor)
+		var expected: float = UiScale.ui_px(960)
 		assert_almost_eq(paper.size.x, expected, 1.0, "%s：纸框按新倍率（重排前 %.0f）" % [tag, before])
 		var paper_rect: Rect2 = paper.get_global_rect().grow(1.0)
 		for name: String in ["Action_0", "Action_1"]:

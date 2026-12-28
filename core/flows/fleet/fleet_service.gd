@@ -565,6 +565,10 @@ func activate_gift(ship_name: String, name_text_id: String = "") -> bool:
 func add_experience(
 	person_id: int, kind: StringName, amount: int, raised: Array[int] = []
 ) -> Array[TextRef]:
+	# 入港伙伴与主角使用同一航海成长规则，来源仅供短讯分流。
+	var port_mate: bool = kind == &"port_mate_navigation"
+	if port_mate:
+		kind = &"navigation"
 	var messages: Array[TextRef] = []
 	var rng: GameRng = state.rng.main
 	if not data.pool(&"persons", &"original").has(person_id):
@@ -575,19 +579,16 @@ func add_experience(
 	var gained: int = GrowthRules.add(person, kind, amount, rng, raised)
 	if gained > 0:
 		# 通知卡片（11-03）：带新等级与各属性增量，界面不必解析对话文字。
-		(
-			events
-			. emit(
-				&"fleet.level_up",
-				{
-					"id": person_id,
-					"kind": kind,
-					"levels": gained,
-					"level": person.nav_level if kind == &"navigation" else person.battle_level,
-					"abilities": GrowthRules.raised_since(person, before),
-				}
-			)
-		)
+		var payload: Dictionary = {
+			"id": person_id,
+			"kind": kind,
+			"levels": gained,
+			"level": person.nav_level if kind == &"navigation" else person.battle_level,
+			"abilities": GrowthRules.raised_since(person, before),
+		}
+		if port_mate:
+			payload["source"] = &"port_mate_navigation"
+		events.emit(&"fleet.level_up", payload)
 		messages.append(TextRef.ui("fleet.level_up", [person_id, kind, gained]))
 	return messages
 

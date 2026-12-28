@@ -3,6 +3,7 @@ class_name GameSession
 extends RefCounted
 
 var ctx: FlowContext
+var extended: FlowContext.ExtendedRules = FlowContext.ExtendedRules.new()
 var interaction: Interaction
 var data: GameData
 var events: EventBus
@@ -73,7 +74,7 @@ func reset_title() -> bool:
 	if baseline == null:
 		return false
 	baseline.rng = session_rng
-	if not adopt(baseline):
+	if not adopt(baseline, false):
 		return false
 	# 会话重置成功后无条件清音，防止普通海上返回标题遗留持续暴风雨。
 	AudioCues.sfx_clear(ctx)
@@ -81,21 +82,27 @@ func reset_title() -> bool:
 
 
 ## 先完整装配再发布；旧上下文替换state使所有已挂起owner检查失效。
-func adopt(state: GameState) -> bool:
+func adopt(state: GameState, load_story: bool = true) -> bool:
 	if state == null:
 		return false
 	# #119：v1缺ext时首次派生后也持久化，不再随main再次漂移。
 	state.rng.persist_ext = true
-	var story: StoryService = StoryService.new()
-	if not content_directory.is_empty():
-		story = StoryCatalog.load_from(content_directory, data)
+	var story: StoryService
+	if content_directory.is_empty():
+		story = StoryService.new()
+	elif not load_story:
+		story = StoryCatalog.CatalogService.new(content_directory, data.data_version())
+	else:
+		# 与 StoryHookFlow 的分派一致，扩展主角也用人物编号，不按菜单顺序或存档摘要推算。
+		var hero_id: int = state.player.hero_id if state.player != null else -1
+		story = StoryCatalog.load_from(content_directory, data, hero_id)
 		if story == null:
 			return false
 	var services: Services = Services.for_state(state, data, events, story)
 	services.application_session = weakref(self)
 	(services.combat as CombatService).duel_rules = duel_rules
 	(services.combat as CombatService).deck_tutorial = deck_tutorial
-	var next: FlowContext = FlowContext.new(state, data, interaction, events, services)
+	var next: FlowContext = FlowContext.new(state, data, interaction, events, services, extended)
 	next.music_can_toggle = music_can_toggle
 	next.sfx_wait = sfx_wait
 	next.city_guide = city_guide

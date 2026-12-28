@@ -50,7 +50,8 @@ func test_table_uses_shared_controller_and_keeps_original_values_after_page_turn
 	var viewport: ScrollContainer = _row_scroll(panel)
 	if viewport == null:
 		return
-	assert_eq(viewport.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_SHOW_NEVER)
+	assert_eq(viewport.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_AUTO)
+	assert_eq(viewport.get_v_scroll_bar().mouse_filter, Control.MOUSE_FILTER_IGNORE)
 	var rows: VBoxContainer = viewport.get_child(0) as VBoxContainer
 	assert_eq(rows.get_child_count(), 18, "所有业务行常驻同一滚动内容")
 	var controller: FrameScrollController = panel.get_node_or_null("RowsFrame/FrameScroll")
@@ -86,7 +87,8 @@ func test_save_slots_use_same_whole_row_scroll_without_changing_slot_choice() ->
 	var viewport: ScrollContainer = _row_scroll(panel)
 	if viewport == null:
 		return
-	assert_eq(viewport.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_SHOW_NEVER)
+	assert_eq(viewport.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_AUTO)
+	assert_eq(viewport.get_v_scroll_bar().mouse_filter, Control.MOUSE_FILTER_IGNORE)
 	assert_eq(viewport.get_child(0).get_child_count(), 18)
 	var answers: Array[Choice] = []
 	panel.answered.connect(func(choice: Choice) -> void: answers.append(choice))

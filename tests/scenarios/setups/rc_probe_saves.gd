@@ -163,7 +163,7 @@ static func _chase(fleet: Fleet, cell: Vector2i, player: Vector2i, hero_id: int)
 	# rank 0 的若昂只会被带 bit40 的舰队来袭（EncounterFlow），同 slot_06 构造海战的做法；
 	# 新开局的海盗舰队也没有这一位，不置位追到同格会直接回港。
 	# 代价（RC-481，12-08 判非缺陷）：原版规则下带这一位的舰队在投降或海战之后不回港、继续追，
-	# 玩家停在原地下一时刻会再次被袭；这是构造档的现象，不是缺陷，D:\nk2-rc\saves\rc27-02\说明.md 已写明。
+	# 玩家停在原地下一时刻会再次被袭；这是构造档的现象，不是缺陷。
 	fleet.status_condition_6 = true
 
 

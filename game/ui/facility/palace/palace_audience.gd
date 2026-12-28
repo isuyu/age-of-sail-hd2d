@@ -1,7 +1,7 @@
 # A3 ⑥ 王-03 晋见国王（定稿帧 02，用户问题 2 选 B）：点“晋见国王”、出“势力状况／私掠许可证／免税证”菜单时
 # 推近王座——王宫背景以中心放大 1.25 倍，君主胸像以下沿中点放大 1.25 倍（胸像本就居中），0.3 秒推入；
 # 回到王宫根菜单或离开设施时 0.3 秒拉回。菜单照根菜单画、末行写“退下”（FacilityChrome.ROOT_LIKE）。
-# RC-351：推近时立绘换成国王，拉回时换回大臣（进门台词是大臣说的）。
+# RC-351：大立绘由 FacilityView 随说话人切换，拉回时恢复大臣。
 # RC-362：君主在晋见菜单之前先说首句 453；他一开口（FacilityView.monarch_speaking 变真）就推近换立绘，
 # 名牌、像章、大立绘同一句起一起换。
 # 只看菜单、不接管：present 永远返回 false，菜单照常由 GameUi 画；规则层与作答不变。
@@ -67,9 +67,14 @@ func _zoom(view: FacilityView, inward: bool, instant: bool = false) -> void:
 		_tween.kill()
 	if not is_instance_valid(view):
 		return
-	# RC-351：谒见时立绘换成国王，拉回王宫根菜单换回大臣（进门台词是大臣说的）。
-	view.palace_audience = inward
-	var scale_to: Vector2 = Vector2.ONE * (ZOOM if inward else 1.0)
+	if not inward:
+		view.palace_audience = false
+	# 横屏短边限制推近幅度，保留王冠上方余量。菜单本身由设施外壳统一排版。
+	var zoom := ZOOM
+	if UiScale.mobile_layout:
+		var safe := DisplayLayout.control_safe_rect(view.get_viewport_rect().size)
+		zoom = minf(ZOOM, 1.0 + safe.size.y / UiScale.device_factor / 2400.0)
+	var scale_to := Vector2.ONE * (zoom if inward else 1.0)
 	view.background.pivot_offset = view.background.size * 0.5
 	view.clerk.pivot_offset = Vector2(view.clerk.size.x * 0.5, view.clerk.size.y)
 	if instant or not is_inside_tree():

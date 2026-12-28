@@ -75,7 +75,7 @@ func test_click_card_answers_slot_and_done_answers_done() -> void:
 	var answers: Array[Choice] = []
 	await _ask(_panel(0), answers)
 	var board: FleetFormationBoard = _board()
-	assert_true(board.undo_button().disabled, "一艘没排：撤销灰掉")
+	assert_eq(board.undo_button().text, host.label(TextRef.ui("common.back")))
 	assert_true(await RealInput.click_control(get_tree(), board.cards()[2]))
 	await wait_process_frames(1)
 	assert_eq(answers.size(), 1)
@@ -85,6 +85,10 @@ func test_click_card_answers_slot_and_done_answers_done() -> void:
 	assert_true(board.visible, "选了船先留着，等下一问")
 	await _ask(_panel(1), answers)
 	assert_true(await RealInput.click_control(get_tree(), board.done_button()))
+	await wait_process_frames(1)
+	assert_eq(answers.size(), 1)
+	assert_true(board.asking())
+	assert_true(await RealInput.click_control(get_tree(), board.stack.top().initial_focus))
 	await wait_process_frames(1)
 	var done: Choice = answers[1]
 	assert_eq(done.value, FormationFlow.DONE, "“完成”回答 DONE")
@@ -111,8 +115,7 @@ func test_cancel_with_empty_lineup_hides_panel() -> void:
 	assert_false(board.visible, "一艘没排就取消：收起（RC-291 直接回上一级）")
 
 
-## 用户 11-21：“可以吗？”弹设施同款羊皮纸问句卡（ConfirmCardSpec 纯问句），队形面板留在后面压暗 33%，
-## 卡放在已清空的左栏上、不挡右栏；默认焦点“是”；“是”答 1、“否”答 0。
+## 规则层直接发来 219 也要由同一张居中卡承接。
 func _card_ask(replies: Array[Choice]) -> void:
 	var question: TextRef = FormationFlow.message(219)
 	var card: ConfirmCardSpec = ConfirmCardSpec.question(question)
@@ -129,74 +132,53 @@ func test_confirm_card_over_dimmed_panel_yes_and_no() -> void:
 	assert_false(board.keeps_for(&"menu"))
 	var replies: Array[Choice] = []
 	await _card_ask(replies)
-	var card: ConfirmCardView = host.confirm_card
-	assert_true(card.visible, "弹羊皮纸确认卡")
-	assert_true(board.visible, "面板留在后面")
-	assert_true(board.asking(), "面板转成最终队形")
-	assert_false(host._panel.visible, "不弹通用是／否框")
-	var panel: PanelContainer = board.find_child("FormationPanel", true, false) as PanelContainer
-	assert_eq(panel.modulate, FleetFormationBoard.DIM, "面板压暗 33%")
-	for button: Button in [board.done_button(), board.undo_button()]:
-		assert_false(button.disabled, "钮保持原样（不画禁用态）")
-		assert_eq(button.mouse_filter, Control.MOUSE_FILTER_IGNORE, "卡在场时面板钮不接点击")
-		assert_eq(button.focus_mode, Control.FOCUS_NONE)
-	assert_eq(get_viewport().gui_get_focus_owner(), card._yes, "默认焦点“是”（原版首项）")
-	var rect: Rect2 = card._panel.get_global_rect()
-	var slots: Rect2 = board.slots()[0].get_global_rect()
-	assert_true(rect.end.x <= slots.position.x, "卡不挡右栏")
-	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
-	var area: Rect2 = board.card_area(safe)
-	assert_true(area.encloses(rect), "卡整张落在左栏内：%s 不在 %s 里" % [rect, area])
-	var outer: Rect2 = panel.get_global_rect()
-	var seal: Rect2 = card._seal.get_global_rect()
-	assert_true(outer.encloses(seal), "火漆不出面板")
-	assert_gt(card.get_index(), board.get_index(), "卡画在面板上层")
-	assert_true(await RealInput.click_control(get_tree(), card._yes))
+	var card := board.stack.top()
+	assert_true(board.asking())
+	assert_false(host.confirm_card.visible)
+	assert_false(host._panel.visible)
+	assert_almost_eq(board.stack.veil.color.a, 0.45, 0.001)
+	assert_eq(board._panel.mouse_behavior_recursive, Control.MOUSE_BEHAVIOR_DISABLED)
+	assert_eq(board._panel.focus_behavior_recursive, Control.FOCUS_BEHAVIOR_DISABLED)
+	assert_eq(get_viewport().gui_get_focus_owner(), card.initial_focus)
+	assert_almost_eq(
+		card.get_global_rect().get_center(), board.stack._area().get_center(), Vector2.ONE
+	)
+	assert_true(await RealInput.click_control(get_tree(), card.initial_focus))
 	await wait_process_frames(1)
 	assert_eq(replies.size(), 1)
-	var yes: Choice = replies[0]
-	assert_eq(yes.value, ConfirmCardSpec.YES, "“是”答 1")
+	assert_eq(replies[0].value, ConfirmCardSpec.YES)
+	await _ask(_panel(4), answers)
 	await _card_ask(replies)
-	assert_true(await RealInput.click_control(get_tree(), card._no))
+	assert_true(
+		await RealInput.click_control(
+			get_tree(), board.stack.top().footer_bar.get_child(0) as Button
+		)
+	)
 	await wait_process_frames(1)
-	var no: Choice = replies[1]
-	assert_eq(no.value, ConfirmCardSpec.NO, "“否”答 0")
+	assert_eq(replies[1].value, ConfirmCardSpec.NO)
 
 
-## 问“可以吗？”时显示最终队形——已排的后面接上待选各条（“完成”按原顺序补齐），
-## 舰位全部填上船名、没有“当前舰位”，左栏待选清空；标题写指令名，不再是选船题。
 func test_confirm_shows_final_lineup() -> void:
 	var answers: Array[Choice] = []
-	var spec: FleetPanelSpec = _panel(1)
-	spec.heading = TextRef.ui("fleet.formation.lineup")
-	await _ask(spec, answers)
-	var board: FleetFormationBoard = _board()
+	await _ask(_panel(1), answers)
 	var replies: Array[Choice] = []
 	await _card_ask(replies)
-	assert_true(board.asking())
-	var heading: Label = board.find_child("Heading", true, false) as Label
-	assert_eq(heading.text, host.label(spec.heading), "标题写指令名")
-	assert_eq(board.cards().size(), 0, "待选清空")
-	assert_eq(board.slots().size(), 4)
+	var card := _board().stack.top()
+	assert_eq(card.heading.text, host.label(TextRef.ui("fleet.formation.confirm")))
+	var grid := card.content_root.get_child(0)
+	assert_eq(grid.get_child_count(), 4)
 	for place: int in 4:
-		var label: Label = board.slots()[place].find_child("Name", true, false) as Label
-		var expected: String = host.label(
-			TextRef.ui(
-				"fleet.formation.slot_named", [place + 1, TextRef.ui("fleet.ship", ["船%d" % place])]
-			)
-		)
-		assert_eq(label.text, expected, "%d 号舰写最终那条船" % (place + 1))
-		var frame: FleetFormationBoard.SlotFrame = (
-			board.slots()[place] as FleetFormationBoard.SlotFrame
-		)
-		assert_false(frame.glow, "没有“当前舰位”高亮")
+		var cell := grid.get_child(place)
+		var label := cell.find_child("Name", true, false) as Label
+		var slot := cell.find_child("Place", true, false) as Label
+		assert_eq(label.text, host.label(TextRef.ui("fleet.ship", ["船%d" % place])))
+		assert_eq(slot.text, host.label(TextRef.ui("fleet.formation.slot", [place + 1])))
 	host.cancel()
 	await wait_process_frames(1)
 
 
-## 用户 11-21：长列表统一翻页铆扣（UI-15）。船多于 5 条时两栏都不出滚动条，上下铆扣在铆扣带里、不压任何行，
-## 点了翻页。
-func test_long_columns_use_rivets_not_scrollbars() -> void:
+## 两列各有独立滚条和净沟槽。
+func test_long_columns_have_scrollbars() -> void:
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		get_window().size = window
 		UiScale.configure(1.0, 100, Vector2(window))
@@ -222,10 +204,9 @@ func _long_columns(tag: String) -> void:
 	for name: String in ["WaitingScroll", "LineupScroll"]:
 		var scroll: ScrollContainer = board.find_child(name, true, false) as ScrollContainer
 		assert_not_null(scroll, name)
-		assert_false(scroll.get_v_scroll_bar().visible, "%s %s 不出竖滚动条" % [tag, name])
-		var rivets: RivetScroll = scroll.get_node("Rivets") as RivetScroll
-		assert_true(rivets.down.visible, "%s %s 往后的铆扣在" % [tag, name])
-		assert_true(rivets.up.disabled, "%s %s 首页上铆扣禁用" % [tag, name])
+		var bar := scroll.get_v_scroll_bar()
+		assert_true(bar.visible, tag)
+		assert_eq(bar.value, 0.0)
 		var lines: Array[Control] = board.slots().duplicate()
 		for card: Button in board.cards():
 			lines.append(card)
@@ -240,16 +221,14 @@ func _long_columns(tag: String) -> void:
 				box.position.y >= area.position.y - 0.5 and box.end.y <= area.end.y + 0.5,
 				"%s %s 完整在行区内：%s ⊄ %s" % [tag, line.name, box, area]
 			)
-			for hint: FacilityScrollHint in [rivets.up, rivets.down]:
-				assert_false(
-					hint.get_global_rect().intersects(shown), "%s 铆扣不压 %s" % [tag, line.name]
-				)
-		while rivets.can_on():
-			assert_true(await RealInput.click_control(get_tree(), rivets.down))
-			await wait_process_frames(2)
-		assert_true(rivets.down.disabled, "%s %s 末页下铆扣禁用" % [tag, name])
-		assert_true(rivets.can_back(), "%s %s 点铆扣翻过去了" % [tag, name])
-	assert_eq(answers.size(), 0, "点铆扣不作答")
+			assert_false(bar.get_global_rect().intersects(shown), tag)
+		await RealInput.wheel(get_tree(), get_viewport(), area.get_center(), false)
+		await wait_process_frames(2)
+		assert_gt(bar.value, 0.0, tag)
+		bar.value = bar.max_value
+		await wait_process_frames(2)
+		assert_almost_eq(bar.value, bar.max_value - bar.page, 1.0)
+	assert_eq(answers.size(), 0, "滚动不选择船只")
 	host.cancel()
 	await wait_process_frames(2)
 

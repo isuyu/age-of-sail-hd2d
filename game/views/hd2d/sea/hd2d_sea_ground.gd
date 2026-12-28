@@ -12,6 +12,7 @@ signal chunk_ready(chunk: Hd2dSeaChunk)
 const CHUNK_DIR: String = "hd2d/sea/chunks"
 ## 船长（格）：2×2 占地。
 const SHIP_LENGTH: float = 2.0
+var survey := Hd2dSeaSurvey.new()
 var spray := preload("ocean/spray.gd").new()
 var shoal := preload("ocean/shoal.gd").new()
 var terrain: Hd2dSeaTerrain
@@ -24,12 +25,15 @@ var _meters: float = 1.0
 
 
 func _init() -> void:
+	add_child(survey)
+	chunk_ready.connect(survey.attach)
 	shoal.name = "Shoal"
 	add_child(shoal)
 	add_child(spray)
 
 
 func reset_ambient() -> void:
+	survey.reset()
 	spray.hide()
 	shoal.reset()
 	if surface != null:
@@ -159,6 +163,7 @@ func ship_pose(center: Vector2, heading: Vector2, length_cells: float = SHIP_LEN
 
 func set_weather(kind: StringName, wind_direction: int, wind_speed: int) -> void:
 	if surface != null:
+		survey.weather(kind)
 		surface.set_weather(kind, wind_direction, wind_speed)
 	elif placeholder != null:
 		placeholder.set_weather(kind)

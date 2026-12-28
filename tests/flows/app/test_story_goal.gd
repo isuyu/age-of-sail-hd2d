@@ -279,10 +279,16 @@ func test_real_table_has_text_in_both_locales() -> void:
 				assert_false(shown.begins_with("ui:"), "%s 有文案：%s" % [locale, entry["text"]])
 				assert_false(shown.contains("{"), "%s 参数都填上：%s" % [locale, shown])
 				for value: int in _args(entry):
-					# 金额按显示规则带千分位（10,000）；不带时照原数。
-					var plain: bool = shown.contains(str(value))
-					var grouped: bool = shown.replace(",", "").contains(str(value))
-					assert_true(plain or grouped, "%s 门槛照原数写（不按 16 位带符号截成负数）：%s" % [locale, shown])
+					# 金额拆为金块和金币，名声等数量保持原单位。
+					if entry.has("money"):
+						assert_true(
+							shown.contains(text.purse(value)), "%s 金额门槛：%s" % [locale, shown]
+						)
+					else:
+						assert_true(
+							shown.replace(",", "").contains(str(value)),
+							"%s 数值门槛：%s" % [locale, shown]
+						)
 					assert_false(shown.contains("-"), "%s 没有负数：%s" % [locale, shown])
 
 

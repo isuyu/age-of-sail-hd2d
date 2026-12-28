@@ -50,6 +50,8 @@ static func step(view: Node) -> bool:
 	if state.done:
 		return false
 	if not state.active:
+		if OS.is_debug_build() and OS.has_feature("mobile") and city.is_inside_tree():
+			_log_vram(city, "built")
 		_begin(city, state)
 		return true
 	state.frames_left -= 1
@@ -57,6 +59,9 @@ static func step(view: Node) -> bool:
 		return true
 	_restore(city, state)
 	state.done = true
+	if OS.is_debug_build() and OS.has_feature("mobile") and city.is_inside_tree():
+		_log_vram(city, "overview")
+		_log_after_restore(city, city.geometry.get_instance_id())
 	return true
 
 
@@ -144,3 +149,37 @@ static func _restore(city: Hd2dCityView, state: State) -> void:
 		and city.get_viewport() != null
 	):
 		city._refocus()
+
+
+## 仅移动调试包记录三次渲染计数，避免把预热的在途资源当成稳态。不持有旧港几何。
+static func _log_after_restore(city: Hd2dCityView, geometry_id: int) -> void:
+	await city.get_tree().create_timer(5.0).timeout
+	if (
+		is_instance_valid(city)
+		and city.is_inside_tree()
+		and city._active
+		and city.geometry != null
+		and city.geometry.get_instance_id() == geometry_id
+	):
+		_log_vram(city, "restored_5s")
+
+
+static func _log_vram(city: Hd2dCityView, phase: String) -> void:
+	var viewport: Viewport = city.get_viewport()
+	var sample: Dictionary = {
+		"phase": phase,
+		"map": city.geometry.map.map_id,
+		"tier": city.stage.tier,
+		"viewport": viewport.get_visible_rect().size,
+		"scale": viewport.scaling_3d_scale,
+		"msaa": viewport.msaa_3d,
+		"hdr_2d": viewport.use_hdr_2d,
+		"tilt": city.stage.tilt.visible,
+		"shadow": city.stage.sun.shadow_enabled,
+		"textures":
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED),
+		"buffers":
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED),
+		"video": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),
+	}
+	print("NK2_CITY_VRAM ", JSON.stringify(sample))

@@ -346,8 +346,19 @@ func test_quick_flow_skips_target_lists() -> void:
 	other(state).world_x = 60
 	assert_eq(SeaQuickFlow.blocked(state, uid, SeaQuickFlow.Kind.NEGOTIATE), SeaQuickFlow.FAR)
 	assert_eq(SeaQuickFlow.blocked(state, -3, SeaQuickFlow.Kind.SCOUT), SeaQuickFlow.FAR)
+	ctx = context(
+		state,
+		[
+			{"expect": "show_text:ui:sea.quick.far"},
+			{"expect": "show_text:ui:sea.quick.night"},
+			{"expect": "show_text:ui:sea.quick.docked"},
+		]
+	)
 	await SeaQuickFlow.run(ctx, SeaQuickFlow.encode(uid, SeaQuickFlow.Kind.NEGOTIATE))
-	assert_eq(input(ctx).remaining(), 0, "够不着时什么都不做")
+	await SeaQuickFlow.run(ctx, SeaQuickFlow.encode(uid, SeaQuickFlow.Kind.ATTACK))
+	other(state).status_condition_4 = true
+	await SeaQuickFlow.run(ctx, SeaQuickFlow.encode(uid, SeaQuickFlow.Kind.ATTACK))
+	assert_eq(input(ctx).remaining(), 0, "指令失效时逐项提示原因")
 
 
 func test_docked_scout_and_action_reasons() -> void:

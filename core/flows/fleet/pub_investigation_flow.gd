@@ -109,9 +109,7 @@ static func result_card(d: FacilityDialog, nation: int, category: int) -> InfoCa
 			InvestigationText.fleet_class(nation, category)
 		]
 	)
-	var card: InfoCardSpec = InfoCardSpec.card(
-		title, &"" if pirates else LodgePortInfoFlow.flag(nation)
-	)
+	var card: InfoCardSpec = InfoCardSpec.card(title, &"" if pirates else PortInfoCard.flag(nation))
 	var lines: Array[TextRef] = []
 	for position: int in range(CLASS_EDGES[category], CLASS_EDGES[category + 1]):
 		var fleet: Fleet = NationDomain.fleet_at(d.state, NationDomain.fleet_slot(nation, position))

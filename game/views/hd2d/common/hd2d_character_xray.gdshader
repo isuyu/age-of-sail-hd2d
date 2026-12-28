@@ -4,6 +4,9 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never, blend_mix, shadows_disabled;
 
+// 主角身前的 NPC 已写入模板。剪影、幽灵重绘和外沿均不可盖到这些像素上。
+stencil_mode read, compare_not_equal, 1;
+
 #define SHADOW_HIDDEN
 #include "res://game/views/hd2d/common/hd2d_character_billboard.gdshaderinc"
 

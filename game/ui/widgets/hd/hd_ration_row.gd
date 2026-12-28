@@ -66,77 +66,34 @@ static func preset(
 	button.custom_minimum_size = PRESET * k
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	for pair: Array in STATES:
-		var state: StringName = pair[0]
-		var cut: String = "selected" if value == current and state == &"normal" else str(pair[1])
-		var id: String = "stepper.preset." + cut
-		if not HdWidgets.has_cut(art, id):
-			continue
-		var style: StyleBoxTexture = UiSkin.box(art, StringName("hd2d." + id))
-		style.set_content_margin_all(0)
-		button.add_theme_stylebox_override(state, style)
-	for ink: StringName in HdSubPanel.INKS:
-		button.add_theme_color_override(ink, ParchmentSkin.INK)
-	button.add_theme_font_override(&"font", UiSkinHd.font(true))
-	button.add_theme_font_size_override(&"font_size", TextFit.font_size(PRESET_SIZE, k))
+	button.custom_minimum_size = Vector2(
+		maxf(PRESET.x * k, HdNumberInput.touch_side()), HdNumberInput.touch_side()
+	)
+	HdWidgets.dress_action(
+		button, art, &"wood" if value == current else &"ivory", ParchmentSkin.type_px(15)
+	)
+	HdNumberInput.inset(button, HdNumberInput.touch_side(), false)
 	row.add_child(button)
 	return button
 
 
-## 加减钮换成定稿帧的深色方钮（number.minus / number.plus，切图里已画符号），不写字。
-static func square_steps(stepper: HdStepper, art: ArtResolver, k: float) -> void:
-	for pair: Array in [[stepper.minus, "minus"], [stepper.plus, "plus"]]:
-		var button: Button = pair[0]
-		var kind: String = pair[1]
-		if not HdWidgets.has_cut(art, "number.%s.normal" % kind):
-			continue
-		button.text = ""
-		button.custom_minimum_size = Vector2.ONE * STEP * k
-		# 方钮不随行高拉长（拉长时切图会按平铺重复成两个符号）。
-		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var idle: StyleBoxTexture = UiSkin.box(art, StringName("hd2d.number.%s.normal" % kind))
-		idle.set_content_margin_all(0)
-		idle.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
-		idle.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
-		var down: StyleBox = idle
-		if HdWidgets.has_cut(art, "number.%s.pressed" % kind):
-			var pressed: StyleBoxTexture = UiSkin.box(
-				art, StringName("hd2d.number.%s.pressed" % kind)
-			)
-			pressed.set_content_margin_all(0)
-			pressed.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
-			pressed.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
-			down = pressed
-		var off: StyleBoxTexture = idle.duplicate() as StyleBoxTexture
-		off.modulate_color = Color(1, 1, 1, 0.45)
-		for state: StringName in [&"normal", &"hover", &"focus"]:
-			button.add_theme_stylebox_override(state, idle)
-		for state: StringName in [&"pressed", &"hover_pressed"]:
-			button.add_theme_stylebox_override(state, down)
-		button.add_theme_stylebox_override(&"disabled", off)
+## 步进键与数量卡共用字面、牌面与热区。
+static func square_steps(stepper: HdStepper, art: ArtResolver, _k: float) -> void:
+	for button: Button in [stepper.minus, stepper.plus]:
+		HdNumberInput.square(button, art, HdNumberInput.touch_side())
 
 
-## 数量框、字号、滑条按确认稿收小（纸面配给专用；数量框九宫按原图比例重取，见 HdPaper）。
 static func compact(stepper: HdStepper, art: ArtResolver, k: float) -> void:
-	var box: PanelContainer = stepper.find_child("HdStepperField", true, false) as PanelContainer
+	var box := stepper.find_child("HdStepperField", true, false) as PanelContainer
 	if box != null:
-		box.custom_minimum_size = FIELD * k
+		box.custom_minimum_size = Vector2(FIELD.x * k, HdNumberInput.touch_side())
 		box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		if HdWidgets.has_cut(art, "parchment.field"):
-			var style: StyleBoxTexture = HdPaper.nine(art, "parchment.field", HdPaper.PANEL, k)
-			style.set_content_margin_all(0)
-			box.add_theme_stylebox_override(&"panel", style)
-	stepper._amount.add_theme_font_size_override(&"font_size", TextFit.font_size(AMOUNT_SIZE, k))
-	stepper.slider.custom_minimum_size = Vector2(SLIDER, KNOB) * k
-	stepper.slider.add_theme_icon_override(
-		&"grabber", ParchmentSkin.icon(art, "slider.knob", KNOB * k)
-	)
-	stepper.slider.add_theme_icon_override(
-		&"grabber_highlight", ParchmentSkin.icon(art, "slider.knob.hover", KNOB * k)
-	)
+		box.add_theme_stylebox_override(&"panel", ParchmentSkin.well(art))
+	stepper._amount.add_theme_font_size_override(&"font_size", ParchmentSkin.type_px(15))
+	HdWidgets.dress_slider(stepper.slider, art)
+	stepper.slider.custom_minimum_size = Vector2(SLIDER * k, HdNumberInput.touch_side())
 
 
-## 面板底边说明“每日消耗按此比例”（淡墨小字，居中，排在各行之后）。
 static func footer(column: VBoxContainer, labeler: Callable) -> void:
 	var k: float = UiScale.factor / 1.5
 	var line: Label = Label.new()

@@ -7,12 +7,14 @@ const FADE_OPTION_SECONDS: float = 0.12
 const SAMPLE_RATE: float = 48000.0
 ## RC-313：交响版索引。前 22 行按 D2 行号对应原版请求，之后的行是按稳定 ID 查的专门配乐。
 const REMASTER_INDEX: String = "music/remaster/index.json"
+const NEON_INDEX: String = "music/neon_remix/index.json"
 const CUE_PREFIX: String = "story."
 const CUE_ID_PREFIX: String = "STORY:"
 ## 原创配乐（用户 2026-11-22 定：与原曲一起轮换）：候选表与索引里的稳定 ID 前缀。
 const POOL_INDEX: String = "music/remaster/pool.json"
 const ORIGINAL_ID_PREFIX: String = "ORIG:"
 
+var music_pack: String = "remaster"
 var protocol: MusicRequestState = MusicRequestState.new()
 var data_root: String = "res://data"
 var stream_player: AudioStreamPlayer
@@ -31,9 +33,13 @@ var _hashes: Dictionary = {}
 var _streams: Dictionary = {}
 var _warned: Dictionary = {}
 var _track: Dictionary = {}
+var _playing_request: int = -1
+var _neon_rows: Dictionary = {}
 var _repeat: bool = true
 var _fade: Tween
 var _bus: EventBus
+var _battle_started := false
+var _resume_sea: Callable
 var _queued: Dictionary = {}
 var _fallback_phase: StringName
 var _fallback_verified: bool = false
@@ -69,6 +75,8 @@ func _ready() -> void:
 
 ## session：原创配乐按交易区挑曲时查当前存档的港口（可不传，只按请求号挑）。
 func bind_events(events: EventBus, session: GameSession = null) -> void:
+	_battle_started = false
+	_resume_sea = _resume_after_battle.bind(session)
 	if session != null:
 		region_probe = port_region.bind(session)
 	if _bus != null and _bus.emitted.is_connected(on_event):
@@ -118,19 +126,36 @@ func on_event(event: GameEvent) -> void:
 			cue_active = false
 			protocol.mark_finished()
 			execute([{"kind": "fade", "count": _number(event.data.get("fade_count", 20))}])
-		&"combat.ended", &"combat.duel_ended":
+		&"combat.started":
+			request_scene_fallback(&"battle")
+		&"combat.duel_started":
+			# 单挑沿用在播曲，不能抢掉同一帧尚未执行的海战请求。
+			if not _battle_started:
+				request_scene_fallback(&"duel")
+		&"combat.ended":
+			# 战前逃跑、劝降也有 ended，只有切进过海战才交还海上曲。单挑结束仍在战内。
+			if not _battle_started:
+				return
+			_battle_started = false
 			_reset_fallback_context()
-			# G3：战后没有原版请求接手时海上保持静默；之后同帧的原版请求仍可覆盖渐停。
-			if fallback_request >= 0:
-				fallback_request = -1
-				execute([{"kind": "fade", "count": 20}])
+			if event.data.get("result_code", -1) not in [5, 7] and _resume_sea.is_valid():
+				_resume_sea.call()
 		&"app.phase_changed":
 			# 换阶段即换场景：之后同一请求重新挑曲。
 			_picked.clear()
 			var phase: int = event.data.get("phase", -1)
 			# main先接事件：SEA已刚发起pending fallback，不能在此取消它。
 			if phase != GameFlow.Phase.SEA:
+				_battle_started = false
 				_reset_fallback_context()
+
+
+func _resume_after_battle(session: GameSession) -> void:
+	if session == null or session.phase != GameFlow.Phase.SEA or session.ctx == null:
+		return
+	# 同帧较早的战利品曲已过期。后续业务请求仍由 serial 取消待播的海上曲。
+	_verified_frame = -1
+	request_scene_fallback(&"sea", session.ctx.state.player.hero_id)
 
 
 func on_loaded(enabled: bool) -> void:
@@ -184,9 +209,12 @@ func _after_fade(next: Dictionary) -> void:
 
 
 func _play_command(command: Dictionary) -> void:
-	if command.has("cue_row"):
+	if command.has("pack_track"):
+		var target: Dictionary = command["pack_track"]
+		_play_track(target, _boolean(command["restart"]))
+	elif command.has("cue_row"):
 		var row: Dictionary = command["cue_row"]
-		_play_track(row, true)
+		_play_track(_pack_track(str(row["id"]), row), true)
 	else:
 		play_request(_number(command["request"]), _boolean(command["restart"]))
 
@@ -195,15 +223,65 @@ func play_request(identifier: int, repeat_track: bool) -> void:
 	var row: Dictionary = _requests.get(identifier, {})
 	if row.get("no_op", false):
 		return
+	_playing_request = identifier
+	_play_track(_request_track(identifier), repeat_track)
+
+
+func _request_track(identifier: int) -> Dictionary:
+	var row: Dictionary = _requests.get(identifier, {})
 	var resource_row: int = _number(row.get("resource_row", -1))
 	if resource_row < 0 or resource_row >= _tracks.size():
-		stream_player.stop()
-		_warn(&"audio.assets_missing")
-		return
-	# DEC-MUSIC-REMASTER：原FM仅留作离线研究；缺交响版时停止旧输出。
+		return {}
 	var indexed_track: Dictionary = _tracks[resource_row]
 	var track: Dictionary = indexed_track.get("remaster", {})
-	_play_track(pick_track(identifier, track), repeat_track)
+	if music_pack == "neon_remix":
+		var selected := _pack_track(str(indexed_track.get("id", "")), track)
+		if not selected.is_empty():
+			return selected
+	return _pick_track(identifier, track)
+
+
+## 先验证备选曲，再决定是否淡出。缺曲或校验失败时沿用对应交响曲，不混入轮换池。
+func _pack_track(identifier: String, original: Dictionary) -> Dictionary:
+	if music_pack == "neon_remix" and _neon_rows.has(identifier):
+		var row: Dictionary = _neon_rows[identifier]
+		var file: String = row["file"]
+		if _cached_stream(file) != null:
+			return row
+	return original
+
+
+## 只切换正在输出的曲目。已有的停播或换场命令优先，在真正起播时按最新偏好选曲。
+func set_music_pack(pack: String) -> void:
+	var selected: String = "neon_remix" if pack == "neon_remix" else "remaster"
+	if selected == "neon_remix" and _neon_rows.is_empty():
+		return
+	if music_pack == selected:
+		return
+	music_pack = selected
+	_picked.clear()
+	if stream_player == null or not stream_player.playing or not protocol.enabled:
+		return
+	if _fade != null and not _queued.has("pack_track"):
+		return
+	var target: Dictionary
+	if cue_active:
+		var identifier: String = str(_track.get("id", ""))
+		var original: Dictionary = _cue_rows.get(identifier, {})
+		target = _pack_track(identifier, original)
+	else:
+		target = _request_track(_playing_request)
+	if target.is_empty() or target.get("file") == _track.get("file"):
+		# 连续切回正在淡出的原曲时取消换曲，保留播放位置。
+		if _fade != null:
+			_fade.kill()
+			_fade = null
+			_queued = {}
+			stream_player.volume_db = 0.0
+		return
+	execute(
+		[{"kind": "fade", "count": 5}, {"kind": "play", "pack_track": target, "restart": _repeat}]
+	)
 
 
 func _play_track(track: Dictionary, repeat_track: bool) -> void:
@@ -229,6 +307,7 @@ func load_index() -> void:
 	_requests.clear()
 	_tracks.clear()
 	_cue_rows.clear()
+	_neon_rows.clear()
 	_original_rows.clear()
 	_pool.clear()
 	_picked.clear()
@@ -252,11 +331,13 @@ func load_index() -> void:
 	_tracks = index.get("tracks", [])
 	for row: Dictionary in index.get("requests", []):
 		_requests[_number(row.get("request_id", row.get("request_ID", -1)))] = row
-	_load_cue_rows()
+	_load_pack_rows(REMASTER_INDEX)
+	_load_pack_rows(NEON_INDEX)
+	_load_pool()
 
 
-func _load_cue_rows() -> void:
-	var bytes: PackedByteArray = read_verified(REMASTER_INDEX)
+func _load_pack_rows(path: String) -> void:
+	var bytes: PackedByteArray = read_verified(path)
 	var parsed: Variant = (
 		JSON.parse_string(bytes.get_string_from_utf8()) if not bytes.is_empty() else null
 	)
@@ -269,12 +350,16 @@ func _load_cue_rows() -> void:
 		var source: Dictionary = item
 		var row: Dictionary = source.duplicate()
 		var identifier: String = str(row.get("id", ""))
-		row["file"] = REMASTER_INDEX.get_base_dir().path_join(str(row.get("file", "")))
-		if identifier.begins_with(CUE_ID_PREFIX):
+		var filename: String = str(row.get("file", ""))
+		if filename.is_empty() or filename != filename.get_file():
+			continue
+		row["file"] = path.get_base_dir().path_join(filename)
+		if path == NEON_INDEX:
+			_neon_rows[identifier] = row
+		elif identifier.begins_with(CUE_ID_PREFIX):
 			_cue_rows[identifier] = row
 		elif identifier.begins_with(ORIGINAL_ID_PREFIX):
 			_original_rows[identifier] = row
-	_load_pool()
 
 
 ## 候选表缺失或写错时只放原曲，不报警（原创配乐文件可能稍后才入库）。
@@ -329,7 +414,7 @@ func pool_key(identifier: int) -> String:
 
 ## 同一场景从可用原版曲与该场景原创曲里等概率挑一首；未本地合成原版曲时自动回退播放可用原创曲。
 ## 同一场景（同请求、同港口、同阶段）重放沿用已挑的曲；重挑时排除刚放过的那首。
-func pick_track(identifier: int, original: Dictionary) -> Dictionary:
+func _pick_track(identifier: int, original: Dictionary) -> Dictionary:
 	var scene: String = "%d@%d" % [identifier, _port_id if identifier == _port_request else -1]
 	if _picked.has(scene):
 		return _picked[scene]
@@ -382,13 +467,16 @@ static func cue_track_id(cue: StringName) -> String:
 
 
 func has_cue(cue: StringName) -> bool:
-	return _cue_rows.has(cue_track_id(cue))
+	var key := cue_track_id(cue)
+	return _cue_rows.has(key) or (music_pack == "neon_remix" and _neon_rows.has(key))
 
 
 ## RC-313（DEC-MODERNIZE）：A 级剧情描述请求的专门配乐。
 ## 曲目未交付时不打断当前音乐，只警告一次；不写协议 current/dirty，音乐开关关闭时不播。
 func play_cue(cue: StringName) -> void:
-	var row: Dictionary = _cue_rows.get(cue_track_id(cue), {})
+	var identifier := cue_track_id(cue)
+	var original: Dictionary = _cue_rows.get(identifier, {})
+	var row := _pack_track(identifier, original)
 	if row.is_empty():
 		var key: StringName = StringName("cue:" + str(cue))
 		if not _warned.has(key):
@@ -444,12 +532,19 @@ func read_stream(relative: String) -> AudioStreamOggVorbis:
 
 
 func _cached_stream(relative: String) -> AudioStreamOggVorbis:
-	if _streams.has(relative):
-		return _streams[relative]
-	var stream: AudioStreamOggVorbis = read_stream(relative)
+	var stream: AudioStreamOggVorbis = _streams.get(relative)
+	if stream == null:
+		stream = read_stream(relative)
+	elif UiScale.mobile_layout:
+		_streams.erase(relative)
 	# 只缓存校验通过的结果；失败下次仍重试，资源补齐后可恢复。
 	if stream != null:
 		_streams[relative] = stream
+		if UiScale.mobile_layout and _streams.size() > 3:
+			for key: String in _streams.keys():
+				if stream_player == null or _streams[key] != stream_player.stream:
+					_streams.erase(key)
+					break
 	return stream
 
 
@@ -525,6 +620,8 @@ func take_resume(file: String, loop_offset: float) -> float:
 
 
 func request_scene_fallback(phase: StringName, hero_id: int = -1) -> void:
+	if phase == &"battle":
+		_battle_started = true
 	if phase != _fallback_phase:
 		_fallback_phase = phase
 		_fallback_verified = false

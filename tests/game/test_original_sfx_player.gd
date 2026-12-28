@@ -190,6 +190,14 @@ func test_real_storm_eof_loop_differs_by_one_sample_from_contract_interval() -> 
 		pending("开源仓库不含原版FM音效成品；执行 tools/build_content.py 本地合成 data/sfx 后可核验EOF差值")
 		return
 	var index: Dictionary = JSON.parse_string(PackFiles.read_text(path))
+	if index.get("build_mode") == "skipped_no_music_tool":
+		var tracks: Array = index["tracks"]
+		var counts: Dictionary = index["counts"]
+		var total: int = counts["sfx"]
+		assert_true(tracks.is_empty())
+		assert_eq(total, 0)
+		pending("当前 BYOG 构建不含原版 FM 音效，无法测量真实风暴音频的循环长度")
+		return
 	var row: Dictionary = {}
 	for track: Dictionary in index.get("tracks", []):
 		var identifier: int = track.get("id", -1)

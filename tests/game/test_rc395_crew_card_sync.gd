@@ -1,5 +1,5 @@
 # 验收：无（RC-395：城内水手编组点 −10／＋10 后右栏与水手池即时变，左栏船卡仍显示改前人数）
-# 真实鼠标点船卡、点圆钮、拖滑条：作答中那张船卡的“现有 / 定员”与人数条同右栏、水手池一起变，别的船卡不动。
+# 叠层内实时同步选中船人数与水手池，确认前底表保持快照，取消不写回。
 extends HdReleaseTest
 
 var host: GameUi
@@ -78,13 +78,13 @@ func _detail_value() -> String:
 
 
 func _pool() -> String:
-	var label: Label = _board().shell.find_child("Note", true, false) as Label
+	var label: Label = _board().stack.top().subtitle
 	return label.text
 
 
 func _step(delta: int) -> Button:
 	var steps: Node = _board().shell.find_child("Steps", true, false)
-	return steps.get_child(FleetCrewBoard.STEPS.find(delta)) as Button
+	return steps.get_node("Step%+d" % delta) as Button
 
 
 ## 点了船、人数题就地作答（规则层第二问）。
@@ -97,7 +97,7 @@ func _choose_ship(index: int, low: int, high: int) -> void:
 	assert_not_null(_board().number(), "人数题由本屏作答")
 
 
-func test_minus_ten_updates_card_with_detail_and_pool() -> void:
+func test_minus_ten_updates_preview_and_pool_only() -> void:
 	await _choose_ship(0, 0, 20)
 	var other: String = _card_count(1)
 	var full: float = _card_fill(0)
@@ -105,21 +105,21 @@ func test_minus_ten_updates_card_with_detail_and_pool() -> void:
 	assert_true(await click_control(_step(-10)), "点得到 −10")
 	await wait_process_frames(2)
 	assert_eq(_board().value(), 0, "减到 0")
-	assert_eq(_card_count(0), _detail_value(), "左栏船卡与右栏同一人数")
-	assert_string_contains(_card_count(0), "0", "船卡即时显示 0 人")
-	assert_lt(_card_fill(0), full, "人数条跟着缩短")
+	assert_string_contains(_detail_value(), "0 / 30")
+	assert_string_contains(_card_count(0), "8", "确认以前底表保留原快照")
+	assert_eq(_card_fill(0), full)
 	assert_string_contains(_pool(), "20", "水手池 12＋8")
 	assert_eq(_card_count(1), other, "别的船卡不动")
 
 
-func test_plus_ten_and_slider_drag_update_card() -> void:
+func test_plus_ten_and_slider_drag_update_preview() -> void:
 	await _choose_ship(1, 0, 12)
 	assert_true(await click_control(_step(10)), "点得到 ＋10")
 	await wait_process_frames(2)
 	assert_eq(_board().value(), 10)
-	assert_eq(_card_count(1), _detail_value(), "＋10 后左右一致")
-	assert_string_contains(_card_count(1), "10")
-	assert_gt(_card_fill(1), 0.0, "人数条从空变长")
+	assert_string_contains(_detail_value(), "10 / 45")
+	assert_string_contains(_card_count(1), "0 / 45")
+	assert_eq(_card_fill(1), 0.0)
 	var slider: HSlider = _board().shell.find_child("Slider", true, false) as HSlider
 	var rect: Rect2 = slider.get_global_rect()
 	await click(Vector2(rect.position.x + 2.0, rect.get_center().y))

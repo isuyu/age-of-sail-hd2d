@@ -1,16 +1,12 @@
 # #74：中文15238/15385，先复制并提交再命名；源船不移除，配额后取消不回滚。
 # 船长口径同原版自动候选（M10-B-CAPTURE-CANDIDATES K=min(E,freecaptains,10-active)、
-# “first free captain”）：未指挥船的主角，或大副、会计、航海长、无职伙伴，取首个改任船长。
+# “first free captain”）：未指挥船的主角优先，再按 DEC-03 优先待命伙伴。
 class_name CaptureFlow
 extends RefCounted
 
 
 static func captain(state: GameState) -> Person:
-	for id: int in RosterRules.auto_captain_candidates(state):
-		var person: Person = state.person(id)
-		if person != null:
-			return person
-	return null
+	return RosterRules.new_ship_captain(state, true)
 
 
 static func free_slot(state: GameState) -> int:

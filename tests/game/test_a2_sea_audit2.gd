@@ -10,7 +10,7 @@ func test_values_keep_clear_of_readings_even_with_four_digits() -> void:
 		for each: HdProgressBar in bar.bars:
 			gap = minf(gap, _left(bar.wind_label) - each.value_label.get_global_rect().end.x)
 		assert_gte(gap, 1.0, "%s 离微读数" % pair)
-		assert_lte(bar.size.x, HdFleetBar.WIDTH * bar._k + 0.5, "%s 没把栏撑宽" % pair)
+		assert_lte(bar.size.x, HdFleetBar.WIDTH * bar._unit + 0.5, "%s 没把栏撑宽" % pair)
 		assert_almost_eq(
 			bar.bars[0]._bar.get_global_rect().end.x,
 			bar.bars[1]._bar.get_global_rect().end.x,
@@ -19,14 +19,20 @@ func test_values_keep_clear_of_readings_even_with_four_digits() -> void:
 		)
 
 
-func test_chart_icon_and_word_sit_together() -> void:
+func test_chart_icon_stays_centered_in_both_layouts() -> void:
 	var bar: HdFleetBar = _bar(Vector2i(80, 80), Vector2i(60, 80))
+	bar.set_art(ArtResolver.new())
 	bar.set_chart_caption("海图")
-	assert_eq(bar.chart_button.text, "M")
-	assert_lt(bar.chart_button.get_rect().end.x, bar.toggle_button.position.x)
-	bar.set_collapsed(false)
-	assert_eq(bar.chart_button.text, "海图")
-	assert_lt(bar.chart_button.get_rect().end.x, bar.toggle_button.position.x)
+	for k: float in [1.0, 2.0 / 3.0]:
+		bar.fit(k)
+		for collapsed: bool in [true, false]:
+			bar.set_collapsed(collapsed)
+			assert_eq(bar.chart_button.text, "")
+			assert_eq(bar.chart_button.tooltip_text, "海图")
+			assert_not_null(bar.chart_button.icon)
+			assert_eq(bar.chart_button.icon_alignment, HORIZONTAL_ALIGNMENT_CENTER)
+			assert_eq(bar.chart_button.size.x, bar.chart_button.size.y)
+			assert_lt(bar.toggle_button.get_rect().end.x, bar.chart_button.position.x)
 
 
 func test_tip_spot_flips_at_screen_edge() -> void:
@@ -56,6 +62,6 @@ func _bar(durability: Vector2i, crew: Vector2i) -> HdFleetBar:
 	var bar: HdFleetBar = HdFleetBar.new()
 	add_child_autofree(bar)
 	bar.fit(1.0)
-	bar.size = Vector2(HdFleetBar.WIDTH, HdFleetBar.HEIGHT)
+	bar.size = bar.design_size()
 	bar.show_ship(null, "圣克鲁斯号", [durability, crew], ["耐久", "水手"])
 	return bar

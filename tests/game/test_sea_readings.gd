@@ -20,8 +20,8 @@ func test_southwest_grid_and_disabled_chart() -> void:
 		await use_size(window)
 		hud._layout()
 		await wait_process_frames(2)
-		assert_eq(bar.size, Vector2(352, 58) if window.y == 1080 else Vector2(264, 46))
-		assert_eq(bar.get_global_rect().end.y, float(window.y))
+		assert_eq(bar.size, (Vector2(370, 64) * bar._unit).round())
+		assert_eq(bar.get_global_rect().end.y, float(window.y) - 10.)
 		var chart: Rect2 = bar.chart_button.get_global_rect()
 		var toggle: Rect2 = bar.toggle_button.get_global_rect()
 		var k: float = UiScale.factor / 1.5
@@ -103,7 +103,7 @@ func test_detail_esc_touch_and_safe_area() -> void:
 	var bar: HdFleetBar = hud.fleet_bar
 	bar.set_tags([["暴风雨", true], ["停船", false]])
 	bar.place_in(Rect2(42, 18, 1200, 680), 2. / 3.)
-	assert_eq(bar.position, Vector2(42, 652))
+	assert_eq(bar.position, Vector2(52, 688 - bar.size.y))
 	for button: Button in [bar.chart_button, bar.toggle_button]:
 		assert_gte(button.size.x, 40.)
 		assert_gte(button.size.y, 44.)

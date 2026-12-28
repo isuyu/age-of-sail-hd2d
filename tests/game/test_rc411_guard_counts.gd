@@ -132,7 +132,10 @@ func _at_sea() -> bool:
 	_run_sea()
 	var elapsed: float = 0.0
 	while elapsed < 20.0:
-		if main.interaction.is_waiting_step_input():
+		if (
+			main.interaction.is_waiting_step_input()
+			and (main.presentation.view as Hd2dSeaView).controls.waiting
+		):
 			return true
 		await get_tree().process_frame
 		elapsed += get_process_delta_time()

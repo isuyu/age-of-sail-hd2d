@@ -34,12 +34,14 @@ func choose(view: Hd2dBattleView, menu: MenuSpec) -> Choice:
 	view._push_hud()
 	view.flush_hud()  # RC-446：推送帧末才交给面板，接着要直接改面板时先交付，保持先推后改的顺序
 	view.hud.hold_row(CommandRules.ACTIONS.find(&"information"))
-	view.hud.hint_strip.show_prompt("battle.ship_card.strip")
+	if not UiScale.mobile_layout:
+		view.hud.hint_strip.show_prompt("battle.ship_card.strip")
 	view.hud.ship_card.show_card(
 		view.cell_screen_position(unit.position), card_data(view, spec, unit)
 	)
 	await view.hud.ship_card.closed
-	view.hud.hint_strip.show_prompt("")
+	if not UiScale.mobile_layout:
+		view.hud.hint_strip.show_prompt("")
 	view._hud_menu = null
 	view._push_hud()
 	return Choice.cancel()

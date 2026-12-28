@@ -1,10 +1,22 @@
 # PORT-DEPART-GATE/COMMIT：先人员食水门→确认→出港；取消无写入，无额外INC。
-# OK.value=1表示已交给航行父层，data保留实际地点；父层不能只凭value认定海上。
+# OK.value=1 表示已确认出航；港内父层结清进门耗时后再实际离港。
 class_name HarborSailFlow
 extends RefCounted
 
 
 static func run(ctx: FlowContext, port_id: int) -> FlowResult:
+	# 独立入口没有父层进门成本，保留确认后立即出航的合同。
+	var owner: GameState = ctx.state
+	var result: FlowResult = await confirm_departure(ctx, port_id)
+	if result.data.get("resume_voyage", false):
+		await ctx.services.voyage.depart(ctx, port_id)
+		if ctx.state != owner:
+			return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
+	return result
+
+
+## 港内设施只确认出航，PortFlow 结清进门时间后统一离港。
+static func confirm_departure(ctx: FlowContext, port_id: int) -> FlowResult:
 	var dialog: HarborDialog = HarborDialog.new(ctx)
 	var gate: Dictionary = HarborRules.departure(ctx.state)
 	var message: int = gate.message
@@ -19,7 +31,7 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 			card.footnote = TextRef.ui("harbor.quick.done", [spent])
 		if not gate.allowed:
 			if message != 0:
-				await dialog.show(message, [], refusal_reason(gate), card)
+				await dialog.show(message, [], refusal_reason(gate, ctx.state), card)
 		elif await dialog.confirm(message, [gate.days], card):
 			break
 		if not dialog.valid():
@@ -48,7 +60,6 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 		(ctx.services.world as WorldService).append_voyage_log(
 			VoyageLogRules.KIND_DEPARTURE, days, port_id
 		)
-	await ctx.services.voyage.depart(ctx, port_id)
 	var result: FlowResult = dialog.result()
 	if result.kind == FlowResult.Kind.OK:
 		result.value = 1
@@ -87,12 +98,8 @@ static func sail_card(ctx: FlowContext, gate: Dictionary) -> ConfirmCardSpec:
 	if crewless.is_empty():
 		rows.append(ConfirmCardSpec.check(ConfirmCardSpec.MARK_OK, TextRef.ui("harbor.check.crew")))
 	else:
-		rows.append(
-			ConfirmCardSpec.check(
-				ConfirmCardSpec.MARK_FAIL,
-				TextRef.ui("harbor.check.no_crew", [_ship_names(crewless)])
-			)
-		)
+		for reason: TextRef in _crew_reasons(ctx.state, crewless, true):
+			rows.append(ConfirmCardSpec.check(ConfirmCardSpec.MARK_FAIL, reason))
 	var crew: int = check["crew"]
 	var plan: FleetSupplyPlan = FleetSupplyPlan.capture(ctx.state, 0)
 	var water_days: int = FleetSupplyPlan.endurance(plan.water, plan.daily_water)
@@ -138,15 +145,37 @@ static func _ship_names(uids: Array[int]) -> TextRef:
 	return names
 
 
+## 门禁按驾驶人数判定。拒航对白和检查卡共用分组，组内沿用舰队顺序。
+static func _crew_reasons(state: GameState, uids: Array[int], card: bool) -> Array[TextRef]:
+	var empty: Array[int] = []
+	var unassigned: Array[int] = []
+	for uid: int in uids:
+		var ship: FleetShip = ShipRules.descriptor(state, uid) if state != null else null
+		if ship != null and ship.crew > 0:
+			unassigned.append(uid)
+		else:
+			empty.append(uid)
+	var reasons: Array[TextRef] = []
+	if not empty.is_empty():
+		var key: String = "harbor.check.no_crew" if card else "harbor.depart_no_crew"
+		reasons.append(TextRef.ui(key, [_ship_names(empty)]))
+	if not unassigned.is_empty():
+		var key: String = "harbor.check.no_driver" if card else "harbor.depart_no_driver"
+		reasons.append(TextRef.ui(key, [_ship_names(unassigned)]))
+	return reasons
+
+
 ## DEC-DEPART-REASON：出航被拒的具体原因（产品差异）；原台词与判定照原版。
-static func refusal_reason(gate: Dictionary) -> TextRef:
+static func refusal_reason(gate: Dictionary, state: GameState = null) -> TextRef:
 	var message: int = gate.message
 	if message == 0x39 and gate.has("ship_uid"):
 		var listed: Array = gate.get("ship_uids", [gate.ship_uid])
 		var uids: Array[int] = []
 		uids.assign(listed)
-		# RC-035：多艘缺水手时按舰队顺序用顿号列出（“甲号、乙号没有水手。”）。
-		return TextRef.ui("harbor.depart_no_crew", [_ship_names(uids)])
+		var reasons: Array[TextRef] = _crew_reasons(state, uids, false)
+		if reasons.size() == 2:
+			return TextRef.ui("harbor.message_reason", reasons)
+		return reasons[0]
 	if message == 0x3b:
 		var crew: int = gate.get("crew", 0)
 		var food: int = gate.get("food", 0)

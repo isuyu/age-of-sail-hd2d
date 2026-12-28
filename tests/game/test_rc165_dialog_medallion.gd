@@ -52,7 +52,9 @@ func test_pub_medallion_follows_speaker() -> void:
 	assert_eq(hero, [hero_name, true, false, true], "主角说话：名牌、像章都是主角，不画右下框")
 	var clerk_name: String = clerk[0]
 	var clerk_face: bool = clerk[1]
-	assert_true(clerk_face, "没有立绘说话人时像章是店员")
+	assert_true(clerk_face, "保留店员的立绘映射")
+	var duplicate: bool = clerk[3]
+	assert_false(duplicate, "老板本人不重复挂像章")
 	assert_ne(clerk_name, patron)
 	var plate: bool = heard["plate"]
 	assert_true(plate, "对白框在场时名牌在")
@@ -70,6 +72,8 @@ func _speakers() -> Dictionary:
 	view.show_line("……", theme, Color.WHITE)
 	view.dialogue.show()
 	result["plate"] = view.nameplate.visible
+	# 在问候页验证老板。收起插话人时，当前台词仍应保留其身份直至换页（RC-210）。
+	result["clerk"] = _state(view, portraits, art)
 	var face: int = DialogPortrait.random_face(GameRng.new(), &"test.rc165")
 	var lower: DialogPortrait.Slot = DialogPortrait.Slot.LOWER_RIGHT
 	main.interaction.show_portrait(DialogPortrait.Kind.RANDOM, face, lower)
@@ -86,7 +90,6 @@ func _speakers() -> Dictionary:
 		is_equal_approx(margin, DialogMedallion.TEXT_LEFT * view._hd_k),
 	]
 	main.interaction.show_portrait(DialogPortrait.Kind.NONE, -1, lower)
-	result["clerk"] = _state(view, portraits, art)
 	return result
 
 
@@ -206,7 +209,10 @@ func test_text_box_fits_rows_and_clears_left_bar() -> void:
 	box.append(main.ui.format_text(TextRef.ui("dialog.random_patron")))
 	await get_tree().process_frame
 	var short: Rect2 = box.panel_rect()
-	assert_almost_eq(short.end.y, viewport.y - UiScale.px(16), 1.0, "贴住原来的下沿")
+	# PR-3A5：纸面贴住屏底，正文仍在安全区内，左侧让出海上仪表座。
+	assert_almost_eq(short.end.y, viewport.y, 1.0, "对白底板贴屏")
+	var safe := DisplayLayout.control_safe_rect(viewport)
+	assert_lte(box._body.get_global_rect().end.y, safe.end.y + 1.0, "正文避开手势区")
 	assert_lt(short.size.y, viewport.y * 0.25, "一行字不再撑满原来的大框")
 	assert_gt(short.position.x, bar.end.x, "从左侧栏右边开始")
 	box.dismiss()

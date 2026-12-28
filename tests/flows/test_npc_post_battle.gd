@@ -129,3 +129,97 @@ func test_near_scan_stops_after_player_battle() -> void:
 		else:
 			assert_eq(first.objective, 5)
 			assert_eq(second.objective, 5, "未开打时继续扫描第二支舰队")
+
+
+func pursuer(ctx: FlowContext, slot: int, fraction: int) -> Fleet:
+	var fleet: Fleet = npc(ctx, slot)
+	SyntheticData.npc_ships(ctx.state, fleet)
+	ctx.state.person(ctx.state.player.hero_id).fleet_interaction_eligible = true
+	ctx.state.voyage.wind_speed = 1
+	ctx.state.voyage.wind_direction = 2
+	ctx.data._navigation["wind_table"] = [0]
+	var world: WorldService = ctx.services.world
+	world.npc_graph = NpcGraph.new()
+	fleet.world_x = 29
+	fleet.fraction_x = fraction
+	fleet.objective = 5
+	fleet.objective_argument = ctx.state.player.hero_id
+	NpcRouteRules.set_waypoint(fleet, Vector2i(30, 30))
+	return fleet
+
+
+## ACC-M08-NPC-C16
+func test_pursuer_steps_into_player_cell_only_in_daylight() -> void:
+	for tick: int in [17, 18, 53, 54]:
+		var ctx: FlowContext = context()
+		var combat: FixedCombat = FixedCombat.new()
+		ctx.services.combat = combat
+		ctx.state.calendar.tick = tick
+		ctx.state.hero_fame[0].rank = 1
+		ctx.rng.main.seed_state = 1  # 战后首抽R3非0，能看到模式4转5。
+		var first: Fleet = pursuer(ctx, 65, 59)
+		first.objective = 4
+		var second: Fleet = pursuer(ctx, 66, 59)
+		await VoyageFlow.run_local_npcs(ctx, ctx.services.voyage)
+		assert_eq(first.world_x, 30)
+		if tick in [18, 53]:
+			assert_eq(combat.attackers, [first.uid] as Array[int])
+			assert_eq(first.objective, 5)
+			assert_eq(second.world_x, 29)
+		else:
+			assert_true(combat.attackers.is_empty())
+			assert_eq(first.objective, 4)
+			assert_eq(second.world_x, 30)
+
+
+## ACC-M08-NPC-C16
+func test_player_moves_onto_pursuer_before_clock_and_never_fights_twice() -> void:
+	for earlier_contact: bool in [false, true]:
+		var ctx: FlowContext = context()
+		var combat: FixedCombat = FixedCombat.new()
+		ctx.services.combat = combat
+		ctx.state.calendar.tick = 53
+		ctx.state.hero_fame[0].rank = 1
+		var first: Fleet = pursuer(ctx, 65, 0)
+		var second: Fleet = pursuer(ctx, 66, 59 if earlier_contact else 0)
+		await VoyageFlow.run_local_npcs(ctx, ctx.services.voyage)
+		ctx.state.player_fleet().world_x = 29
+		await VoyageFlow.finish_step(ctx, ctx.services.voyage)
+		assert_eq(combat.attackers, [second.uid if earlier_contact else first.uid] as Array[int])
+		assert_eq(ctx.state.calendar.tick, 54)
+
+
+## ACC-M08-NPC-C16
+func test_moving_contact_respects_rank_story_and_target_mask() -> void:
+	for variant: int in 4:
+		var ctx: FlowContext = context()
+		var combat: FixedCombat = FixedCombat.new()
+		ctx.services.combat = combat
+		ctx.state.calendar.tick = 24
+		ctx.state.hero_fame[0].rank = 0
+		var fleet: Fleet = pursuer(ctx, 65, 59)
+		fleet.status_condition_6 = variant != 0
+		fleet.objective = 7 if variant == 1 else 6
+		ctx.state.player_fleet().status_condition_6 = variant == 2
+		if variant == 3:
+			combat.kind = FlowResult.Kind.GAME_OVER
+		var result: FlowResult = await VoyageFlow.run_local_npcs(ctx, ctx.services.voyage)
+		assert_eq(result.kind, FlowResult.Kind.GAME_OVER if variant == 3 else FlowResult.Kind.OK)
+		assert_eq(combat.attackers.size(), 1 if variant in [1, 3] else 0)
+		assert_eq(fleet.objective, 0 if variant == 0 else (7 if variant == 1 else 6))
+
+
+## ACC-M08-NPC-C16
+func test_rank_zero_home_already_consumed_this_ticks_contact() -> void:
+	var ctx: FlowContext = context()
+	var combat: FixedCombat = FixedCombat.new()
+	ctx.services.combat = combat
+	ctx.state.calendar.tick = 24
+	ctx.state.hero_fame[0].rank = 0
+	var first: Fleet = pursuer(ctx, 65, 59)
+	var second: Fleet = pursuer(ctx, 66, 59)
+	second.status_condition_6 = true
+	await VoyageFlow.run_local_npcs(ctx, ctx.services.voyage)
+	assert_eq(first.objective, 0)
+	assert_true(combat.attackers.is_empty())
+	assert_eq(second.world_x, 30, "没有战斗，其他舰队照常移动")

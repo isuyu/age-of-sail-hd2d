@@ -59,7 +59,8 @@ func _present() -> void:
 
 ## 行情页：指数一行、表头，再 rows 行价格（制表符分栏，同交易所行情）。
 func _quote(rows: int) -> FormattedText:
-	var lines: PackedStringArray = ["食品的价钱是96枚金币。", "商品名\t卖价\t买价\t商品名\t卖价\t买价"]
+	# 该用例测单页表格排版。句号会在表头前触发等待确认，另起一页。
+	var lines: PackedStringArray = ["食品的价钱是96枚金币", "商品名\t卖价\t买价\t商品名\t卖价\t买价"]
 	for index: int in rows:
 		lines.append("货物%d\t%d\t%d\t货物%d\t%d\t%d" % [index, 30 + index, 9, index + 9, 40, 19])
 	var text: FormattedText = FormattedText.new()
@@ -95,11 +96,12 @@ func _check_switch(pixels: Vector2i, before: int, after: int) -> void:
 	var label: String = "%s 从 %d 行切到 %d 行" % [pixels, before, after]
 	assert_eq(_frame(), expected, label + "：换页当帧就按整页定好框")
 	var typed: int = 0
-	while box._cursor < box._text.text.length():
+	while box._cursor < box._text.text.length() and typed < box._text.text.length():
 		box.tick(0.5)
 		await get_tree().process_frame
 		typed += 1
 		assert_eq(_frame(), expected, label + "：打字第 %d 帧框高不变" % typed)
+	assert_eq(box._cursor, box._text.text.length(), label + "：单页应完整打完")
 	assert_gt(typed, 2, "前提：逐字打了好几帧")
 	coordinator._facility_snapshot.clear()
 	_present()

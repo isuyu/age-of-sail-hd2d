@@ -19,6 +19,7 @@ var actions: Array[MenuOption] = []
 ## {"title": TextRef 卡头全名, "tags": Array[TextRef] 卡头下纸签}；
 ## 船况卡（detail=&"ship"，ShipyardUi）：{"ship_type": int, "crew": int, "used_space": int,
 ## "cargo_capacity": int}，耐久取 "bar"；卖船另有 "total": [TextRef 标签, TextRef 金额]（船-11 卡底收购价）。
+## 酒馆分配水手时 "bar" 改存水手数与改造后舱位，另有 "crew_max"、"crew_min" 和 "durability"。
 ## 各批另加键请写在这里。
 var rows: Array[Dictionary] = []
 ## 提示条上的动作名（“换人”“选船”“换委托”／“会面”“修理”“听听看”）；不给时用通用的“选择／确认”。

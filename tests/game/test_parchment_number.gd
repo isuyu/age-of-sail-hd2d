@@ -79,4 +79,9 @@ func test_heading_is_used_once_and_style_is_undone() -> void:
 	task.call()
 	await wait_process_frames(3)
 	assert_null(host._menu_column.get_node_or_null(^"ParchmentHead"))
-	assert_false(host._panel.has_theme_stylebox_override(&"panel"), "确认框不带羊皮纸样式")
+	# 双键确认框有自己的底色。数量卡的底纸必须在套用该底色之前撤掉，关窗也不得复现。
+	var dim := host._root.get_node(^"ConfirmDim") as HdConfirmLayout.MobilePaper
+	assert_same(host._panel.get_theme_stylebox(&"panel"), dim.base)
+	assert_null(dim.previous)
+	host.cancel()
+	assert_false(host._panel.has_theme_stylebox_override(&"panel"))

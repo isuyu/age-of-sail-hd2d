@@ -11,13 +11,22 @@ var origin: Vector2
 var hints: HdKeyHints
 var back: Button
 var paper: Panel
+var _font_floor: int = 0
 
 
-func setup(ui: GameUi, extent: Vector2, title: String, actions: Dictionary = {}) -> void:
+func setup(
+	ui: GameUi,
+	extent: Vector2,
+	title: String,
+	actions: Dictionary = {},
+	fitted_scale: float = 0.0,
+	back_rect: Rect2 = Rect2(),
+	fitted_room: Rect2 = Rect2()
+) -> void:
 	host = ui
 	art = HdMenuLayout.art
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport_rect().size)
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
 	k = UiScale.factor / 1.5
 	hints = HdKeyHints.new()
 	hints.name = "ArchiveHints"
@@ -30,32 +39,53 @@ func setup(ui: GameUi, extent: Vector2, title: String, actions: Dictionary = {})
 	var leave: String = word("common.back")
 	var keyboard: Array = actions.get(&"keyboard", [["enter", "Enter", close]])
 	var pad: Array = actions.get(&"controller", [["a", "A", close]])
-	hints.show_hints(
-		{
-			&"mouse": [["mouse_right", word("preferences.hint.right_click"), leave]],
-			&"keyboard": keyboard + [["esc", "Esc", leave]],
-			&"controller": pad + [["b", "B", leave]]
-		}
-	)
-	hints.fit(safe, k)
-	var room: float = maxf(1.0, hints.position.y - safe.position.y)
-	k = minf(k, minf(safe.size.x / (extent.x + 48), room / (extent.y + 80)))
-	origin = (
-		Vector2(
-			safe.get_center().x - extent.x * k * 0.5,
-			safe.position.y + (room - extent.y * k) * 0.5 + 16 * k
+	(
+		hints
+		. show_hints(
+			{
+				# 纸内已有 ArchiveBack。提示先于按钮创建，不能靠查找子节点判断。
+				&"touch": [],
+				&"mouse": [["mouse_right", word("preferences.hint.right_click"), leave]],
+				&"keyboard": keyboard + [["esc", "Esc", leave]],
+				&"controller": pad + [["b", "B", leave]]
+			}
 		)
-		. round()
 	)
+	_font_floor = ceili(12 * UiScale.device_factor) if fitted_scale > 0 else 0
+	if fitted_scale > 0:
+		k = fitted_scale
+	hints.fit(safe, maxf(k, float(_font_floor) / HdKeyHints.SIZE))
+	var room: float = maxf(1.0, hints.position.y - safe.position.y)
+	if UiScale.mobile_layout and not hints.visible:
+		room = safe.size.y
+	if fitted_scale > 0:
+		# 调配页预留了顶栏与手柄提示条的空间，居中范围包括标题上沿。
+		var center: Vector2 = (
+			fitted_room.get_center() if fitted_room.has_area() else safe.get_center()
+		)
+		origin = (center - (extent - Vector2(0, 26)) * k * 0.5).round()
+	else:
+		k = minf(k, minf(safe.size.x / (extent.x + 48), room / (extent.y + 80)))
+		origin = (
+			Vector2(
+				safe.get_center().x - extent.x * k * 0.5,
+				safe.position.y + (room - extent.y * k) * 0.5 + 16 * k
+			)
+			. round()
+		)
 	paper = Panel.new()
 	paper.name = "Paper"
 	paper.add_theme_stylebox_override(&"panel", ParchmentSkin.panel(art, k))
 	put(paper, Rect2(Vector2.ZERO, extent))
-	var bar: PanelContainer = HdWidgets.title(self, art, title, k, 38)
+	var bar: PanelContainer = HdWidgets.title(self, art, title, k, maxi(38, ceili(_font_floor / k)))
 	var width: float = maxf(440, bar.get_combined_minimum_size().x / k)
 	put(bar, Rect2((extent.x - width) / 2, -26, width, 82))
-	rule(60, extent.y - 122, extent.x - 120)
-	back = button(leave, Rect2(extent.x - 238, extent.y - 98, 174, 64))
+	if not back_rect.has_area():
+		back_rect = Rect2(extent.x - 238, extent.y - 98, 174, 64)
+	rule(
+		60, back_rect.position.y - 24, back_rect.end.x - 60 if fitted_scale > 0 else extent.x - 120
+	)
+	back = button(leave, back_rect)
 	back.name = "ArchiveBack"
 	back.pressed.connect(host.cancel)
 
@@ -79,11 +109,12 @@ func line(
 	align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT,
 	ink: Color = INK
 ) -> Label:
-	var label: Label = HdWidgets.line(self, text, font_size, ink, k, bold)
+	var design: int = maxi(font_size, ceili(_font_floor / k)) if _font_floor > 0 else font_size
+	var label: Label = HdWidgets.line(self, text, design, ink, k, bold)
 	label.horizontal_alignment = align
 	label.clip_text = true
 	put(label, rect)
-	TextFit.apply(label, TextFit.Mode.SHRINK)
+	TextFit.fit_line(label, label.get_theme_font_size(&"font_size"))
 	return label
 
 
@@ -92,6 +123,9 @@ func rule(x: float, y: float, w: float) -> void:
 
 
 func button(text: String, rect: Rect2, primary: bool = false) -> Button:
+	if UiScale.mobile_layout and rect.size.y == 64 and rect.size.x >= 88:
+		var height: float = clampf(ceilf(44 * UiScale.device_factor) / k, 64, 88)
+		rect = rect.grow_individual(0, (height - 64) * 0.5, 0, (height - 64) * 0.5)
 	var result: Button = HdWidgets.button(
 		self, art, text, &"primary" if primary else &"secondary", k, rect.size
 	)

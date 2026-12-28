@@ -35,8 +35,17 @@ static func present(interaction: Interaction, seen: bool, device: StringName) ->
 
 
 static func card(device: StringName) -> InfoCardSpec:
+	if UiScale.mobile_layout and device != &"controller":
+		device = &"touch"
 	var texts: Array[TextRef] = []
-	for key: String in LINES.get(device, LINES[&"mouse"]):
+	var lines: Array = LINES.get(device, LINES[&"mouse"])
+	if device == &"touch" and TravelInput.touch_mode != "tap":
+		lines = (
+			["drag.touch", "menu"]
+			if TravelInput.touch_mode == "stick"
+			else ["touch_walk", "touch_run", "drag.touch", "menu"]
+		)
+	for key: String in lines:
 		# 设置“默认跑步”打开时，方向键、十字键两行说法反过来；键名按当前键位取。
 		var flips: bool = key in ["keys", "pad_cross"] and TravelInput.default_run
 		var args: Array = []

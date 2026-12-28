@@ -2,10 +2,12 @@
 # Texture2D.get_image，都是要主线程配合的同步调用；城市后台搭建线程里调到，主线程又被挡住时两边互等。
 # 改为主线程在 Hd2dCityHouseModels.warm（city.warm，派出搭建任务之前）里拆好、调好放进这里，线程里只读；
 # 缺项时主线程现做，线程里不做（WorkerSyncGuard 记 ERROR），分别以整件网格、原图顶上。
-# 结果与原先每次现做的逐像素相同（同一份数据，只是提前算好并跨次搭建共用）；换港预热时清空，旧任务手里的照常可用。
+# 移动端仅限制超大调色副本尺寸。换港预热时清空，旧任务手里的照常可用。
 class_name Hd2dCityModelPrep
 extends RefCounted
 
+## 城市白天雾色的灰度（light_presets 的 fog_color 约 #c9cfd8），去雾预补偿按它算。
+const FOG_GREY: float = 0.8
 ## [网格实例号, 面号] → [网格, 单面网格]（存网格本身，实例号不会被重用）。
 static var _singles: Dictionary = {}
 ## [贴图实例号, grade] → [贴图, 副本]。
@@ -152,3 +154,28 @@ static func graded(texture: Texture2D, grade: Vector4) -> Texture2D:
 	var kept: Array = _gradeds[key]
 	_lock.unlock()
 	return kept[1]
+
+
+## 先去雾（defog）、再按 grade 调亮度、对比度、饱和度的贴图副本（Image.adjust_bcs：先乘亮度，再以 0.5 为中心
+## 拉对比）；都不调或取不到像素时原样返回。去雾 c' = c / (1 − f) − f·g / (1 − f) 折成 adjust_bcs：
+## 对比 k = 1 + 2·f·g / (1 − f)，亮度 b = 1 / ((1 − f)·k)。
+static func adjust(texture: Texture2D, grade: Vector4) -> Texture2D:
+	var image: Image = ModelCpuData.image_of(texture)  # GLB 原始字节解码，不读回显卡
+	if image == null:
+		return texture
+	# 移动端 GLB 按 ENCODED 现场解码，直接使用这一份。搭城共用的原图必须先复制。
+	if (
+		not UiScale.mobile_layout
+		or not texture.has_meta(ModelCpuData.ENCODED)
+		or WorkerSyncGuard.kept_pixels(texture) != null
+	):
+		image = image.duplicate() as Image
+	if image.is_compressed():
+		image.decompress()
+	MobileMemoryBudget.cap_image(image, MobileMemoryBudget.GRADED_EDGE, UiScale.mobile_layout)
+	if grade.w > 0.0:
+		var contrast: float = 1.0 + 2.0 * grade.w * FOG_GREY / (1.0 - grade.w)
+		image.adjust_bcs(1.0 / ((1.0 - grade.w) * contrast), contrast, 1.0)
+	if not Vector3(grade.x, grade.y, grade.z).is_equal_approx(Vector3.ONE):
+		image.adjust_bcs(grade.x, grade.y, grade.z)
+	return ImageTexture.create_from_image(image)

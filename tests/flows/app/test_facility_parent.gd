@@ -128,7 +128,7 @@ func test_disabled_ship_commands_do_not_dispatch_or_draw_rng() -> void:
 
 
 ## ACC-M06-DISPATCH-C07
-func test_capital_moor_and_lodge_info_masks_are_complementary() -> void:
+func test_capital_allows_moor_and_readonly_lodge_info() -> void:
 	var session: GameSession = _session([])
 	for nation: NationState in session.ctx.state.nations:
 		if nation.id >= 6:
@@ -138,7 +138,7 @@ func test_capital_moor_and_lodge_info_masks_are_complementary() -> void:
 				session.ctx, &"harbor", &"moor", nation.capital_port_id
 			)
 		)
-		assert_false(
+		assert_true(
 			FacilityMenuFlow.command_enabled(
 				session.ctx, &"lodge", &"port_info", nation.capital_port_id
 			)

@@ -439,7 +439,8 @@ f.update(
 f = model("PlayerState", "money-player-identity", "K13")
 f.update(
     money=integer(0, 4, owner="K08"),
-    bank_hundreds=integer(4, 2, True, owner="K08"),
+    # DOS 导入仍读偏移 4 的有符号双字节，现代存档允许存入 1000 万金币。
+    bank_hundreds=integer(4, 2, True, maximum=100000, owner="K08"),
     bank_remainder=integer(6, owner="K08"),
     hero_id=integer(7, maximum=5),
     custom_name=text(),
@@ -451,7 +452,11 @@ f.update(
     food_percent=integer(2, maximum=100),
     person_ids=integer(3, count=30, reference="persons", maximum=119),
     wages_tens=integer(33, count=30),
-    item_ids=integer(63, count=20, reference="items", maximum=99, owner="K08"),
+    # 原版导入只读取 20 字节。现代存档允许按需追加槽位。
+    item_ids={
+        **integer(63, count=20, reference="items", maximum=99, owner="K08"),
+        "max_count": 200,
+    },
 )
 
 COLLECTIONS = {

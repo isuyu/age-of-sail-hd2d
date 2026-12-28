@@ -60,7 +60,8 @@ func _make_context(
 	answers: Array[Dictionary],
 	ship_pos: Vector2i = Vector2i(10, 14),
 	village_pos: Vector2i = Vector2i(14, 14),
-	coastline: bool = false
+	coastline: bool = false,
+	site_id: int = 0
 ) -> FlowContext:
 	var data: GameData = GameData.load_from(SyntheticData.write_package())
 	data._world_map = _make_village_map(32, 32, village_pos, coastline)
@@ -75,11 +76,11 @@ func _make_context(
 		}
 	]
 	data._npc_graph = graph
-	data.rows_for_test(&"discoveries")[0]["world_x"] = village_pos.x
-	data.rows_for_test(&"discoveries")[0]["world_y"] = village_pos.y
-	data.rows_for_test(&"discoveries")[0]["difficulty"] = 5
-	for index: int in range(1, data.rows_for_test(&"discoveries").size()):
-		data.rows_for_test(&"discoveries")[index]["difficulty"] = 0
+	var rows: Array[Dictionary] = data.rows_for_test(&"discoveries")
+	rows[site_id]["world_x"] = village_pos.x
+	rows[site_id]["world_y"] = village_pos.y
+	for index: int in rows.size():
+		rows[index]["difficulty"] = 5 if index == site_id else 0
 	var state: GameState = GameState.from_dict(data.initial_state())
 	state.world.current_port_id = -1
 	state.world.charted_nodes.fill(true)
@@ -105,7 +106,7 @@ func _make_context(
 		site.excluded = true
 		site.rumor = false
 		site.discovered = false
-	state.discoveries[0].excluded = false
+	state.discoveries[site_id].excluded = false
 	var events: EventBus = EventBus.new()
 	var ui: Interaction = StubSeaInput.new(sea_commands, answers, fail_test)
 	var services: Services = Services.for_state(state, data, events)
@@ -304,6 +305,53 @@ func test_voyage_flow_auto_arrival_and_direct_site_landing_return_landed() -> vo
 	var end_b: VoyageEnd = await VoyageFlow.run(ctx_b, ctx_b.services.voyage)
 	assert_eq(end_b.kind, VoyageEnd.Kind.LANDED, "快捷登陆钮直接进入村落并支持等待返回")
 	assert_eq(end_b.site_id, 0)
+
+
+func test_three_large_gifts_find_moai_and_extinguish_sky_light() -> void:
+	var answers: Array[Dictionary] = [{"expect": "confirm:ui:world.confirm", "choose": 1}]
+	for i: int in 3:
+		answers.append({"expect": "world.village", "choose": 1})
+		answers.append({"expect": "world.gift", "choose": 20})
+		answers.append({"expect": "show_text:ui:world.message"})
+	answers.append({"expect": "world.village", "choose": 0})
+	answers.append({"expect": "show_text:ui:world.message"})
+	answers.append({"expect": "world.discovery_card"})
+	answers.append({"expect": "world.village", "choose": 4})
+	var ctx := _make_context([], answers, Vector2i(12, 14), Vector2i(14, 14), true, 97)
+	var moai: Dictionary = ctx.data.rows_for_test(&"discoveries")[97]
+	moai["difficulty"] = 100
+	moai["category"] = 4
+	ctx.state.discoveries[97].rumor = true
+	ctx.state.inventories[0].food = 1400
+	# 皮耶德开局属性，原版第三次宴请后得分从 237 回绕到 81。
+	ctx.state.person(0).intuition = 87
+	ctx.state.person(0).luck = 50
+	var view := Hd2dSeaView.new()
+	add_child_autofree(view)
+	view.session = GameSession.new(ctx.data, null, ctx.events)
+	view.session.ctx = ctx
+	view.villages.maker = func(_placement: Dictionary) -> Node3D: return Node3D.new()
+	view.enter(ctx.state)
+	var chunk := Hd2dSeaChunk.new()
+	chunk.rect = Rect2(0, 0, 32, 32)
+	chunk.core = chunk.rect
+	view.stage.world.add_child(chunk)
+	view.villages.attach_chunk(chunk)
+	var shaft := chunk.get_node("Village_97/SkyLight") as MeshInstance3D
+	assert_true(shaft.visible)
+	ctx.events.emitted.connect(view.on_event)
+	await SeaLandingFlow.run_site(ctx, ctx.services.voyage, 97)
+	var ui: ScriptedInteraction = ctx.ui._interaction
+	assert_eq(ui.remaining(), 0)
+	assert_eq(ui.texts[2].args, [434, 255])
+	var discovered: Array[int] = []
+	for event: GameEvent in ctx.events.history():
+		if event.type == &"world.discovered":
+			discovered.append(event.data["id"])
+	assert_eq(discovered, [97] as Array[int])
+	assert_true(ctx.state.discoveries[97].discovered)
+	assert_false(shaft.visible)
+	assert_eq(ctx.services.voyage.landing_site, 97)
 
 
 func test_notice_feed_produces_village_and_port_lookout_cards() -> void:

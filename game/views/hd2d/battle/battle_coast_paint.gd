@@ -41,7 +41,7 @@ const SAND: Dictionary[String, Color] = {
 	"tropical": Color8(232, 212, 182),
 }
 const ROW_STEPS: int = 64
-## PNG 文件头。海岸绘制图打包时不转 WebP（split_packs 的 LOSSLESS_SKIP_PREFIXES），包里一定是 PNG。
+## 桌面保留 PNG。移动端另允许导出时已按画质门槛验过的 WebP。
 const PNG_MAGIC: PackedByteArray = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
 const TILE_FROM: float = 7.0
 const INLAND_TILE: float = 1.8
@@ -468,19 +468,22 @@ static func expected_path(
 ## 后台线程（RC-369）：读出并解码绘制图、取侧岸行色。只读文件字节、只做 Image 运算，不建节点、不碰显卡、
 ## 不载入资源，也不调需要主线程配合的同步接口。失败返回空字典，build 时照旧在主线程载入。
 ## 夜跑 12-10 崩溃（工作线程 GDScript 虚拟机取到坏字节码，当时主线程正在 ArtResolver 里载 glb）后止血：
-## 这里只认 PNG、直接用引擎解码，不调 ArtResolver.decode_image，工作线程里不执行 ArtResolver 的脚本代码。
-## 不是 PNG（比如将来误把岸图转成 WebP）就报错、返回空，由 build 在主线程照旧载入。
+## 只调引擎解码器，工作线程不执行素材解析器脚本。桌面仍拒绝非 PNG 岸图。
 static func prepare(path: String, direction: String) -> Dictionary:
 	if path.is_empty() or not DIRECTIONS.has(direction):
 		return {}
 	var bytes: PackedByteArray = PackFiles.read_bytes(path)
 	if bytes.is_empty():
 		return {}
-	if bytes.slice(0, PNG_MAGIC.size()) != PNG_MAGIC:
-		push_error("海岸绘制图不是 PNG，后台不解码，改由主线程载入：" + path)
-		return {}
 	var painting: Image = Image.new()
-	if painting.load_png_from_buffer(bytes) != OK:
+	if bytes.slice(0, PNG_MAGIC.size()) == PNG_MAGIC:
+		if painting.load_png_from_buffer(bytes) != OK:
+			return {}
+	elif OS.has_feature("mobile_webp") and bytes.slice(8, 12).get_string_from_ascii() == "WEBP":
+		if painting.load_webp_from_buffer(bytes) != OK:
+			return {}
+	else:
+		push_error("海岸绘制图不是 PNG，后台不解码，改由主线程载入：" + path)
 		return {}
 	return {
 		"path": path,

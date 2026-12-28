@@ -166,7 +166,7 @@
       "notes": "范围仅为标题列明的合成向量与实际断言；函数映射不等于全族、全边界或真实设备已验收。",
       "source": "exports/city-navigation/dos-v1/navigation/mechanisms.json#MOD05:DOS-EN:MECHANISM:cache",
       "status": "covered",
-      "title": "fill失败不检查返回，继续旧缓存；局部失败才停船"
+      "title": "玩家委任重填无有效槽时清除旧航点并停船提示；局部失败也停船"
     },
     {
       "dimensions": [

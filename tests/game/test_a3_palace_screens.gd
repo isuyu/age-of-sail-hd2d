@@ -202,7 +202,7 @@ func test_power_board_counts_income_and_confirm_stays() -> void:
 	var income: Label = dossier.find_child("PowerIncome", true, false)
 	assert_not_null(income, "表下收益")
 	if income != null:
-		assert_string_contains(income.text, "12,400")
+		assert_string_contains(income.text, host.label(DisplayFormat.purse(12400)))
 	var press: InputEventAction = InputEventAction.new()
 	press.action = &"app_confirm"
 	press.pressed = true
@@ -251,13 +251,13 @@ func test_power_board_hides_dialogue_and_has_no_back_button() -> void:
 	assert_almost_eq(view.dialogue.modulate.a, 1.0, 0.001, "收起后对白框还原")
 
 
-## 主导 11-16 王-05、会-07：根菜单（含晋见菜单）的快照陪着势力板与子面板区信息卡，其他菜单照旧撤掉。
-func test_root_menu_ghost_stays_for_board_and_panel_cards() -> void:
+## 主导 11-16 王-05、会-07：势力板不保留根菜单，子面板区信息卡仍保留。
+func test_root_menu_ghost_only_stays_for_panel_cards() -> void:
 	var view: FacilityView = host.facility_view
 	view.facility = &"palace"
 	view.show()
 	var cases: Array = [
-		[_board(), true],
+		[_board(), false],
 		[InfoCardSpec.card(TextRef.ui("palace.dismiss")), true],
 		[InfoCardSpec.card(TextRef.ui("palace.dismiss"), &"", InfoCardSpec.PLACE_CENTER), false],
 		[MenuSpec.make(&"palace.grant", [] as Array[MenuOption]), false],
@@ -374,3 +374,62 @@ func test_palace_story_restores_opaque_dialog_theme_and_high_contrast_ink() -> v
 	box.dismiss()
 	ctx.services.economy.end_facility()
 	await wait_process_frames(1)
+
+
+func test_touch_power_regions_scroll_and_back_without_controller() -> void:
+	var original: bool = UiScale.mobile_layout
+	UiScale.mobile_layout = true
+	UiScale.configure(2.0, 100, Vector2(1920, 1080))
+	var spec: PowerBoardSpec = _board()
+	for index: int in range(3, 12):
+		var label: TextRef = TextRef.ui("palace.power.count", [index])
+		spec.options.append(MenuOption.make(index, label))
+		spec.cells.append([label])
+		spec.regions.append([])
+		spec.incomes.append(PowerBoardSpec.NO_PORTS)
+	var answers: Array = []
+	await _ask(spec, answers)
+	var dossier: InfoDossierView = host.info_dossier
+	var scroll: ScrollContainer = dossier._region_scroll
+	var last: Button = dossier._regions.back()
+	scroll.ensure_control_visible(last)
+	await wait_process_frames(2)
+	assert_gt(scroll.scroll_vertical, 0)
+	assert_true(await RealInput.click_control(get_tree(), last))
+	assert_eq(dossier._region, 11)
+	var stack := dossier._board as HdModalStack
+	assert_eq(stack.depth(), 1)
+	assert_not_null(stack.top().close_button)
+	assert_true(await RealInput.click_control(get_tree(), stack.top().close_button))
+	assert_eq(answers.size(), 1)
+	UiScale.mobile_layout = original
+
+
+func test_compact_power_detail_closes_before_overview() -> void:
+	var original := UiScale.mobile_layout
+	UiScale.mobile_layout = true
+	UiScale.configure(3.0, 100, Vector2(1920, 1080))
+	var spec := _board()
+	for i: int in 18:
+		spec.regions[0].append(["港口%d" % i, 68, 321, 210])
+	var answers: Array = []
+	await _ask(spec, answers)
+	var dossier := host.info_dossier
+	var stack := dossier._board as HdModalStack
+	assert_eq(stack.depth(), 1)
+	assert_null(dossier._table)
+	assert_null(dossier.find_child("KeyHints", true, false))
+	await RealInput.press(self, dossier._regions[0])
+	await wait_process_frames(3)
+	assert_eq(stack.depth(), 2)
+	assert_true(dossier._table.get_v_scroll_bar().visible)
+	assert_eq(dossier._table.scroll_vertical, 0)
+	assert_string_contains(stack.top().heading.text, "20")
+	assert_true(await RealInput.click_control(get_tree(), stack.top().close_button))
+	await wait_process_frames(2)
+	assert_eq(stack.depth(), 1)
+	assert_true(answers.is_empty())
+	assert_same(get_viewport().gui_get_focus_owner(), dossier._regions[0])
+	await RealInput.press(self, stack.top().close_button)
+	assert_eq(answers.size(), 1)
+	UiScale.mobile_layout = original

@@ -115,19 +115,40 @@ func test_empty_hold_no_affordable_days_still_allows_water_tab() -> void:
 	await wait_process_frames(3)
 	var view: FleetSupplyView = A3Screens.of(ui).fleet_supply
 	assert_eq(view._max_days, 0)
+	assert_eq(view._note.get_theme_color(&"font_color"), SupplyTableView.PAPER_ALERT)
+	assert_eq(view._cost.get_theme_color(&"font_color"), SupplyTableView.PAPER_ALERT)
+	assert_true(view._details_button.disabled)
+	assert_true(view._presets[-1].disabled)
+	assert_true(view._ok.disabled)
+	var cost: int = spec.plan.quote(view._mode, 30).cost
+	assert_gt(cost, 0)
+	assert_eq(view._cost.text, ui.label(TextRef.ui("harbor.quick.gold", [cost])))
 	await _key(KEY_0)
 	assert_true(answer.is_empty(), "零上限时按 0 不能取消")
-	assert_eq(view._note.get_theme_color(&"font_color"), FleetSupplyView.RED)
-	assert_true(view._ok.disabled)
-	assert_eq(view._cost.text, ui.label(TextRef.ui("harbor.quick.gold", [0])))
+	await RealInput.press(self, view.find_child("Days30", true, false) as Button)
 	await RealInput.press(self, view.find_child("Mode1", true, false) as Button)
 	await wait_process_frames(2)
 	assert_eq(view._days, 30)
 	assert_false(view._ok.disabled)
+	assert_false(view._details_button.disabled)
 	await _key(KEY_ESCAPE)
 	assert_eq(answer.size(), 1)
 	if not answer.is_empty():
 		assert_true(answer[0].cancelled)
+
+
+func test_cash_fill_replaces_over_budget_preview_without_submitting() -> void:
+	var spec := _quick_spec()
+	spec.plan.money = spec.plan.quote(FleetSupplyPlan.Mode.BOTH, 20).cost
+	host.choose(spec)
+	await wait_process_frames(3)
+	var view := A3Screens.of(host).fleet_supply
+	assert_true(view._ok.disabled)
+	assert_eq(view._presets[-1].text, view._word("affordable"))
+	await RealInput.press(self, view._presets[-1])
+	assert_eq(view._days, 20)
+	assert_false(view._ok.disabled)
+	assert_true(host.active)
 
 
 func test_ten_ships_page_without_changing_quote() -> void:
@@ -140,14 +161,14 @@ func test_ten_ships_page_without_changing_quote() -> void:
 	var before: String = view._cost.text
 	await RealInput.press(self, view.find_child("Details", true, false) as Button)
 	await wait_process_frames(4)
-	assert_true(view._pages.down.visible)
-	assert_false(view._pages.scroll.get_v_scroll_bar().visible)
+	var bar := view._pages.get_v_scroll_bar()
+	assert_true(bar.visible)
 	await _key(KEY_DOWN)
-	assert_true(view._pages.can_back())
-	assert_false(view._pages.can_on())
+	assert_gt(bar.value, 0.0)
+	assert_almost_eq(bar.value, bar.max_value - bar.page, 1.0)
 	assert_eq(view._cost.text, before)
 	await _key(KEY_UP)
-	assert_false(view._pages.can_back())
+	assert_eq(bar.value, 0.0)
 	await _key(KEY_ESCAPE)
 	await _key(KEY_ESCAPE)
 

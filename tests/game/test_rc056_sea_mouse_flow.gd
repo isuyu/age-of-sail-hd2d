@@ -156,7 +156,9 @@ func _sea_ready() -> bool:
 		func() -> bool:
 			# DEC-AUTOPILOT-PACE：航行中输入门只开一瞬，按流程是否停在海上逐步输入（补间中也算）判断。
 			var view: Hd2dSeaView = _view()
-			return view != null and main.interaction.is_waiting_step_input(),
+			return (
+				view != null and not view.is_building() and main.interaction.is_waiting_step_input()
+			),
 		READY_SECONDS
 	)
 

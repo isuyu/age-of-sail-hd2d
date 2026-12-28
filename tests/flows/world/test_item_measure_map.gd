@@ -94,6 +94,7 @@ func test_measure_in_port_only_says_use_on_ship() -> void:
 	await run(ctx)
 	finish(ctx)
 	assert_eq(ctx.state.to_dict(), before)
+	assert_null(ctx.survey)
 	assert_eq(ctx.rng.main.trace().size(), 0)
 
 
@@ -105,6 +106,13 @@ func test_surveying_hero_reads_quantized_position_without_random() -> void:
 	finish(ctx)
 	# (100+1981)%2160=2081>1080→西经79→79/12*2=12；纬度240*8/114*2=32。
 	assert_eq(reading(texts(ctx)[0]), PackedStringArray([id(126), "32", id(129), "12"]))
+	assert_eq(ctx.survey.rating, 2)
+	var fleet := ctx.state.player_fleet()
+	fleet.world_x = 202
+	fleet.world_y = 672
+	assert_eq(ctx.survey.reading(fleet), ItemUseRules.measure_reading(Vector2i(202, 672), 2, 0))
+	var longitude: int = ctx.survey.reading(fleet)["longitude"]
+	assert_eq(longitude, 2)
 	assert_eq(ctx.rng.main.trace().size(), 0)
 
 
@@ -119,6 +127,7 @@ func test_surveying_mate_from_roster_reads_without_error() -> void:
 	await run(ctx)
 	finish(ctx)
 	assert_eq(reading(texts(ctx)[1])[1], "32")
+	assert_eq(ctx.survey.rating, 2)
 	assert_eq(ctx.rng.main.trace().size(), 0)
 
 
@@ -154,6 +163,15 @@ func test_wrong_mate_then_cancel_falls_back_to_hero_guess_with_r100() -> void:
 	var values: PackedStringArray = reading(texts(ctx)[3])
 	assert_eq(values[1], str(32 + trace[0].value + 1))
 	assert_eq(values[3], str(12 + trace[0].value + 1))
+	var fleet := ctx.state.player_fleet()
+	fleet.world_x = 210
+	fleet.world_y = 740
+	assert_eq(ctx.survey.rating, 0)
+	assert_eq(
+		ctx.survey.reading(fleet),
+		ItemUseRules.measure_reading(Vector2i(100, 400), 2, trace[0].value + 1)
+	)
+	assert_eq(ctx.rng.main.trace().size(), 1)
 
 
 ## ACC-M06-TRADE-C15
@@ -188,3 +206,20 @@ func test_fragment_origin_wraps_column_and_keeps_top_row() -> void:
 	assert_eq(ItemUseRules.map_fragment_origin(Vector2i(5, 5)), Vector2i(89, 0))
 	assert_eq(ItemUseRules.map_fragment_origin(Vector2i(30, 30)), Vector2i(0, 0))
 	assert_eq(ItemUseRules.map_fragment_origin(Vector2i(60, 60)), Vector2i(2, 2))
+
+
+## ACC-M06-TRADE-C15
+func test_survey_lifetime_ends_on_port_title_and_load() -> void:
+	var ctx := context([], 7)
+	var session := GameSession.new(ctx.data, ctx.ui._interaction, ctx.events)
+	assert_true(session.adopt(ctx.state))
+	for phase: GameFlow.Phase in [
+		GameFlow.Phase.PORT, GameFlow.Phase.TITLE, GameFlow.Phase.NEW_GAME
+	]:
+		GameFlow.change(session, GameFlow.Phase.SEA)
+		session.ctx.survey = FlowContext.Survey.new()
+		GameFlow.change(session, phase)
+		assert_null(session.ctx.survey)
+	session.ctx.survey = FlowContext.Survey.new()
+	assert_true(session.adopt(GameState.from_dict(ctx.data.initial_state())))
+	assert_null(session.ctx.survey)

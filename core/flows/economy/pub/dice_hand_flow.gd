@@ -6,6 +6,7 @@ extends RefCounted
 
 ## stake：本局赌注，附在掷骰文本末参只供赌桌读数牌（A3 酒-14），文本不用。
 static func run(ctx: FlowContext, role: int, stake: int = 0) -> Array[int]:
+	var owner: GameState = ctx.state
 	var dice: Array[int] = [0, 0, 0, 0, 0]
 	var flags: Array[int] = [0, 0, 0, 0, 0]
 	for turn: int in 3:
@@ -16,13 +17,15 @@ static func run(ctx: FlowContext, role: int, stake: int = 0) -> Array[int]:
 		await ctx.ui.show_text(
 			TextRef.ui("pub.dice.hand", [role, dice.duplicate(), flags.duplicate(), stake])
 		)
-		if turn == 2:
+		if ctx.state != owner or turn == 2:
 			break
 		if role == 2:
 			var keep: Choice = await PubGambleFlow.ask(ctx, TextRef.ui("pub.dice.keep_hand"))
-			if keep.value == 1:
+			if ctx.state != owner or keep.value == 1:
 				break
 			await hold(ctx, flags)
+			if ctx.state != owner:
+				return dice
 		else:
 			hold_npc(dice, flags)
 		if role == 2 and flags.count(2) == 5:

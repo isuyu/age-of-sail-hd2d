@@ -1,190 +1,60 @@
+# Age of Sail HD-2D · v0.9.7-oss
+
+**[四端构建指南 / Build guide](docs/release/build.md)** · [更新说明](docs/release/release-notes.md) · [繁體版](docs/release/release-notes.zh_hant.md) · [English](README.en.md)
+
+用 Godot 4.7.2 和强类型 GDScript 开发的非商业航海游戏开源引擎。规则层可无头运行，画面采用 HD-2D。Windows、macOS、Android、iOS 共用同一套代码与数据。
+
 <p align="center">
-  <img src="docs/assets/wechat_qrcode.jpg" alt="微信公众号扫码关注" width="220" />
+  <img src="docs/assets/wechat_qrcode.jpg" alt="微信公众号「张七十七」关注二维码" width="220" /><br />
+  <strong>扫码关注微信公众号「张七十七」，私信回复「大航海」</strong><br />
+  获取最新成品下载（夸克网盘）与霓虹回路 Remix 音乐等扩展资源指引。
 </p>
-<p align="center">
-  <strong>请关注公众号，获取更多信息</strong>
-</p>
 
----
+**自备正版数据（BYOG）**　本项目与原版版权方无关联。公开仓库和 GitHub Release 不包含 DOS 原件、原版剧本、商业 CD 母带、原版派生交响曲、FM 音效或第三方 Remix。请使用合法取得的《大航海时代Ⅱ》DOS 中文版原件，在本机生成游戏数据。请勿上传原件、生成的 `data/` 或包含这些数据的安装包。
 
-# Age of Sail HD-2D (`age-of-sail-hd2d`)
+## 从 v0.9.5-oss 到 v0.9.7-oss
 
-一个基于 **Godot 4.7.2 (GDScript)** 开发的经典大航海题材 **HD-2D 现代开源重制引擎与自制美术/音乐工程**。
+- 手机和平板适配安全区、触控、滚动和横屏分栏。移动端采用 WebP 与硬件 ASTC 纹理，优化加载和绘制，以 60 FPS 为目标。
+- 古典航海 UI v1.1 / v1.2 采用逐级压盖叠层。人事、交易、造船与补给窗口支持逐层返回。
+- 海战观察态支持查看全图和点船查情报，四阵营风向小地图可折叠。总海图新增 90×45 测绘网格与交图进度，3D 海面可选柔雾。
+- 暴风雨期间临时降至 0.25×。委任与设航按同一倍率调速。单港寄泊上限提高至 10 艘，银行存款上限提高至 1000 万，强化大明郑和宝船。
 
-> **开发状态提示**
->
-> 本项目目前仍存在不少 Bug，包括游戏运行性能以及一些菜单的交互细节都还在持续打磨中，后续会不断更新迭代。欢迎通过 GitHub Issues 反馈遇到的问题与改进建议。
+## 从源码运行
 
-> **重要合规与 BYOG（Bring Your Own Game）声明**
->
-> 本项目为**纯非商业开源技术重制与学习研究工程**，与原版游戏版权方无任何关联。
->
-> 本仓库及 GitHub Releases **不包含任何原版 DOS 游戏文件、原始数据、原版剧本、商业原声母带、原版旋律派生音乐或原版 FM 派生音效**。运行完整游戏需要您**自备合法取得的正版 DOS 中文版原件**，并在您的本地计算机上通过本仓库开源构建脚本离线生成运行时 `data/` 目录。
-
----
-
-## 项目亮点
-
-- **HD-2D 现代画面**：使用 Godot 4.7.2 Forward+ 渲染管线打造 3D 城市场景、72 区块世界海面、海战/单挑 3D 演出与高分现代 UI。
-- **严格分层架构**：规则层（`core/`，纯整数确定性逻辑，可无头运行与回归测试）与表现层（`game/`，场景、UI、音频）完全解耦。
-- **零 Git LFS 仓库设计**：公开源码仓库仅保留纯代码、配置与构建脚本（数十 MB，无需消耗任何 Git LFS 流量）；约 2.6 GB 的自制 HD-2D 美术、字库与 11 首纯原创配乐通过 **GitHub Releases 资产包**免费分发，并附纯标准库一键拉取与 SHA256 校验脚本。
-- **开源本地音频合成链**：内置开源交响重编与 OPL3 FM 合成流水线，玩家在本地提供正版 `D2.MML`、`MAIN.EXE` 与 `FMDRV.COM` 即可在本机离线生成原汁原味的交响配乐与效果音。
-
----
-
-## 快速开始（三步运行）
-
-### 环境要求
-
-- **Godot Engine**：`4.7.2.stable` 标准版（无需 .NET/C#）
-- **Python**：`3.11+`（构建 `data/` 需要 `pillow`、`jsonschema`、`opencc-python-reimplemented`）
-- **可选（用于本地交响配乐与原版 FM 效果音补全）**：`FluidSynth`、`ffmpeg`、MIT 授权音色库 `MuseScore_General.sf3`、C 编译器
-
-### 第 1 步：克隆开源源码仓库（零 LFS）
+公开仓零 Git LFS。准备官方 Godot 4.7.2 标准版与 Python 3.11，以下命令在虚拟环境中运行。将 `DOS_DIR` 指向包含原件的目录。Windows PowerShell、导出模板和签名配置见[构建指南](docs/release/build.md)。
 
 ```bash
-git clone https://github.com/zhangqi84/age-of-sail-hd2d.git
+git clone --branch v0.9.7-oss https://github.com/zhangqi84/age-of-sail-hd2d.git
 cd age-of-sail-hd2d
-```
-
-### 第 2 步：拉取并校验自制 HD-2D 美术与原创配乐包
-
-```bash
-python3 tools/fetch_assets.py
-```
-
-脚本会从 GitHub Releases 自动下载 `assets-hd2d.zip`（约 1.4 GB）与 `assets-shared.zip`（约 1.2 GB），逐包核对 `content/assets-manifest.json` 中的 SHA256 校验值后安全解压到 `content/`。
-
-> 若已手动下载两个压缩包到本地目录（如 `./releases`），可执行离线模式：
-> ```bash
-> python3 tools/fetch_assets.py --local-dir ./releases
-> ```
-
-### 第 3 步：在本地从正版 DOS 原件一键构建完整 `data/` 并启动
-
-```bash
-# 安装构建依赖
-pip install pillow jsonschema opencc-python-reimplemented
-
-# 一键构建并校验全部运行时数据（零私有研究目录依赖，仅需您的正版 DOS 中文版原件目录）
-python3 tools/build_content.py \
-    --project . \
-    --original /path/to/your-dos-original-files \
-    --verify
-
-# 导入资源并启动游戏
+python -m pip install Pillow jsonschema opencc-python-reimplemented
+python tools/fetch_assets.py
+export DOS_DIR="$HOME/Games/dos-original"
+python tools/build_content.py --project . --original "$DOS_DIR" --verify
 godot --headless --path . --editor --import
 godot --path .
 ```
 
-上述构建命令会自动核对您本地 DOS 原件的完整性（比对 `docs/inputs/original-files.sha256`），基于仓库内置纯技术规格（`tools/content/specs/`）一次性生成完整的 `data/` 运行时目录（包含全部数据表、初始状态、130 座城市地图与世界海图、图像与字库、7,377 条简体/繁体文本、结局序列、6 位主角剧情脚本、扩展包、11 首纯原创交响配乐以及 `data/manifest.json`）。
+`fetch_assets.py` 按 [manifest](content/assets-manifest.json) 下载并校验两份 ZIP，包含美术、字体及 11 首原创曲。已有压缩包时改用 `python tools/fetch_assets.py --local-dir ./releases`。升级请用新工作目录重新取资产和生成数据，保留旧存档、签名材料及输出目录的备份。
 
-> 若需重新全量构建，请先删除旧的 `data/` 与 `build/` 目录再执行上述命令。开发运行也支持通过 `godot --path . -- --data=/path/to/data` 或环境变量 `NEWKOUKAI2_DATA` 指定运行时数据目录。
+### 可选配乐 · 霓虹回路 Remix
 
-### 可选：补全本地交响重编配乐与原版 FM 效果音
+这套高品质《大航海时代Ⅱ》Remix 配乐由热心玩家帮忙联系授权。请前往 B 站 UP 主[霓虹回路的主页](https://space.bilibili.com/232613228)或[原视频试听及了解获取方式](https://www.bilibili.com/video/BV1JoQ8B7EAF/)。**完全可以跳过，编译和游玩不受影响**。未安装时，切换「设置 → 声音 → 配乐风格」中的 Remix 选项不会改变实际播放的配乐。
 
-完成第 3 步后游戏已可完整运行（使用仓库自带的 11 首纯原创地域/航海/港口交响配乐）。如需进一步还原原版 22+1 首交响改编配乐、片头配乐与 8 个原版 FM 效果音，可任选以下方式（构建脚本会自动更新 `data/manifest.json`）：
+已获合法使用权并备齐曲目和索引的用户，可在构建前将 `NK2_NEON_DIR` 指向仓库外的个人曲库，构建后位于 `data/music/neon_remix/`。详见[可选曲库格式和步骤](docs/release/build.md#remix)。项目使用授权不授予单独使用或再分发权。
 
-1. **本地交响重编 22+1 首原版背景音乐与片头配乐分轨**（仅需正版 `D2.MML` + `FluidSynth` + `ffmpeg` + MIT `MuseScore_General.sf3`）：
-   ```bash
-   pip install mido numpy soundfile pedalboard pyloudnorm
-   python3 -m tools.content.remaster.pipeline \
-       --original /path/to/your-dos-original-files \
-       --soundfont /path/to/MuseScore_General.sf3 \
-       --project .
-   ```
-   （也可在第 3 步直接带上环境变量 `REMASTER_SOUNDFONT=/path/to/MuseScore_General.sf3` 一次完成。）
+## 构建和验证
 
-2. **本地合成 8 个原版 FM 效果音**（仅需正版 `MAIN.EXE` 与 `FMDRV.COM`）：
-   ```bash
-   # 先编译本机 OPL 离线渲染工具（需要 C 编译器）
-   python3 tools/build_music_tool.py
-   # 增量补全 data/sfx/ 并自动刷新 data/manifest.json
-   MUSIC_TOOL=/path/to/opl-render python3 tools/build_content.py \
-       --only sfx \
-       --project . \
-       --original /path/to/your-dos-original-files \
-       --verify
-   ```
-   （也可在第 3 步直接带上环境变量 `MUSIC_TOOL=/path/to/opl-render` 一次完成。）
+| 目标 | 构建入口 | 产物 |
+|---|---|---|
+| [Windows](docs/release/build.md#windows) | `tools/export_game.py` · Windows Desktop | x86_64 EXE 与资源包 |
+| [macOS](docs/release/build.md#macos) | `tools/export_game.py` · macOS | Universal APP |
+| [Android](docs/release/build.md#android) | `tools/export/mobile_export.py --preset Android` | arm64 调试或正式签名单 APK |
+| [iOS](docs/release/build.md#ios) | `tools/export/mobile_export.py --preset iOS` | Xcode 工程，签名后安装或归档导出 IPA |
 
-### 导出独立可执行文件（Windows `.exe` / macOS `.app`）
+[构建指南](docs/release/build.md)列出安装依赖、ASTC、签名、真机验证与自测命令。遇到问题请在 Issues 附上版本号、系统、设备、复现步骤与去除个人信息的错误日志。
 
-完成上述步骤并安装 Godot `4.7.2.stable` 官方导出模板后，可直接打包出独立运行包（含 `art.pck`、`audio.pck`、`licenses/` 与打开说明）。
+## 许可
 
-> 若希望将本地合成的 22+1 首原版交响配乐与 8 个 FM 效果音一并打入发布包的 `audio.pck`，请先完成上一节的可选音频补全，再执行下方导出命令。
-
-```bash
-# 导出 Windows x86_64 可执行程序
-python3 tools/export_game.py \
-    --project . \
-    --godot godot \
-    --preset "Windows Desktop" \
-    --output dist/windows/AgeOfSailHD2D.exe \
-    --release
-
-# 导出 macOS Universal .app 应用包
-python3 tools/export_game.py \
-    --project . \
-    --godot godot \
-    --preset "macOS" \
-    --output dist/macos/AgeOfSailHD2D.app \
-    --release
-```
-
-### 从旧版本升级（如 0.9.0 → 0.9.5）
-
-若之前已拉取过旧版本，升级时请同步更新代码、重拉对应版本的 Release 资产包，并清理旧的 `data/` 与 `build/` 后重新构建：
-
-```bash
-git pull
-python3 tools/fetch_assets.py
-rm -rf data build
-python3 tools/build_content.py \
-    --project . \
-    --original /path/to/your-dos-original-files \
-    --verify
-# （可选）按需补全本地交响配乐或 FM 效果音后，再重新导入资源
-godot --headless --path . --editor --import
-```
-
----
-
-## 测试与质量检查
-
-```bash
-# Godot GUT 单元、流程与界面测试
-bash tools/run_tests.sh
-
-# Python 工具链与开源合规单元测试
-python3 -m pytest -q tools
-
-# GDScript / Python 代码风格与索引一致性检查
-python3 tools/ci/lint.py
-
-# 开源红线与合规审计
-python3 tools/oss/audit.py
-```
-
----
-
-## 目录结构
-
-| 目录 | 说明 |
-|---|---|
-| `core/` | 规则层：模型、静态数据、规则、流程、编排、存档（无画面依赖，可无头运行） |
-| `game/` | 表现层：组合根、HD-2D 视图（`views/hd2d/`）、UI（`ui/`）、输入与音频 |
-| `content/` | 索引配置与纯原创/新制素材挂载点（大二进制资产由 `tools/fetch_assets.py` 注入） |
-| `data/` | 本地由正版原件离线构建生成的运行时数据（被 `.gitignore` 忽略，永不入库） |
-| `tools/` | 本地内容构建、本地交响重编（`tools/content/remaster/`）、资产拉取与测试脚本 |
-| `tests/` | GUT 单元测试、流程测试、场景夹具与验收用例 |
-| `docs/` | 架构设计、HD-2D 技术方案、构建与开源分支维护文档 |
-| `addons/` | GUT 单元测试框架（导出发布包时排除） |
-
----
-
-## 开源许可与第三方致谢
-
-- **源代码与构建脚本**：采用 **GNU General Public License v3.0（GPL-3.0）**，全文见 [`LICENSE`](LICENSE)。
-- **本项目自制美术、现代文本与 11 首纯原创交响配乐**：采用 **Creative Commons Attribution-ShareAlike 4.0 International（CC BY-SA 4.0）**，详见 [`ASSET_LICENSE`](ASSET_LICENSE)。
-- **第三方字体、音色库与公有领域/CC0 素材致谢**：完整列表与许可原文见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与 [`THIRD_PARTY_LICENSES.txt`](THIRD_PARTY_LICENSES.txt)。
+- 源代码与构建脚本使用 [GPL-3.0](LICENSE)。
+- 自制美术、现代文本与 11 首原创配乐使用 [CC BY-SA 4.0](ASSET_LICENSE)。
+- 字体、音色库、地理数据、环境声及其他组件详见[第三方说明](THIRD_PARTY_NOTICES.md)和[许可原文](THIRD_PARTY_LICENSES.txt)。自备内容不适用本项目的开源许可。

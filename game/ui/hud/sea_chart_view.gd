@@ -1,83 +1,54 @@
-# RC-121 / NAV-9：MENU26 第 7 项“航海图”全屏窗口（规则在 SeaChartFlow，原版见 docs/research/sea-chart-window.md）。
-# - 全图：90×45 测绘格的羊皮纸世界图，整图右移 30 列（美洲在最左，DS:6D5），未测绘格平涂；旗舰标记；
-#   2×2 金框光标，左右回绕、上下 0..43 行回绕；右键、取消键或“返回”退出。
-# - 细图：所选 2×2（48×48 世界格），没测绘的象限平涂海色；任意键、点击或“返回”回到全图。
-# - 现代补充（主导 2026-10-30，RC-121）：全图与细图都标已知港口点，细图也画旗舰。
-# - 现代交互（RC-181，DEC-MODERNIZE）：原版全图固定显示整个世界，已探索的一小块看不清。现在全图
-#   打开时按已探索范围加边距自动取景（SeaChartCamera）；滚轮、触控板捏合或右上角“+ −”按钮缩放，
-#   拖动（左键或中键）、触控板双指平移，单击选格看细图，“全览”按钮回到自动取景；键盘 PgUp/PgDn、
-#   手柄 LB/RB 缩放，Tab / Start 回到自动取景，方向键移光标时地图跟着平移。放大到自动取景那一档以上
-#   才写港名（用户 2026-11-02 选 B；按离船由近到远贪心摆放，与别的港名、港口点、船位相撞就换边，放不下的
-#   不写），船位标记固定大小并带一圈脉动光环。
-# - A4 换皮（用户 2026-11-18 选 图-1 A＋图-3 B，定稿帧 图-02、03、06、07）：羊皮纸大面板、卷轴标题、地图区细墨线
-#   内框；未测绘区平涂纸色并描一道墨边，空白处摆古海图纹样（ChartDecor：风神、云、鲸、海蛇、浪纹，纯装饰）；
-#   港名写在小纸牌上；缩放钮是木钮，贴在一块纸签底上；细图两侧摆罗盘玫瑰、比例尺花饰（不带数字）；
-#   底边是按设备换键帽的提示条；背景压暗加模糊。图上的信息仍只有地形、船位、已知港口点、港名。
-# 地图面由 sea_chart.gdshader 按地形码现画，不另用素材。坐标按 1920×1080 设计稿等比放进安全区。
+# 世界海图与细图，取景与测绘见 docs/research/sea-chart-window.md。
 class_name SeaChartView
 extends UiScreen
 
+const Touch = preload("res://game/ui/hud/sea_chart_touch.gd")
+const Drawer = preload("res://game/ui/hud/sea_chart_drawer.gd")
 const SHADER: Shader = preload("res://game/ui/hud/sea_chart.gdshader")
 const DESIGN: Vector2 = Vector2(1920, 1080)
-## 面板下沿收到 988，底边提示条在纸面之外贴屏幕底（主导 11-19 核图第 4 点，定稿帧 图-02）。
 const PANEL: Rect2 = Rect2(40, 24, 1840, 964)
-## 卷轴标题：高 64，压在面板上沿（顶 2），宽随字。
-const TITLE_HEIGHT: float = 64.0
+const TITLE_HEIGHT: float = 64.0  # 卷轴标题：高 64，压在面板上沿（顶 2），宽随字。
 const TITLE_TOP: float = 2.0
 const TITLE_ICON: float = 38.0
 const MAP: Rect2 = Rect2(160, 104, 1600, 800)
 const DETAIL: Rect2 = Rect2(560, 104, 800, 800)
 const BUTTON: Rect2 = Rect2(1640, 920, 180, 52)
-## 缩放按钮（放大、缩小、全览），竖排在地图区右上角
-const ZOOM_BUTTON: Rect2 = Rect2(1680, 124, 60, 60)
+const ZOOM_BUTTON: Rect2 = Rect2(1680, 124, 60, 60)  # 缩放按钮（放大、缩小、全览），竖排在地图区右上角
 const ZOOM_GAP: float = 10.0
-## 背后画面压暗比例（与航海日志一致，留六成亮度）。
-const DIM: float = 0.4
-## 地图区内框：外扩 FRAME_OUT 画两道细墨线（间隔 FRAME_GAP）。
-const FRAME_OUT: float = 10.0
+const DIM: float = 0.4  # 背后画面压暗比例（与航海日志一致，留六成亮度）。
+const FRAME_OUT: float = 10.0  # 地图区内框：外扩 FRAME_OUT 画两道细墨线（间隔 FRAME_GAP）。
 const FRAME_GAP: float = 5.0
-## 缩放钮组的纸签底：比钮组四周各大 PAD_ZOOM。
-const PAD_ZOOM: float = 10.0
-## 细图两侧的花饰：罗盘玫瑰（左）、比例尺花饰与鲸（右），1920 设计矩形。
-const DETAIL_COMPASS: Rect2 = Rect2(210, 410, 240, 240)
-const DETAIL_SCALE: Rect2 = Rect2(1420, 500, 300, 100)
-const DETAIL_WHALE: Rect2 = Rect2(1440, 700, 250, 130)
-## 纹样、花饰的墨色：切图本色再压深一档（主导 11-19 核图：比定稿略淡）。
-const DECOR_INK: Color = Color(0.78, 0.78, 0.78, 1.0)
-## 港名纸牌左右、上下内边距（设计像素）。
-const LABEL_PAD: Vector2 = Vector2(12, 4)
+const PAD_ZOOM: float = 10.0  # 缩放钮组的纸签底：比钮组四周各大 PAD_ZOOM。
+const DETAIL_COMPASS: Rect2 = Rect2(210, 410, 240, 240)  # 细图两侧的花饰：罗盘玫瑰与鲸。
+const DETAIL_WHALE: Rect2 = Rect2(1440, 465, 250, 130)
+const DECOR_INK: Color = Color(0.78, 0.78, 0.78, 1.0)  # 纹样、花饰的墨色：切图本色再压深一档（主导 11-19 核图：比定稿略淡）。
+const LABEL_PAD: Vector2 = Vector2(12, 4)  # 港名纸牌左右、上下内边距（设计像素）。
 const FRAME: Color = Color("e0b44a")
 const FRAME_SHADOW: Color = Color("2b1d10")
 const FLEET: Color = Color("b8321e")
 const PORT: Color = Color("46382a")
 const PORT_RING: Color = Color("f4e6c8")
 const LABEL_PLATE: Color = Color(0.96, 0.9, 0.78, 0.92)  # 港名纸牌切图缺失时的底色
-## 鼠标按下后移动超过这么多设计像素算拖动（平移），否则松开算单击（选格）
-const DRAG_THRESHOLD: float = 8.0
-## 船位光环一圈的秒数
-const PULSE_SECONDS: float = 1.6
+const DRAG_THRESHOLD: float = 8.0  # 鼠标按下后移动超过这么多设计像素算拖动（平移），否则松开算单击（选格）
+const PULSE_SECONDS: float = 1.6  # 船位光环一圈的秒数
 
-## 光标左上格（测绘列、行）。
-var cursor: Vector2i = Vector2i.ZERO
-## 全图的取景（细图不用）。
-var camera: SeaChartCamera = SeaChartCamera.new()
-## 自动取景时的倍率；放大到它以上才写港名（用户 2026-11-02 选 B：打开那一档只画港点与船位）
-var fit_zoom: float = 1.0
-## 纹样摆放（未测绘区）。
-var decor: ChartDecor = ChartDecor.new()
+var cursor: Vector2i = Vector2i.ZERO  # 光标左上格（测绘列、行）。
+var camera: SeaChartCamera = SeaChartCamera.new()  # 全图的取景（细图不用）。
+var fit_zoom: float = 1.0  # 自动取景时的倍率；放大到它以上才写港名（用户 2026-11-02 选 B：打开那一档只画港点与船位）
+var decor: ChartDecor = ChartDecor.new()  # 纹样摆放（未测绘区）。
 ## 分镜问题图-5“已发现的村落、名胜标不标到图上”：用户未定，主导 11-19 定先按不标做、留开关。
-## 为真时才画（现在流程不下发村落位置，打开前要先在 SeaChartFlow 补数据）；默认假，图上只有原版那四样。
-var marks_villages: bool = false
+var marks_villages: bool = false  # 为真时才画（现在流程不下发村落位置，打开前要先在 SeaChartFlow 补数据）；默认假，图上只有原版那四样。
 var _spec: SeaChartSpec
 var _scale: float = 1.0
 var _pressed: bool = false
 var _panning: bool = false
 var _press_at: Vector2 = Vector2.ZERO
+var _touch := Touch.new()
+var _drawer := Drawer.new()
+var _fingers: Dictionary[int, Vector2] = {}
 var _art: ArtResolver
-## 面板底层（压暗模糊、纸面、内框、细图花饰），每次排版重建。
-var _under: Control
-## 面板上层（标题、提示条），每次排版重建。
-var _above: Control
+var _under: Control  # 面板底层（压暗模糊、纸面、内框、细图花饰），每次排版重建。
+var _above: Control  # 面板上层（标题、提示条），每次排版重建。
 var _title: Label
 var _zoom_tag: Panel
 var _hints: HdKeyHints
@@ -85,8 +56,7 @@ var _decor_rects: Dictionary[String, Rect2] = {}
 var _decor_dirty: bool = true
 var _decor_textures: Dictionary[String, Texture2D] = {}
 var _label_style: StyleBox
-## 测绘位图按显示列排（行 × 90）：1 为已测绘。
-var _shown_cells: PackedByteArray = PackedByteArray()
+var _shown_cells: PackedByteArray = PackedByteArray()  # 测绘位图按显示列排（行 × 90）：1 为已测绘。
 var _surface: ColorRect
 var _overlay: Control
 var _back: Button
@@ -120,18 +90,42 @@ func _ready() -> void:
 		var button: Button = Button.new()
 		button.focus_mode = Control.FOCUS_NONE
 		button.text = ["+", "−", ""][kind]
-		button.pressed.connect(_zoom_button.bind(kind))
+		button.pressed.connect(_press_button.bind(kind))
 		if kind == 2:
-			button.draw.connect(_draw_fit_glyph.bind(button))
+			button.draw.connect(Touch.draw_fit_glyph.bind(button))
 		add_child(button)
 		_zoom_buttons.append(button)
 	_back = Button.new()
 	_back.name = "Back"
-	_back.pressed.connect(_go_back)
+	_back.pressed.connect(_press_button.bind(-1))
 	add_child(_back)
+	add_child(_drawer)
 	UiScale.listen(_layout)
 	set_process(false)
 	hide()
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_EXIT_TREE:
+			_reset_gesture()
+		NOTIFICATION_VISIBILITY_CHANGED:
+			if not is_visible_in_tree():
+				_reset_gesture()
+
+
+## 来电、锁屏可能吞掉松手事件，丢弃旧触点并允许未测绘区纹样重新补位。
+func _reset_gesture() -> void:
+	_touch.clear()
+	_drawer.reset_pointer()
+	_end_map_drag()
+
+
+func _end_map_drag() -> void:
+	_fingers.clear()
+	_pressed = false
+	_panning = false
+	_decor_dirty = true
 
 
 func present(menu: MenuSpec) -> bool:
@@ -140,15 +134,16 @@ func present(menu: MenuSpec) -> bool:
 	var fresh: bool = not visible
 	_spec = menu as SeaChartSpec
 	cursor = _spec.cell
-	_pressed = false
-	_panning = false
+	_drawer.reset()
+	_reset_gesture()
 	# 刚打开时自动取景；从细图回到全图时保留之前的缩放与位置。
-	if fresh and not _spec.detail:
-		fit()
 	if fresh:
+		if not _spec.detail:
+			fit()
 		decor.clear()
 	_apply_art()
 	_upload()
+	_drawer.survey.refresh()
 	_back.text = _text(TextRef.ui("common.back"))
 	show()
 	set_process(true)
@@ -180,10 +175,11 @@ func fit() -> void:
 	_refresh_camera()
 
 
-## 全图：方向键移光标，确认选中，PgUp/PgDn（LB/RB）缩放，Tab（Start）自动取景；取消交 GameUi。
-## 细图：任意键回全图。
+## 全图方向键移光标、确认选格，细图任意键返回；取消交 GameUi。
 func handle_input(event: InputEvent) -> bool:
-	if _spec == null:
+	if _drawer.mask.visible:
+		return _drawer.handle_input(event)
+	if _spec == null or (UiScale.mobile_layout and Touch.echo(event)):
 		return false
 	if _spec.detail:
 		var any: bool = _any_press(event)
@@ -202,12 +198,10 @@ func handle_input(event: InputEvent) -> bool:
 			return true
 	if event is InputEventMouseButton:
 		return false
-	if _view_keys(event):
-		return true
-	var confirm: bool = GameInputActions.pressed(event, &"app_confirm")
+	var confirm := GameInputActions.pressed(event, &"app_confirm")
 	if confirm:
 		_submit()
-	return confirm
+	return confirm or _view_keys(event) or _drawer.survey.shortcut(event)
 
 
 ## PgDn（RB）放大、PgUp（LB）缩小（以光标为中心），Tab（Start）自动取景，M 关闭。
@@ -270,46 +264,61 @@ func cell_at(local: Vector2) -> Vector2i:
 	return Vector2i(posmod(shown - SeaChartRules.DISPLAY_SHIFT, SeaChartRules.COLUMNS), row)
 
 
-## 测绘列在全图上的显示列（原版整图右移 30 列）。
 static func display_column(column: int) -> int:
 	return posmod(column + SeaChartRules.DISPLAY_SHIFT, SeaChartRules.COLUMNS)
 
 
-## 全图：左键单击选格（按下光标跳到指针处，松开选中，1AF76），拖动或中键拖动平移，滚轮、捏合缩放，
-## 触控板双指平移，右键退出。细图：任意按键回全图。
+func _input(event: InputEvent) -> void:
+	if UiScale.mobile_layout and is_visible_in_tree():
+		_touch.observe(event)
+		if _drawer.consume_pointer(event):
+			get_viewport().set_input_as_handled()
+
+
 func _map_input(event: InputEvent) -> void:
 	if _spec == null:
 		return
-	var button: InputEventMouseButton = event as InputEventMouseButton
-	if _spec.detail:
+	var button := event as InputEventMouseButton
+	if _drawer.mask.visible or (UiScale.mobile_layout and Touch.echo(event)):
+		_overlay.accept_event()
+		return
+	if UiScale.mobile_layout and (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		_touch.map_event(self, event)
+	elif _spec.detail:
 		if button != null and button.pressed:
 			_submit()
 			_overlay.accept_event()
 		return
-	if button != null:
+	elif button != null:
 		_mouse_button(button)
-		_overlay.accept_event()
-		return
-	var motion: InputEventMouseMotion = event as InputEventMouseMotion
-	if motion != null and _pressed:
-		if not _panning and motion.position.distance_to(_press_at) > DRAG_THRESHOLD * _scale:
-			_panning = true
-		if _panning:
-			camera.pan(motion.relative, _overlay.size)
-			_refresh_camera()
-		_overlay.accept_event()
-		return
-	var magnify: InputEventMagnifyGesture = event as InputEventMagnifyGesture
-	if magnify != null:
+	elif event is InputEventMouseMotion and _pressed:
+		var motion: InputEventMouseMotion = event as InputEventMouseMotion
+		_drag_map(motion.position, motion.relative)
+	elif event is InputEventMagnifyGesture:
+		var magnify: InputEventMagnifyGesture = event as InputEventMagnifyGesture
 		camera.zoom_at(magnify.factor, magnify.position, _overlay.size)
 		_refresh_camera()
-		_overlay.accept_event()
-		return
-	var gesture: InputEventPanGesture = event as InputEventPanGesture
-	if gesture != null:
-		camera.pan(-gesture.delta * 8.0 * _scale, _overlay.size)
+	elif event is InputEventPanGesture:
+		camera.pan(-(event as InputEventPanGesture).delta * 8.0 * _scale, _overlay.size)
 		_refresh_camera()
-		_overlay.accept_event()
+	else:
+		return
+	_overlay.accept_event()
+
+
+func _drag_map(point: Vector2, delta: Vector2) -> void:
+	_panning = _panning or point.distance_to(_press_at) > DRAG_THRESHOLD * _scale
+	if _panning:
+		camera.pan(delta, _overlay.size)
+		_refresh_camera()
+
+
+func _select_cell(point: Vector2) -> void:
+	var cell: Vector2i = cell_at(point)
+	if cell.x >= 0:
+		cursor = cell
+		_overlay.queue_redraw()
+		_submit()
 
 
 func _mouse_button(button: InputEventMouseButton) -> void:
@@ -320,10 +329,9 @@ func _mouse_button(button: InputEventMouseButton) -> void:
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			if button.pressed:
 				var step: float = SeaChartCamera.STEP
-				var factor: float = (
-					step if button.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / step
-				)
-				camera.zoom_at(factor, button.position, _overlay.size)
+				if button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+					step = 1.0 / step
+				camera.zoom_at(step, button.position, _overlay.size)
 				_refresh_camera()
 		MOUSE_BUTTON_MIDDLE:
 			_pressed = button.pressed
@@ -334,31 +342,25 @@ func _mouse_button(button: InputEventMouseButton) -> void:
 				_panning = false
 				_press_at = button.position
 			elif _pressed:
-				_pressed = false
-				# 松手后给拖动中拿掉的纹样补位。
-				_decor_dirty = true
 				if not _panning:
-					# 单击：光标跳到指针处并选中；松开在网格外（行 44）这次点击作废（1AF76）。
-					var cell: Vector2i = cell_at(button.position)
-					if cell.x >= 0:
-						cursor = cell
-						_overlay.queue_redraw()
-						_submit()
-				_panning = false
+					_select_cell(button.position)
+				_reset_gesture()
 
 
-func _zoom_button(kind: int) -> void:
-	if kind == 2:
+func _press_button(kind: int) -> void:
+	if _drawer.mask.visible or (UiScale.mobile_layout and _touch.blocked):
+		return
+	if kind < 0:
+		_go_back()
+	elif kind == 2:
 		fit()
 	else:
 		zoom_by(SeaChartCamera.STEP if kind == 0 else 1.0 / SeaChartCamera.STEP)
 
 
 func _any_press(event: InputEvent) -> bool:
-	if event.is_echo():
-		return false
 	if event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton:
-		return event.is_pressed()
+		return event.is_pressed() and not event.is_echo()
 	return false
 
 
@@ -381,11 +383,9 @@ func _process(_delta: float) -> void:
 	if not visible:
 		set_process(false)
 		return
-	# 船位光环随时间脉动
-	_overlay.queue_redraw()
+	_overlay.queue_redraw()  # 船位光环随时间脉动
 
 
-## 换皮：缩放钮用木钮（深木底奶油字，羊皮纸上唯一允许的浅字），“返回”用金钮；港名纸牌、纹样切图取一次。
 func _apply_art() -> void:
 	_art = HdMenuLayout.art
 	_decor_textures.clear()
@@ -413,17 +413,13 @@ func _upload() -> void:
 		_material.set_shader_parameter(&"cells", Vector2(_map.width, _map.height))
 	var bits: PackedByteArray = PackedByteArray()
 	bits.resize(SeaChartRules.COLUMNS * SeaChartRules.ROWS)
+	_shown_cells.resize(bits.size())
 	for row: int in SeaChartRules.ROWS:
 		for column: int in SeaChartRules.COLUMNS:
 			var index: int = row * SeaChartRules.STRIDE + column
 			var charted: bool = index < _spec.charted.size() and _spec.charted[index]
 			bits[row * SeaChartRules.COLUMNS + column] = 255 if charted else 0
-	_shown_cells.resize(SeaChartRules.COLUMNS * SeaChartRules.ROWS)
-	for row: int in SeaChartRules.ROWS:
-		for column: int in SeaChartRules.COLUMNS:
-			_shown_cells[row * SeaChartRules.COLUMNS + display_column(column)] = (
-				1 if bits[row * SeaChartRules.COLUMNS + column] > 0 else 0
-			)
+			_shown_cells[row * SeaChartRules.COLUMNS + display_column(column)] = int(charted)
 	_charted = ImageTexture.create_from_image(
 		Image.create_from_data(
 			SeaChartRules.COLUMNS, SeaChartRules.ROWS, false, Image.FORMAT_R8, bits
@@ -446,7 +442,6 @@ func _refresh_camera() -> void:
 		_overlay.queue_redraw()
 
 
-## 画面 UV 对应的世界 UV（起点、跨度）。
 func region() -> Vector4:
 	if _spec != null and _spec.detail:
 		var columns: float = SeaChartRules.COLUMNS
@@ -474,7 +469,6 @@ func world_point(position: Vector2) -> Vector2:
 	return Vector2(local.x / area.z * size.x, local.y / area.w * size.y)
 
 
-## 光标 2×2 的显示 UV 矩形。
 func _cursor_rect() -> Rect2:
 	var cell: Vector2 = Vector2(1.0 / SeaChartRules.COLUMNS, 1.0 / SeaChartRules.ROWS)
 	return Rect2(Vector2(display_column(cursor.x), cursor.y) * cell, cell * 2.0)
@@ -487,7 +481,7 @@ func _draw_overlay() -> void:
 	var unit: float = maxf(1.0, _scale * 1.5)
 	var points: Array[Vector2] = []
 	for spot: Vector2i in _spec.ports:
-		points.append(world_point(Vector2(spot) + Vector2.ONE))
+		points.append(SeaChartLabels.port_point(self, spot))
 	var fleet: Vector2 = world_point(Vector2(_spec.fleet_position) + Vector2.ONE)
 	var radius: float = (6.0 if _spec.detail else 4.5) * unit
 	var labels: Array[Rect2] = []
@@ -496,6 +490,7 @@ func _draw_overlay() -> void:
 		labels = _label_rects(points, fleet, size, unit, texts)
 	if not _spec.detail:
 		_draw_decor(labels, fleet, size)
+		_drawer.survey.draw_coverage(unit)
 	for point: Vector2 in points:
 		if _inside(point, size, 0.0):  # 圆心在范围外的不画（主导 11-19：不露半个点）
 			_overlay.draw_circle(point, radius + unit * 1.5, PORT_RING)
@@ -504,7 +499,9 @@ func _draw_overlay() -> void:
 	if _inside(fleet, size, 0.0):
 		_draw_fleet(fleet, unit)
 	if not _spec.detail:
-		_draw_cursor(size, unit)
+		if not _drawer.survey.grid_on:
+			_draw_cursor(size, unit)
+		_drawer.draw_highlight(points, unit)
 
 
 ## 写不写港名：细图写；全图放大到自动取景那一档以上才写（自动取景已是最大倍率时也写）。
@@ -519,9 +516,9 @@ func _inside(point: Vector2, size: Vector2, margin: float) -> bool:
 
 
 ## 船位（定稿帧 图-02、06，全图与细图同一个）：淡红底圆、两道红圈，中间红菱加白边，菱形外再有一道
-## 随时间扩散变淡的光环（一眼找到船在哪）。大小按 1920 设计像素固定，不随地图缩放。
+## 随时间扩散变淡的光环（一眼找到船在哪）。开启网格时在全览下收紧外圈，避免盖住测绘框。
 func _draw_fleet(fleet: Vector2, _unit: float) -> void:
-	var k: float = _scale
+	var k := _drawer.survey.ring_scale(_scale)
 	var glow: Color = FLEET
 	glow.a = 0.14
 	_overlay.draw_circle(fleet, 30.0 * k, glow)
@@ -534,15 +531,10 @@ func _draw_fleet(fleet: Vector2, _unit: float) -> void:
 	var halo: Color = FLEET
 	halo.a = 0.5 * (1.0 - phase)
 	_overlay.draw_arc(fleet, (30.0 + phase * 18.0) * k, 0.0, TAU, 48, halo, 2.0 * k, true)
-	var half: float = 14.0 * k
-	var marker: PackedVector2Array = PackedVector2Array(
-		[
-			fleet + Vector2(0, -half),
-			fleet + Vector2(half * 0.72, 0),
-			fleet + Vector2(0, half),
-			fleet - Vector2(half * 0.72, 0)
-		]
-	)
+	var half: float = 14.0 * _scale
+	var dx: Vector2 = Vector2(half * 0.72, 0)
+	var dy: Vector2 = Vector2(0, half)
+	var marker: PackedVector2Array = [fleet - dy, fleet + dx, fleet + dy, fleet - dx]
 	_overlay.draw_colored_polygon(marker, FLEET)
 	marker.append(marker[0])
 	_overlay.draw_polyline(marker, PORT_RING, maxf(1.0, 2.0 * k), true)
@@ -561,15 +553,22 @@ func _label_rects(
 		if not text.is_empty() and _inside(points[index], size, 0.0):
 			box = SeaChartLabels.box(text, _scale)
 		boxes.append(box)
+	var frames: Array[Rect2] = []
+	if not _spec.detail:
+		var area := _cursor_rect()
+		var at := camera.to_screen(area.position, size)
+		var span := area.size * size * camera.zoom
+		for dx: float in [0.0, -size.x * camera.zoom, size.x * camera.zoom]:
+			frames.append(Rect2(at + Vector2(dx, 0), span).grow(4 * unit))
 	return place_labels(
-		points, boxes, fleet, Rect2(Vector2.ZERO, size), 8.0 * unit, 22.0 * unit, 6.0 * unit
+		points, boxes, fleet, Rect2(Vector2.ZERO, size), 8 * unit, 22 * unit, 6 * unit, frames
 	)
 
 
 ## 港名纸牌：tag.paper 切图（缺图时淡纸色底）上写深墨字。
 func _draw_labels(placed: Array[Rect2], texts: Array[String]) -> void:
 	var font: Font = UiSkinHd.font(true)
-	var font_size: int = _font(UiSkinHd.SECONDARY_SIZE)
+	var font_size: int = SeaChartLabels.pixels(_scale)
 	var pad: Vector2 = LABEL_PAD * _scale
 	for index: int in mini(placed.size(), texts.size()):
 		var rect: Rect2 = placed[index]
@@ -579,14 +578,8 @@ func _draw_labels(placed: Array[Rect2], texts: Array[String]) -> void:
 			_label_style.draw(_overlay.get_canvas_item(), rect)
 		else:
 			_overlay.draw_rect(rect, LABEL_PLATE)
-		var baseline: Vector2 = Vector2(
-			rect.position.x + pad.x,
-			(
-				rect.position.y
-				+ (rect.size.y - font.get_height(font_size)) * 0.5
-				+ font.get_ascent(font_size)
-			)
-		)
+		var baseline: Vector2 = rect.position + Vector2(pad.x, font.get_ascent(font_size))
+		baseline.y += (rect.size.y - font.get_height(font_size)) * 0.5
 		_overlay.draw_string(
 			font,
 			baseline,
@@ -631,11 +624,8 @@ func _place_decor(labels: Array[Rect2], fleet: Vector2, size: Vector2) -> void:
 	var cursor_at: Vector2 = camera.to_screen(cursor_area.position, size)
 	taken.append(Rect2(cursor_at, cursor_area.size * size * camera.zoom).grow(8.0 * _scale))
 	var zoom_global: Rect2 = _zoom_tag.get_global_rect()
-	taken.append(
-		Rect2(zoom_global.position - _overlay.global_position, zoom_global.size).grow(
-			ChartDecor.INSET * _scale
-		)
-	)
+	zoom_global.position -= _overlay.global_position
+	taken.append(zoom_global.grow(ChartDecor.INSET * _scale))
 	var step: float = ChartDecor.STEP * _scale
 	var settle: bool = not _pressed
 	# 补摆要试很多候选位置，先把屏幕格网算好；拖动中只核对留下的几件，直接按点取样。
@@ -645,19 +635,11 @@ func _place_decor(labels: Array[Rect2], fleet: Vector2, size: Vector2) -> void:
 		var grid: Dictionary = ChartDecor.free_grid(size, step, charted)
 		free = func(rect: Rect2) -> bool: return ChartDecor.grid_free(grid, rect)
 	var area: Rect2 = Rect2(Vector2.ZERO, size).grow(-ChartDecor.INSET * _scale)
-	_decor_rects = decor.place(
-		sizes,
-		area,
-		free,
-		taken,
-		func(display: Vector2) -> Vector2: return camera.to_screen(display, size),
-		func(screen: Vector2) -> Vector2: return camera.to_display(screen, size),
-		step,
-		settle
-	)
+	var to_screen: Callable = camera.to_screen.bind(size)
+	var to_display: Callable = camera.to_display.bind(size)
+	_decor_rects = decor.place(sizes, area, free, taken, to_screen, to_display, step, settle)
 
 
-## 地图区里这一点所在的测绘格是否已测绘（世界上下边外算未测绘）。
 func _charted_at(local: Vector2, size: Vector2) -> bool:
 	var display: Vector2 = camera.to_display(local, size)
 	var row: int = floori(display.y * SeaChartRules.ROWS)
@@ -677,7 +659,8 @@ static func place_labels(
 	bounds: Rect2,
 	gap: float,
 	fleet_half: float,
-	dot_half: float = 0.0
+	dot_half: float = 0.0,
+	frames: Array[Rect2] = []
 ) -> Array[Rect2]:
 	var result: Array[Rect2] = []
 	result.resize(points.size())
@@ -692,6 +675,7 @@ static func place_labels(
 	var taken: Array[Rect2] = [
 		Rect2(fleet - Vector2.ONE * fleet_half, Vector2.ONE * fleet_half * 2.0)
 	]
+	taken.append_array(frames)
 	if dot_half > 0.0:
 		for point: Vector2 in points:
 			taken.append(Rect2(point - Vector2.ONE * dot_half, Vector2.ONE * dot_half * 2.0))
@@ -737,46 +721,47 @@ func _draw_cursor(size: Vector2, unit: float) -> void:
 		var rect: Rect2 = Rect2(origin + Vector2(offset, 0.0), extent)
 		if not rect.intersects(Rect2(Vector2.ZERO, size)):
 			continue
+		if _drawer.survey.grid_on:
+			_drawer.survey.draw_cursor(rect, unit)
+			continue
 		_overlay.draw_rect(rect.grow(unit), FRAME_SHADOW, false, 4.0 * unit)
 		_overlay.draw_rect(rect, FRAME, false, 2.5 * unit)
-
-
-## “全览”按钮的图形：四个角括号（不用文字，按钮只有图形）。
-func _draw_fit_glyph(button: Button) -> void:
-	var rect: Rect2 = Rect2(Vector2.ZERO, button.size).grow(-button.size.x * 0.28)
-	var arm: float = rect.size.x * 0.32
-	var width: float = maxf(2.0, button.size.x * 0.06)
-	# 木钮上的图形用奶油色（深木底，同“+ −”的字色）。
-	var ink: Color = UiSkinHd.CREAM
-	for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
-		var at: Vector2 = rect.position + rect.size * corner
-		var sx: float = 1.0 if corner.x == 0.0 else -1.0
-		var sy: float = 1.0 if corner.y == 0.0 else -1.0
-		button.draw_polyline(
-			PackedVector2Array([at + Vector2(sx * arm, 0), at, at + Vector2(0, sy * arm)]),
-			ink,
-			width
-		)
 
 
 func _layout() -> void:
 	if not visible or _spec == null:
 		return
 	var viewport: Vector2 = get_viewport().get_visible_rect().size
-	var safe: Rect2 = DisplayLayout.safe_rect(viewport)
+	var safe: Rect2 = DisplayLayout.control_safe_rect(viewport)
 	_scale = minf(safe.size.x / DESIGN.x, safe.size.y / DESIGN.y)
 	var origin: Vector2 = safe.position + (safe.size - DESIGN * _scale) * 0.5
+	if UiScale.mobile_layout:
+		safe = _drawer.survey.reserve(safe)
+		origin = _touch.layout(safe, self)
+		# 横屏按整张纸的宽度排工具行，避免为了图例多扣一行地图高度。
+		if not _spec.detail and _touch.row_y > Touch.ROW_Y:
+			var enlarged := (safe.size.y * 0.89 - Touch.minimum()) / (Touch.ROW_Y + Touch.FOOT)
+			var strip := _drawer._strip_width() + 5.6 * Touch.minimum() + 2 * ZOOM_GAP * enlarged
+			if maxf(strip + UiScale.ui_px(24), PANEL.size.x * enlarged) <= safe.size.x * 0.86:
+				_scale = enlarged
+				_touch.row_y = Touch.ROW_Y
+				origin = safe.get_center() - Vector2(DESIGN.x * _scale, safe.size.y * 0.89) / 2
 	_decor_dirty = true
 	_build_under(origin, viewport)
 	var area: Rect2 = DETAIL if _spec.detail else MAP
 	_place(_surface, area, origin)
 	_place(_overlay, area, origin)
 	var count: int = _zoom_buttons.size()
-	var column: Rect2 = Rect2(
-		ZOOM_BUTTON.position,
-		Vector2(ZOOM_BUTTON.size.x, count * ZOOM_BUTTON.size.y + (count - 1) * ZOOM_GAP)
-	)
-	_zoom_tag.visible = not _spec.detail
+	# 移动端把缩放和返回沿地图下方两端排齐，给所有测绘格留出点选空间。
+	var mobile := UiScale.mobile_layout
+	var minimum := Touch.minimum() if mobile else maxf(UiScale.target(), UiScale.ui_px(40))
+	var side := minimum / _scale
+	var start := Vector2(ZOOM_BUTTON.end.x - side, ZOOM_BUTTON.position.y)
+	var axis := Vector2.RIGHT if mobile else Vector2.DOWN
+	if mobile:
+		start = Vector2(DESIGN.x / 2 - _tools_half(), _touch.row_y)
+	var column: Rect2 = Rect2(start, Vector2(side, count * side + (count - 1) * ZOOM_GAP))
+	_zoom_tag.visible = not _spec.detail and not UiScale.mobile_layout
 	_place(_zoom_tag, column.grow(PAD_ZOOM), origin)
 	if _art != null and HdWidgets.has_cut(_art, "tag.paper"):
 		_zoom_tag.add_theme_stylebox_override(
@@ -785,23 +770,43 @@ func _layout() -> void:
 	for index: int in count:
 		var button: Button = _zoom_buttons[index]
 		button.visible = not _spec.detail
-		var offset: Vector2 = Vector2(0, (ZOOM_BUTTON.size.y + ZOOM_GAP) * index)
-		_place(button, Rect2(ZOOM_BUTTON.position + offset, ZOOM_BUTTON.size), origin)
+		var offset: Vector2 = axis * (side + ZOOM_GAP) * index
 		if _art != null:
-			ParchmentSkin.button(button, _art, "step", _font(UiSkinHd.TITLE_SIZE))
-		_set_font(button, UiSkinHd.TITLE_SIZE)
-		_floor_touch(button)
-	_place(_back, BUTTON, origin)
+			HdWidgets.dress_action(button, _art, &"wood", ParchmentSkin.type_px(20))
+			var key := "chart.hint.fit" if index == 2 else "chart.hint.zoom"
+			button.accessibility_name = _text(TextRef.ui(key)) + button.text
+			for pair: Array in ParchmentSkin.STATES:
+				var state: StringName = pair[0]
+				var skin := button.get_theme_stylebox(state) as HdSurface
+				skin.inset_skin(Vector2.ONE * (side * _scale - UiScale.ui_px(40)) / 2)
+		_place(button, Rect2(start + offset, Vector2.ONE * side), origin)
+		Touch.floor_touch(button)
+	var h := ceili(maxf(minimum, UiScale.ui_px(44)))
 	if _art != null:
-		ParchmentSkin.button(_back, _art, "primary", TextFit.font_size(26, _scale))
-		_back.add_theme_stylebox_override(&"focus", HdKeyCell.frame(_scale, 4.0))
-	_floor_touch(_back)
-	_build_above(origin, viewport)
+		HdWidgets.dress_action(_back, _art, &"ivory", ParchmentSkin.type_px(15))
+	var back := BUTTON
+	back.size = Vector2(ParchmentSkin.action_width(_back, h, Vector2(2.2, 2.25)), h) / _scale
+	back.position.x = DESIGN.x / 2 + _tools_half() - back.size.x
+	if mobile:
+		back.position.y = _touch.row_y
+	_place(_back, back, origin)
+	Touch.floor_touch(_back)
+	_build_above(origin, safe)
+	move_child(_drawer, -1)
+	_drawer.layout(_overlay.get_rect())
 	_overlay.queue_redraw()
 
 
-## 底层：压暗模糊（按视口直接摆，父节点可能是零尺寸容器）、羊皮纸大面板、地图区两道细墨线内框、
-## 细图两侧花饰（罗盘玫瑰、比例尺花饰、鲸）。
+func _tools_half() -> float:
+	var half := MAP.size.x / 2 + FRAME_OUT
+	if not UiScale.mobile_layout or _spec.detail:
+		return half
+	var span := _drawer._strip_width()
+	if _touch.row_y == Touch.ROW_Y:
+		span += 5.6 * Touch.minimum() + 2 * ZOOM_GAP * _scale
+	return maxf(half, span / (2 * _scale))
+
+
 func _build_under(origin: Vector2, viewport: Vector2) -> void:
 	if is_instance_valid(_under):
 		remove_child(_under)
@@ -834,7 +839,13 @@ func _build_under(origin: Vector2, viewport: Vector2) -> void:
 		sheet.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
 		paper.add_theme_stylebox_override(&"panel", sheet)
 	_under.add_child(paper)
-	_place(paper, PANEL, origin)
+	var margin := 0.0
+	if UiScale.mobile_layout:
+		var foot := maxf(Touch.minimum() / _scale, BUTTON.size.y) + Touch.FOOT
+		margin = _touch.row_y + foot - PANEL.end.y
+	var extra := maxf(0, _tools_half() + UiScale.ui_px(12) / _scale - PANEL.size.x / 2)
+	var top := _drawer.survey.headroom(_scale)
+	_place(paper, PANEL.grow_individual(extra, top, extra, margin), origin)
 	var frame: Control = Control.new()
 	frame.name = "MapFrame"
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -844,10 +855,9 @@ func _build_under(origin: Vector2, viewport: Vector2) -> void:
 	frame.draw.connect(_draw_frame.bind(frame))
 	if not _spec.detail:
 		return
+	Drawer.add_ruler(self, origin)
 	for pair: Array in [
-		["chart.compass_rose", DETAIL_COMPASS],
-		["chart.scale_bar", DETAIL_SCALE],
-		["chart.decor.whale_b", DETAIL_WHALE]
+		["chart.compass_rose", DETAIL_COMPASS], ["chart.decor.whale_b", DETAIL_WHALE]
 	]:
 		var key: String = pair[0]
 		var spot: Rect2 = pair[1]
@@ -865,7 +875,6 @@ func _build_under(origin: Vector2, viewport: Vector2) -> void:
 		_place(ornament, spot, origin)
 
 
-## 地图区内框：外圈一道、内圈一道细墨线（定稿帧 图-02）。
 func _draw_frame(frame: Control) -> void:
 	var width: float = maxf(1.0, roundf(1.5 * _scale))
 	var outer: Rect2 = Rect2(Vector2.ZERO, frame.size)
@@ -873,8 +882,7 @@ func _draw_frame(frame: Control) -> void:
 	frame.draw_rect(outer.grow(-FRAME_GAP * _scale), ParchmentSkin.INK, false, width)
 
 
-## 上层：卷轴标题（图标＋“航海图”，宽随字）与底边提示条。
-func _build_above(origin: Vector2, viewport: Vector2) -> void:
+func _build_above(origin: Vector2, safe: Rect2) -> void:
 	if is_instance_valid(_above):
 		remove_child(_above)
 		_above.queue_free()
@@ -903,9 +911,12 @@ func _build_above(origin: Vector2, viewport: Vector2) -> void:
 	var words: String = _text(_spec.title) if _spec.title != null else ""
 	_title = HdWidgets.line(row, words, 28, ParchmentSkin.INK, _scale, true)
 	_title.name = "TitleText"
+	if UiScale.mobile_layout:
+		Touch.font(_title, 32 * _scale)
 	var wide: float = maxf(240.0 * _scale, bar.get_combined_minimum_size().x)
 	bar.size = Vector2(wide, TITLE_HEIGHT * _scale).round()
-	bar.position = (origin + Vector2(960.0 * _scale - wide * 0.5, TITLE_TOP * _scale)).round()
+	var y := TITLE_TOP - (_drawer.survey.headroom(_scale) if UiScale.mobile_layout else 0.0)
+	bar.position = (origin + Vector2(960.0 * _scale - wide * 0.5, y * _scale)).round()
 	_hints = HdKeyHints.new()
 	_hints.steady = true
 	_hints.follows_input = true
@@ -915,12 +926,15 @@ func _build_above(origin: Vector2, viewport: Vector2) -> void:
 	if _art != null:
 		_hints.set_art(_art)
 	_hints.show_hints(_hint_sets())
-	_hints.fit(Rect2(Vector2.ZERO, viewport), _scale)
+	if UiScale.mobile_layout:
+		if not _spec.detail:
+			safe.position.x = _zoom_buttons[-1].get_rect().end.x + PAD_ZOOM * _scale
+		safe.size.x = maxf(1, _back.position.x - safe.position.x - PAD_ZOOM * _scale)
+	_hints.fit(safe, _scale)
 
 
-## 提示条三套（定稿帧 图-02、03、06）：全图写移动、看细图、缩放、全览、返回；细图只写“返回全图”。
 func _hint_sets() -> Dictionary:
-	var sets: Dictionary = {}
+	var sets: Dictionary = {&"touch": []}
 	var back: String = _text(TextRef.ui("common.back"))
 	for pair: Array in [[&"keyboard", "keyboard"], [&"controller", "gamepad"]]:
 		var kind: String = pair[1]
@@ -936,6 +950,7 @@ func _hint_sets() -> Dictionary:
 			items.append(
 				_pair(&"app_page_up", &"app_page_down", kind, _text(TextRef.ui("chart.hint.zoom")))
 			)
+			_drawer.survey.append_hint(items, kind)
 			items.append(_cap(&"app_menu", kind, _text(TextRef.ui("chart.hint.fit"))))
 			items.append(_cap(&"app_cancel", kind, back))
 		sets[pair[0]] = items
@@ -967,34 +982,19 @@ func _pair(first: StringName, second: StringName, kind: String, words: String) -
 	return item
 
 
-## 点按热区不低于 44 像素（缩放钮 1280 档只有 40，按中线上下撑开）。
-func _floor_touch(button: Button) -> void:
-	var least: float = 44.0
-	if UiScale.touch_probe.call():
-		least = maxf(least, 44.0 * UiScale.device_factor)
-	for axis: int in 2:
-		if button.size[axis] < least:
-			button.position[axis] -= roundf((least - button.size[axis]) * 0.5)
-			button.size[axis] = least
-
-
 func _place(control: Control, rect: Rect2, origin: Vector2) -> void:
+	# 桌面缩放、返回与查港共用地图比例。撤掉换倍率时的通用下限，再由 floor_touch 补热区。
+	if control is Button and not UiScale.mobile_layout:
+		control.custom_minimum_size = Vector2.ZERO
 	control.position = origin + rect.position * _scale
 	control.size = rect.size * _scale
 
 
-## 登记逻辑字号，免得宿主换倍率时被 UiScale.rescale_controls 再放大一次（同 VoyageLogView）。
 func _set_font(control: Control, units: float) -> void:
-	var pixels: int = _font(units)
+	var pixels := ceili(units * 1.5 * _scale)
 	control.add_theme_font_size_override(&"font_size", pixels)
 	control.set_meta(&"ui_logical_font", pixels / UiScale.factor)
 
 
-func _font(units: float) -> int:
-	return ceili(units * 1.5 * _scale)
-
-
 func _text(ref: TextRef) -> String:
-	if host != null:
-		return host.label(ref)
-	return String(ref.id)
+	return host.label(ref) if host != null else String(ref.id)

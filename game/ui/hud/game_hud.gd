@@ -1,6 +1,5 @@
 # HD-2D 皮肤的 HUD（线 4，docs/art/ui-hd2d.md §6.3、§6.7）：顶栏与主命令列。
-# 视图只保留挂载点：协调器创建本层，把 sidebar_requested 转给视图的 request_sidebar/request_info。
-# 版式按 1920×1080 的矩形写，按 s = UiScale.factor / 1.5 缩放；顶栏贴上边，命令列贴右边（§5.4）。
+# 协调器将 sidebar_requested 转给场景。版式按 1920×1080、UiScale.factor / 1.5 缩放（§5.4）。
 # 层号 10：海上天气层、移轴层在其下，偏好与对话模态层（20）在其上（与线 1 约定）。
 class_name GameHud
 extends CanvasLayer
@@ -47,12 +46,8 @@ const PAPER_PAD: Vector2 = Vector2(20, 18)
 const PAPER_STATES: Array[StringName] = [
 	&"normal", &"hover", &"pressed", &"hover_pressed", &"focus", &"disabled"
 ]
-## 海上（A2 海上 B 版，用户 2026-11-11）：左上横向资源条（高 64、宽随内容），其下只留“菜单”钮，
-## 点开才展开指令列（SeaMenu）；舰队栏在左下。
-const SEA_BAR: Rect2 = Rect2(8, 8, 0, 64)
 ## 资源条字号（1280 设计单位）：16 = 24 像素。
 const SEA_BAR_FONT: float = 16.0
-## 资源条在窄屏放不下时挪进舰队栏天气行的尾部字段数（海上天数、航速、健康）。
 ## 资源条最小字号也放不下时，前 SEA_BAR_FIXED 项（日期、金钱、食物、淡水）留下，其余挪进舰队栏天气行。
 const SEA_BAR_FIXED: int = 4
 ## 没给图标键时按位置配的默认图标（日期、金钱、食物、淡水，其余不留图标位）。
@@ -62,8 +57,6 @@ const BUTTON_GAP: float = 8.0
 const COMMAND_ICONS: Array[String] = [
 	"command.info", "command.personnel", "info.fleet", "command.order"
 ]
-## 1080p 常驻矩形；实际避让取当前可见栏。
-const FLEET_BAR := Rect2(0, 1022, 352, 58)
 ## 海上子菜单全关之后隔这么多帧再收指令列（接着开下一层菜单的那一两帧不闪）。
 const SEA_CLEAR_FRAMES: int = 3
 ## 海上“停船 / 出航”（下锚 / 起锚）的文案键：未下锚时显示 29 号菜单的“停船”，下锚后显示 46 号的“出航”。
@@ -76,9 +69,9 @@ const SEA_PICKS: Dictionary = {
 }
 const PICK_GAP: float = 52.0
 
-## 当前在场的 HUD（场景视图取景时避让界面用，见 reserved_rects）；不在场时为 null。
 static var _current: GameHud
 var top_bar: HdTopBar
+var sea_speed := preload("sea_speed_button.gd").new()
 var command_buttons: Array[Button] = []
 var command_panel: PanelContainer
 var fleet_bar: HdFleetBar
@@ -95,10 +88,11 @@ var city_menu: CityMenu
 var key_hints: HdKeyHints
 ## 组合根注入：右上角偏好齿轮（线 1 指引标据此避让）。
 var gear: Callable
+var sheet_open: Callable
+var dialogue_covers: Callable
 ## 子菜单打开时对应的主命令下标；-1 表示没有。
 var active_command: int = -1
-## 港内整屏打开时顶栏左端改写“港名－根菜单”、目标条收起；空为照常。
-var overlay_title: String = ""
+var overlay_title: String = ""  # 港内整屏改写“港名－根菜单”、收起目标条；空为照常。
 var _labels: Array[String] = []
 var _phase: int = -1
 var _suppressed: bool = false
@@ -106,8 +100,8 @@ var _laid_out: Array = []
 var _art: ArtResolver
 var _label: Callable
 var _anchor_shown: int = -1
-## 港内顶栏字段（set_status 的参数）与海上资源条字段、天气行；按阶段择一画到 top_bar。
-var _port_scene: String = ""
+var _port_scene: String = ""  # 保留原港名，归属仅在漫步顶栏拼接。
+var _owners: Array[String] = []
 var _port_fields: Array[String] = []
 var _port_values: Dictionary = {}
 var _port_icons: Array[String] = []
@@ -138,6 +132,9 @@ func _ready() -> void:
 	top_bar = HdTopBar.new()
 	top_bar.parchment = true
 	add_child(top_bar)
+	add_child(sea_speed)
+	top_bar.bind_port(func() -> void: sidebar_requested.emit(&"port_info"))
+	top_bar.port_map_requested.connect(func() -> void: sidebar_requested.emit(&"harbor_map"))
 	command_panel = PanelContainer.new()
 	command_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	command_panel.add_to_group(COMMAND_GROUP)  # RC-452：随身物纸框按它让位
@@ -190,10 +187,16 @@ func set_skin(skin: Theme, art: ArtResolver) -> void:
 	_layout()
 
 
-## 港口与海上显示；其他阶段整层隐藏。
+## 移动端整页开启时暂时让出触点，保留命令列展开状态和当前子菜单。
+func _refresh_visibility() -> void:
+	var stage: bool = _phase in [GameFlow.Phase.PORT, GameFlow.Phase.SEA]
+	visible = stage and not _suppressed and not (sheet_open.is_valid() and sheet_open.call())
+
+
 func set_phase(phase: int) -> void:
 	if phase != _phase:
 		fleet_bar.close_details()
+		fleet_bar.set_coordinates("")
 		_collapse_frames = 0
 		city_menu.open = false
 		sea_menu.open = false
@@ -201,13 +204,12 @@ func set_phase(phase: int) -> void:
 		_sea_clear = 0
 		active_command = -1
 	_phase = phase
-	visible = phase in [GameFlow.Phase.PORT, GameFlow.Phase.SEA] and not _suppressed
+	_refresh_visibility()
 	_layout()
 
 
 ## 设施画面打开时让出画布；关闭后按当前阶段恢复。
-## RC-369：港内进退设施每次整层 _layout 约 42 毫秒。命令列本来就收着、上次排版以来画面条件没变时，
-## 排版结果不会变，只切显隐；期间窗口、倍率、皮肤、语言、文字变过就补排一次（_layout_key）。
+## RC-369：港内已收栏且 _layout_key 未变时只切显隐，省去约 42 毫秒的整层重排。
 func set_suppressed(value: bool) -> void:
 	if value == _suppressed:
 		return
@@ -218,7 +220,7 @@ func set_suppressed(value: bool) -> void:
 	sea_menu.reset_nav()
 	active_command = -1
 	if settled and (value or _layout_key() == _laid_out):
-		visible = not _suppressed
+		_refresh_visibility()
 		var viewport: Vector2 = get_viewport().get_visible_rect().size
 		_layout_hints(DisplayLayout.safe_rect(viewport), UiScale.factor / 1.5, false)
 		return
@@ -233,7 +235,8 @@ func _layout_key() -> Array:
 	return [
 		_phase,
 		viewport,
-		DisplayLayout.safe_rect(viewport),
+		DisplayLayout.control_safe_rect(viewport),
+		UiScale.target() if UiScale.is_compact() else 0.0,
 		UiScale.factor,
 		PreferenceGear.slot_width(),
 		_art,
@@ -292,7 +295,7 @@ func _refresh_sea_bar() -> void:
 		return
 	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
 	var k: float = UiScale.factor / 1.5
-	_layout_sea_bar(safe, k, PreferenceGear.slot_width())
+	_layout_sea_bar(safe, k)
 	fleet_bar.place_in(safe, k)
 
 
@@ -383,22 +386,33 @@ func set_overlay(scene: String) -> void:
 	_layout()
 
 
-## 港名（顶栏左端，没有整屏覆盖时的原样）。
 func port_scene() -> String:
 	return _port_scene
 
 
 func set_status(
-	scene: String, fields: Array[String], values: Dictionary = {}, icon_keys: Array[String] = []
+	scene: String,
+	fields: Array[String],
+	values: Dictionary = {},
+	icon_keys: Array[String] = [],
+	owners: Array[String] = []
 ) -> void:
 	_port_scene = scene
+	_owners = owners.duplicate()
 	_port_fields = fields.duplicate()
 	_port_values = values.duplicate()
 	_port_icons = icon_keys.duplicate()
 	if not is_sea():
-		top_bar.flash_changes = true
-		top_bar.set_fields(scene, fields, values, icon_keys)
-		top_bar.set_alerts([])
+		_set_port_fields()
+
+
+func _set_port_fields() -> void:
+	top_bar.flash_changes = true
+	if overlay_title.is_empty():
+		top_bar.set_fields(_port_scene, _port_fields, _port_values, _port_icons, _owners)
+	else:
+		top_bar.set_fields(overlay_title, _port_fields, _port_values, _port_icons)
+	top_bar.set_alerts([])
 
 
 ## 海上舰队栏：旗舰船长头像、船名，耐久与水手两条（当前/上限）。
@@ -437,10 +451,9 @@ func _exit_tree() -> void:
 
 ## 当前 HUD 的占用区（全局坐标）；没有 HUD 或 HUD 隐藏时为空。城市镜头只避让常驻栏，弹层和名签仍避让所有控件。
 static func reserved_rects(permanent_only: bool = false) -> Array[Rect2]:
-	var result: Array[Rect2] = []
 	if is_instance_valid(_current):
-		result = _current.occupied_rects(permanent_only)
-	return result
+		return _current.occupied_rects(permanent_only)
+	return []
 
 
 ## 命令列占用区（全局坐标），供事件图片、文字框等避让。
@@ -449,6 +462,8 @@ func occupied_rects(permanent_only: bool = false) -> Array[Rect2]:
 	if not visible:
 		return result
 	result.append(top_bar.get_global_rect())
+	if sea_speed.visible:
+		result.append(sea_speed.get_global_rect())
 	# A2：目标条、齿轮与底边提示条也算占用（线 1 的指引标、名签据此避让）。
 	var gear_button: Control = gear.call() if gear.is_valid() else null
 	if is_instance_valid(gear_button) and gear_button.is_visible_in_tree():
@@ -460,14 +475,14 @@ func occupied_rects(permanent_only: bool = false) -> Array[Rect2]:
 	if is_sea() and fleet_bar.visible:
 		# 海上左下角的舰队卡：文字框从它右侧开始（TextBoxFit）。
 		result.append(fleet_bar.get_global_rect())
-	if is_sea():
-		result.append(sea_menu.button.get_global_rect())
-		if not sea_menu.expanded(active_command):
-			return result
-	if not is_sea():
-		result.append(city_menu.button.get_global_rect())
-		if permanent_only or not city_menu.open:
-			return result
+		if fleet_bar.coordinates.visible:
+			result.append(fleet_bar.coordinates.get_global_rect())
+	var menu: Button = sea_menu.button if is_sea() else city_menu.button
+	result.append(menu.get_global_rect())
+	if is_sea() and not sea_menu.expanded(active_command):
+		return result
+	if not is_sea() and (permanent_only or not city_menu.open):
+		return result
 	# RC-056：只并入看得见的命令键。港内第五键（随身物，#1254）出海时隐藏但仍停在港内版式的右下角，
 	# 并进来会把命令列撑成大半个屏幕，文字框按它让位后整块落到屏幕右外，玩家看不到提示却在等确认。
 	var column: Rect2 = command_buttons[0].get_global_rect()
@@ -482,31 +497,33 @@ func occupied_rects(permanent_only: bool = false) -> Array[Rect2]:
 	return result
 
 
+## 只让出常驻钮，按当前阶段和插图状态恢复，不回放上一页的显隐。
+func _sync_menu_buttons() -> void:
+	var covered: bool = dialogue_covers.is_valid() and dialogue_covers.call()
+	sea_menu.button.visible = is_sea() and not sea_menu.quiet and not covered
+	city_menu.button.visible = not is_sea() and not covered
+
+
 func _layout() -> void:
 	if top_bar == null:
 		return
 	var viewport: Vector2 = get_viewport().get_visible_rect().size
-	var safe: Rect2 = DisplayLayout.safe_rect(viewport)
+	var safe: Rect2 = DisplayLayout.control_safe_rect(viewport)
 	var k: float = UiScale.factor / 1.5
-	top_bar.position = safe.position + TOP_BAR.position * k
-	# HD 右上角留给偏好齿轮（各画面同一位置），顶栏右端让出这一格。
-	var gear: float = PreferenceGear.slot_width()
-	top_bar.size = Vector2(safe.size.x - TOP_BAR.position.x * 2 * k - gear, TOP_BAR.size.y * k)
 	var sea: bool = _phase == GameFlow.Phase.SEA
 	if sea:
-		_layout_sea_bar(safe, k, gear)
+		_layout_sea_bar(safe, k)
 	else:
+		top_bar.fit_header(safe, TOP_BAR.position * k, HdTopBar.port_height(k))
 		top_bar.font_design = UiSkinHd.TOPBAR_SIZE
-		var scene: String = _port_scene if overlay_title.is_empty() else overlay_title
-		top_bar.flash_changes = true
-		top_bar.set_fields(scene, _port_fields, _port_values, _port_icons)
-		top_bar.set_alerts([])
+		_set_port_fields()
 	goal_strip.visible = (
 		not sea and not goal_strip.text.text.is_empty() and overlay_title.is_empty()
 	)
-	goal_strip.fit(safe.position, k)
+	var extra: float = maxf(0.0, top_bar.size.y - TOP_BAR.size.y * k)
+	goal_strip.fit(safe.position + Vector2.DOWN * extra, k)
 	var sea_open: bool = sea and not sea_menu.quiet and sea_menu.expanded(active_command)
-	sea_menu.button.visible = sea and not sea_menu.quiet
+	_sync_menu_buttons()
 	var caption: String = _label.call(TextRef.ui("hud.hint.menu")) if _label.is_valid() else ""
 	sea_menu.layout(safe, k, caption, sea_open)
 	fleet_bar.visible = sea
@@ -520,7 +537,6 @@ func _layout() -> void:
 	var port_open: bool = not sea and city_menu.open and overlay_title.is_empty()
 	city_menu.show_open(port_open)
 	_layout_hints(safe, k, sea)
-	city_menu.button.visible = not sea
 	# 压暗照旧（定稿帧 16：街景压暗）；居中确认卡在场时也压（定稿帧 15，主导 11-20），顶栏不压。
 	city_menu.dim.visible = _street_dimmed()
 	var count: int = action_count()
@@ -536,7 +552,7 @@ func _layout() -> void:
 	else:
 		command_panel.remove_theme_stylebox_override(&"panel")
 	var gap: float = 0.0 if paper else BUTTON_GAP * k
-	var height: float = (PAPER_ROW if paper else PORT_BUTTON_HEIGHT) * k
+	var height: float = UiScale.menu_height((PAPER_ROW if paper else PORT_BUTTON_HEIGHT) * k)
 	var frame: StyleBox = command_panel.get_theme_stylebox(&"panel")
 	var column: Vector2 = Vector2(
 		PORT_COLUMN.size.x * k,
@@ -545,18 +561,18 @@ func _layout() -> void:
 	var origin: Vector2 = Vector2(
 		safe.end.x - (1920.0 - PORT_COLUMN.position.x) * k, city_menu.column_bottom(k) - column.y
 	)
+	if UiScale.is_compact() and not sea:
+		var grid: Rect2 = city_menu.compact_panel(safe, k, frame)
+		origin = grid.position
+		column = grid.size
 	city_menu.unfold(command_panel, port_open)
 	command_panel.position = origin
 	command_panel.size = column
-	var inner: Rect2 = Rect2(
-		origin + Vector2(frame.content_margin_left, frame.content_margin_top),
-		(
-			column
-			- Vector2(
-				frame.content_margin_left + frame.content_margin_right,
-				frame.content_margin_top + frame.content_margin_bottom
-			)
-		)
+	var inner: Rect2 = Rect2(origin, column).grow_individual(
+		-frame.content_margin_left,
+		-frame.content_margin_top,
+		-frame.content_margin_right,
+		-frame.content_margin_bottom
 	)
 	if sea:
 		count = stack_buttons.size()
@@ -594,14 +610,19 @@ func _layout() -> void:
 		button.icon = UiSkinHd.icon_or_blank(_art, key)
 		button.add_theme_constant_override(&"h_separation", roundi(UiScale.px(12)))
 		button.remove_theme_constant_override(&"icon_max_width")
-		button.clip_text = false
+		button.clip_text = UiScale.is_compact()
 		if paper:
 			_paper_row(button, port_open and index == active_command, k)
 		else:
 			button.theme_type_variation = &"HdFramedButton"
 			_mark_active(button, port_open and index == active_command)
-		button.position = Vector2(inner.position.x, top + (height + gap) * index)
-		button.size = Vector2(inner.size.x, height)
+		var cell: Rect2 = Rect2(
+			inner.position.x, top + (height + gap) * index, inner.size.x, height
+		)
+		if UiScale.is_compact():
+			cell = CityMenu.compact_row(inner, k, index)
+		button.position = cell.position
+		button.size = cell.size
 	_laid_out = _layout_key()
 
 
@@ -610,7 +631,7 @@ func set_device(device: StringName) -> void:
 	key_hints.set_device(device)
 	# A2 分镜问题 6（主导 11-18）：入口钮悬停提示按设备写唤出键，不再写死“右键 / Esc”。
 	if _label.is_valid() and device in [&"mouse", &"touch", &"keyboard", &"controller"]:
-		var key: String = "mouse" if device == &"touch" else String(device)
+		var key: String = String(device)
 		var caption: String = _label.call(TextRef.ui("hud.menu_button." + key))
 		city_menu.set_caption(caption)
 
@@ -625,10 +646,12 @@ func _layout_hints(safe: Rect2, k: float, sea: bool) -> void:
 		# 海上选格：一句“要选什么”加确认、返回，选完才收；条放在舰队栏右边（定稿帧 09、15）。
 		key_hints.show_hints(_pick_hint_sets(sea_pick))
 		key_hints.fit(safe, k)
-		var left: float = fleet_bar.position.x + fleet_bar.size.x + PICK_GAP * k
+		var left: float = fleet_bar.right_edge() + PICK_GAP * k
 		key_hints.position.x = clampf(
 			maxf(key_hints.position.x, left), safe.position.x, safe.end.x - key_hints.size.x
 		)
+		if key_hints.position.x < fleet_bar.right_edge():
+			key_hints.position.y = HdFleetBar.bar_top - key_hints.size.y - 8 * k
 		(get_node(^"HintGuard") as HintGuard).settle(key_hints.position, k)
 		return
 	# 用户 11-24：走路时不再常驻提示条，首次进城市由 CityGuide 说明一次；命令列展开时才有。
@@ -660,6 +683,7 @@ func _pick_hint_sets(id: StringName) -> Dictionary:
 	var back: String = word.call("preferences.hint.back")
 	var confirm: String = word.call("hud.hint.confirm")
 	return {
+		&"touch": [title],
 		&"mouse": [title, ["", word.call("preferences.hint.right_click"), back]],
 		&"keyboard": [title, ["enter", "Enter", confirm], ["esc", "Esc", back]],
 		&"controller": [title, ["a", "A", confirm], ["b", "B", back]],
@@ -742,20 +766,14 @@ func _paper_row(button: Button, active: bool, k: float) -> void:
 	button.add_theme_color_override(&"font_disabled_color", ParchmentSkin.OFF)
 
 
-## 海上资源条：贴左上、宽随内容，最宽到齿轮左侧；最小字号也放不下时把淡水之后的
-## 海上天数与告警项挪进舰队栏天气行（README“1280 宽放不下时先缩字号，再挪进舰队栏”）。
-func _layout_sea_bar(safe: Rect2, k: float, gear: float) -> void:
-	top_bar.font_design = SEA_BAR_FONT
-	top_bar.position = safe.position + SEA_BAR.position * k
-	top_bar.size.y = SEA_BAR.size.y * k
-	var room: float = safe.size.x - SEA_BAR.position.x * 2 * k - gear
-	HudStatus.layout_resources(self, room)
-
-
-func _sea_icon(index: int) -> String:
-	if not _sea_icons.is_empty():
-		return _sea_icons[index] if index < _sea_icons.size() else ""
-	return SEA_ICONS[index] if index < SEA_ICONS.size() else ""
+## 海上资源条在倍速钮左侧按可用空间折叠。
+func _layout_sea_bar(safe: Rect2, k: float) -> void:
+	top_bar.font_design = maxf(SEA_BAR_FONT, 13 * UiScale.device_factor / UiScale.factor)
+	var height := 32 * UiScale.device_factor if UiScale.is_compact() else HdTopBar.port_height(k)
+	top_bar.begin_update()
+	top_bar.fit_header(safe, TOP_BAR.position * k, height)
+	HudStatus.layout_resources(self, sea_speed.fit(safe, k, top_bar))
+	top_bar.end_update()
 
 
 ## RC-217：切换语言后重取“停船 / 出航”。
@@ -776,8 +794,6 @@ func _refresh_anchor() -> void:
 	anchor_button.text = text.replace(" ", "").replace("\u3000", "")
 
 
-## 港内缺羊皮纸切图时的旧样式：子菜单打开时主命令用选中条，字改深棕（选中禁用白字）；
-## 子菜单在命令列左侧，不画外伸三角。
 func _mark_active(button: Button, active: bool) -> void:
 	for state: StringName in PAPER_STATES:
 		button.remove_theme_stylebox_override(state)
@@ -870,16 +886,7 @@ func _dim_input(event: InputEvent) -> void:
 ## 否则 Esc/Start 开合命令列，右键只收起；展开时上下键选命令、确认键执行，其余键不再交给行走。
 func _input(event: InputEvent) -> void:
 	if visible and is_sea():
-		if (
-			event is InputEventKey
-			and not fleet_bar.collapsed
-			and not sea_menu.quiet
-			and not sea_menu.is_picking(self)
-			and not sea_menu.expanded(active_command)
-			and not sea_menu.blocks_sea_move()
-			and GameInputActions.pressed(event, &"app_cancel")
-		):
-			fleet_bar.close_details()
+		if sea_menu.drawer_key(self, event):
 			get_viewport().set_input_as_handled()
 		else:
 			sea_menu.handle_input(self, event)
@@ -914,12 +921,15 @@ func _input(event: InputEvent) -> void:
 
 ## 子菜单关闭回到根层时，焦点回到刚才的命令。
 func _process(_delta: float) -> void:
+	if UiScale.mobile_layout:
+		_sync_menu_buttons()
 	if is_sea():
 		_refresh_anchor()
-	# RC-063：压暗层与界面同在第 10 层、排在后面，会盖住命令打开的面板；有界面在场时不拦鼠标，
-	# 否则配给“－/＋”这类原生按钮点不动（菜单行由 GameUi._input 先处理，不受影响）。
+	# RC-063：有界面在场时，同层的压暗层不拦鼠标，以免盖住配给等原生按钮。
 	_collapse_submenus()
 	var busy: bool = city_menu.busy.is_valid() and city_menu.busy.call()
+	var port := _phase == GameFlow.Phase.PORT and visible and not _port_scene.is_empty()
+	top_bar.show_port_actions(port and overlay_title.is_empty(), busy, city_menu.open)
 	if is_sea():
 		sea_menu.settle(self, busy)
 	var state: int = _hint_state_now()

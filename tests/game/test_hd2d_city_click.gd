@@ -1,6 +1,6 @@
 # 需求：REQ-M13-PRESENT   验收：ACC-M13-PRESENT
 # 出处：主导 2026-10-27（用户要求只用鼠标能玩通）：HD-2D 城市左键点地面寻路、点房子或挂牌走到门口进门、
-# 点人物走近交谈，去不了时在点处打红叉（Hd2dCityClick）。左键松开事件交给 TravelInput，走真实的
+# 点人物走近交谈，去不了时在点处打红叉（Hd2dCityClick）。左键按下和松开配对交给 TravelInput，走真实的
 # target_selected → Hd2dCityView._target 链路。
 extends GutTest
 
@@ -56,8 +56,10 @@ func _click(view: Hd2dCityView, point: Vector2) -> void:
 	event.position = point
 	event.global_position = point
 	event.button_index = MOUSE_BUTTON_LEFT
-	event.pressed = false
-	view.controls._unhandled_input(event)
+	for pressed: bool in [true, false]:
+		event.pressed = pressed
+		view.controls._input(event)
+		view.controls._unhandled_input(event)
 
 
 func _wait_input(view: Hd2dCityView, probe: Array[CityCommand]) -> void:
@@ -433,6 +435,10 @@ func test_click_door_behind_person_prefers_door() -> void:
 	var point: Vector2 = camera.unproject_position(view.door_front(DOOR) + Vector3(0, 0.6, 0))
 	assert_eq(Hd2dCityClick._actor_at(view, point), DOOR + Vector2i(0, 1), "点处落在人身上（夹具前提）")
 	assert_eq(Hd2dCityClick.goal(view, point), DOOR, "门优先：去门格")
+	walk.daylight = false
+	assert_eq(Hd2dCityClick._actor_at(view, point), Vector2i(-1, -1), "刷新前也不可点")
+	view.refresh()
+	assert_eq(Hd2dCityClick.goal(view, point), DOOR, "夜间门格可点")
 	view.leave()
 
 

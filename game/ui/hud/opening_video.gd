@@ -28,15 +28,20 @@ const STALL_SECONDS: float = 3.0
 ## 在界面（10）之上，盖住启动时的标题画面；在模态层（20）之下，关窗问句要看得见（RC-384）。
 const LAYER: int = 19
 const ASPECT: float = 16.0 / 9.0
+const HINT_SECONDS: float = 4.5
+const HINT_FADE: float = 0.5
 
 var player: VideoStreamPlayer
 var music_player: AudioStreamPlayer
+var skip_hint_text: String = ""
 ## 返回真时片头停住、不认跳过键（关窗问句开着），由宿主注入。
 var hold: Callable
 var _done: bool = false
 var _started: bool = false
 var _last_position: float = -1.0
 var _stalled: float = 0.0
+var _awaiting_draw: bool = false
+var _skip_hint: Label
 
 
 ## 无头运行（测试、冒烟）不放；视频文件不在时也跳过，直接进标题。
@@ -80,10 +85,15 @@ func play(
 		stream.file = path
 		player.stream = stream
 		music_player.stream = _load_music_stream(music_path, data_root)
+		if OS.get_name() == "iOS":
+			_awaiting_draw = true
+			player.draw.connect(_on_video_draw)
 		player.play()
 		if music_player.stream != null:
 			music_player.play()
 		_started = true
+		if UiScale.mobile_layout and not skip_hint_text.is_empty():
+			_show_skip_hint()
 	var position: float = await finished
 	LoadTrace.stage("boot.opening_end position=%.1f" % position)
 	return position
@@ -113,6 +123,57 @@ func _process(delta: float) -> void:
 	watch(delta, held)
 	if not held:
 		sync_music()
+		if _skip_hint != null:
+			_update_skip_hint(player.stream_position)
+
+
+## 轻提示不接管触摸，整屏仍由 _input 处理跳过。
+func _show_skip_hint() -> void:
+	_skip_hint = Label.new()
+	_skip_hint.name = "SkipHint"
+	_skip_hint.text = skip_hint_text
+	_skip_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skip_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_skip_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	add_child(_skip_hint)
+	UiScale.listen(_layout_skip_hint)
+	_layout_skip_hint()
+
+
+func _layout_skip_hint() -> void:
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport().get_visible_rect().size)
+	var font_size: int = UiScale.font_size(20)
+	var box: StyleBoxFlat = StyleBoxFlat.new()
+	box.bg_color = Color("141318b8")
+	box.border_color = Color("e6bd775c")
+	box.set_border_width_all(maxi(1, roundi(UiScale.factor)))
+	box.set_content_margin_all(ceilf(font_size * 0.3))
+	box.content_margin_left = font_size
+	box.content_margin_right = font_size
+	box.set_corner_radius_all(font_size)
+	ParchmentSkin.text(_skip_hint, Color("f4d69a"), font_size)
+	_skip_hint.add_theme_stylebox_override(&"normal", box)
+	_skip_hint.reset_size()
+	_skip_hint.position = (safe.end - _skip_hint.size - Vector2.ONE * UiScale.px(18)).floor()
+
+
+## 跟随视频时钟，关窗问句暂停播放时也暂停淡出。
+func _update_skip_hint(seconds: float) -> void:
+	if seconds >= HINT_SECONDS + HINT_FADE:
+		_clear_skip_hint()
+	elif seconds > HINT_SECONDS:
+		_skip_hint.modulate.a = 1.0 - smoothstep(HINT_SECONDS, HINT_SECONDS + HINT_FADE, seconds)
+
+
+func _clear_skip_hint() -> void:
+	if _skip_hint != null:
+		UiScale.unlisten(_layout_skip_hint)
+		_skip_hint.queue_free()
+		_skip_hint = null
+
+
+func _exit_tree() -> void:
+	_clear_skip_hint()
 
 
 ## 配乐以画面为准：差超过 MUSIC_SYNC 就跳到画面位置；配乐提前放完而画面没完时从画面位置补放。
@@ -133,7 +194,27 @@ func sync_music() -> bool:
 	return true
 
 
-## 播放失败兜底：起播后画面没在放、或没被挡住时位置 STALL_SECONDS 秒不前进，直接结束（标题曲从头放）。
+## Theora 的时钟可独立前进，空纹理也会提前分配。首个有效绘制请求只能证明布局和纹理就绪，
+## 不能证明 Metal 已呈现画面。初次布局尺寸为零时继续等容器重排后的绘制。
+func _on_video_draw() -> void:
+	if not _awaiting_draw or _done:
+		return
+	var texture: Texture2D = player.get_video_texture()
+	if texture == null or texture.get_width() <= 0 or texture.get_height() <= 0:
+		return
+	var viewport_rect: Rect2 = get_viewport().get_visible_rect()
+	if not player.get_global_rect().intersection(viewport_rect).has_area():
+		return
+	_awaiting_draw = false
+	LoadTrace.stage(
+		(
+			"boot.opening_draw texture=%s player=%s viewport=%s"
+			% [texture.get_size(), player.size, viewport_rect.size]
+		)
+	)
+
+
+## 未起播、一直没有有效绘制请求或时钟卡住，直接结束（标题曲从头放）。
 func watch(delta: float, held: bool) -> void:
 	if _done or not _started:
 		return
@@ -144,12 +225,14 @@ func watch(delta: float, held: bool) -> void:
 		_finish(0.0)
 		return
 	var position: float = player.stream_position
-	if position > _last_position + 0.001:
+	if not _awaiting_draw and position > _last_position + 0.001:
 		_last_position = position
 		_stalled = 0.0
 		return
 	_stalled += delta
 	if _stalled >= STALL_SECONDS:
+		if _awaiting_draw:
+			LoadTrace.stage("boot.opening_draw_timeout position=%.2f" % position)
 		_finish(0.0)
 
 
@@ -196,9 +279,15 @@ func _finish(position: float) -> void:
 	if _done:
 		return
 	_done = true
+	_clear_skip_hint()
 	if player != null:
 		player.stop()
 	if music_player != null:
 		music_player.stop()
+	# finished 会同步恢复启动协程，等到帧末才销毁会让解码器与剧情目录的解析峰值重叠。
+	if player != null:
+		player.stream = null
+	if music_player != null:
+		music_player.stream = null
 	finished.emit(position)
 	queue_free()

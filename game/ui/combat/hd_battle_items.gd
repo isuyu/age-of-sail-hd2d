@@ -1,5 +1,5 @@
 # A2 海战子层帧 09（定稿 local/ui-spec/a2-battle/final/09_道具.png，用户 11-11 选 B）：海战道具面板。
-# 指令面板原位换成“道具”面板（同位置同宽，battle_menu.frame＋title 铭牌）：每种道具一行“实物小图 名称 ×N”，
+# 指令面板原位换成“道具”面板（同位置同宽，海图纸与黄铜铭牌）：每种道具一行“实物小图 名称 ×N”，
 # 海战中用不上的行灰显、不可点；行下一句灰色说明，底部“返回”。只是画面：作答交回视图（行号、BACK）。
 class_name HdBattleItems
 extends Control
@@ -19,9 +19,9 @@ const NOTE_TEXT: float = 20.0
 const BUTTON: Vector2 = Vector2(266, 54)
 const BUTTON_TEXT: float = 28.0
 ## 小图底色与细金线边。
-const TILE_COLOR: Color = Color(0.06, 0.07, 0.1, 0.92)
+const TILE_COLOR: Color = HdBattleSkin.WALNUT
 const TILE_EDGE: Color = Color(0.72, 0.58, 0.3, 0.7)
-## 灰行字色（定稿帧 09 的灰金）。
+## 只用于压暗灰行图标和空舰队肖像，纸面文字另取淡墨。
 const TEXT_DISABLED: Color = Color(0.62, 0.58, 0.5, 0.8)
 
 ## 宿主面板：偏好打开时（paused）不接键。
@@ -29,16 +29,19 @@ var host: HdCombatHud
 var panel: PanelContainer
 var title: Label
 var list: VBoxContainer
+var scroll: ScrollContainer
 var rows: Array[Button] = []
 var note: Label
 var back_button: Button
 var open: bool = false
+var _heading: String
+var _shown: int
+var _pitch: float
 var _k: float = 1.0
 ## 主界面给的倍率；_k 只在面板放不下时比它小。
 var _host_k: float = 1.0
 var _art: ArtResolver
-var _row_box: StyleBox
-var _select_box: StyleBox
+var _styles: Dictionary[StringName, StyleBox] = {}
 
 
 func _init() -> void:
@@ -50,12 +53,23 @@ func _init() -> void:
 	var column: VBoxContainer = VBoxContainer.new()
 	panel.add_child(column)
 	list = VBoxContainer.new()
-	column.add_child(list)
+	if UiScale.mobile_layout:
+		scroll = ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.follow_focus = true
+		scroll.scroll_ended.connect(_align_rows)
+		scroll.get_v_scroll_bar().value_changed.connect(_range_changed)
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.add_child(scroll)
+		scroll.add_child(list)
+	else:
+		column.add_child(list)
 	note = Label.new()
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(note)
 	var spacer: Control = Control.new()
+	spacer.visible = not UiScale.mobile_layout
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(spacer)
 	back_button = Button.new()
@@ -86,29 +100,27 @@ func _restyle(k: float) -> void:
 	if _art == null:
 		return
 	var art: ArtResolver = _art
-	var frame: StyleBox = UiSkin.box(art, &"hd2d.battle_menu.frame")
+	var frame: StyleBox = HdBattleSkin.frame(k)
 	frame.set_content_margin(SIDE_LEFT, 22.0 * k)
 	frame.set_content_margin(SIDE_RIGHT, 22.0 * k)
 	frame.set_content_margin(SIDE_TOP, 52.0 * k)
 	frame.set_content_margin(SIDE_BOTTOM, 26.0 * k)
 	panel.add_theme_stylebox_override(&"panel", frame)
-	var plaque: StyleBox = UiSkin.box(art, &"hd2d.battle_menu.title")
-	plaque.set_content_margin_all(0.0)
+	var plaque := HdBattleSkin.plaque(art)
 	title.add_theme_stylebox_override(&"normal", plaque)
 	title.add_theme_font_override(&"font", UiSkinHd.font(true))
 	title.add_theme_font_size_override(&"font_size", ceili(TITLE_TEXT * k))
-	title.add_theme_color_override(&"font_color", HdBattleHud.TEXT_SELECTED)
-	_row_box = HdBattleOrders._flat(UiSkin.box(art, &"hd2d.battle_menu.row"), k)
-	_select_box = HdBattleOrders._flat(UiSkin.box(art, &"hd2d.battle_menu.select"), k)
+	title.add_theme_color_override(&"font_color", ParchmentSkin.INK)
+	_styles = HdBattleSkin.rows(art, k, 12 * k)
 	(panel.get_child(0) as VBoxContainer).add_theme_constant_override(
 		&"separation", roundi(ROW_GAP * k)
 	)
 	list.add_theme_constant_override(&"separation", roundi(ROW_GAP * k))
 	note.add_theme_font_override(&"font", UiSkinHd.font(false))
 	note.add_theme_font_size_override(&"font_size", ceili(NOTE_TEXT * k))
-	note.add_theme_color_override(&"font_color", TEXT_DISABLED)
+	note.add_theme_color_override(&"font_color", ParchmentSkin.MUTED)
 	back_button.custom_minimum_size = BUTTON * k
-	_style(back_button, BUTTON_TEXT)
+	HdBattleSkin.action(back_button, art, false, k)
 	for row: Button in rows:
 		_style_row(row)
 
@@ -120,15 +132,19 @@ func show_items(
 ) -> void:
 	var was_open: bool = open
 	open = true
+	_heading = heading
 	title.text = heading
 	back_button.text = back
 	note.text = note_text
 	note.visible = not note_text.is_empty()
 	for row: Button in rows:
+		list.remove_child(row)
 		row.queue_free()
 	rows.clear()
 	for index: int in entries.size():
 		rows.append(_row(index, entries[index]))
+	if scroll != null and not was_open:
+		scroll.scroll_vertical = 0
 	panel.show()
 	title.show()
 	_layout()
@@ -194,7 +210,11 @@ func _row(index: int, entry: Dictionary) -> Button:
 
 func _style_row(row: Button) -> void:
 	row.custom_minimum_size = ROW * _k
+	if scroll != null:
+		row.custom_minimum_size = Vector2(0, HdCombatHud.touch_action_size(ROW.y * _k).y)
 	_style(row, NAME_TEXT)
+	if scroll != null and UiScale.is_compact():
+		HdBattleHud.inset_touch_skin(row)
 	var line: HBoxContainer = row.get_child(0) as HBoxContainer
 	line.offset_left = 10.0 * _k
 	line.offset_right = -16.0 * _k
@@ -202,25 +222,30 @@ func _style_row(row: Button) -> void:
 	var tile: PanelContainer = line.get_child(0) as PanelContainer
 	tile.add_theme_stylebox_override(&"panel", _tile_box())
 	(tile.get_child(0) as TextureRect).custom_minimum_size = Vector2.ONE * ICON * _k
+	var name_size: int = ceili(NAME_TEXT * _k)
+	if scroll != null:
+		name_size = maxi(name_size, ceili(13 * UiScale.device_factor))
 	for index: int in [1, 2]:
 		var cell: Label = line.get_child(index) as Label
 		cell.add_theme_font_override(&"font", UiSkinHd.font(true))
-		cell.add_theme_font_size_override(&"font_size", ceili(NAME_TEXT * _k))
+		cell.add_theme_font_size_override(&"font_size", name_size)
 	# 规划 C3：道具名放不下先缩字（不低于 16 像素），再放不下加省略号；不再把“×数量”挤出行外。
-	var name_size: int = ceili(NAME_TEXT * _k)
 	var name_cell: Label = line.get_child(1) as Label
-	TextFit.apply(name_cell, TextFit.Mode.SHRINK, TextFit.shrink_floor(name_size), name_size)
+	var limit := TextFit.shrink_floor(name_size)
+	if scroll != null:
+		limit = ceili(12 * UiScale.device_factor) / float(name_size)
+	TextFit.apply(name_cell, TextFit.Mode.SHRINK, limit, name_size)
 	_tint(row)
 
 
-## 行内字色：选中（焦点或悬停，金底）深字，灰行灰字，其余金字；灰行图标一并压暗。
+## 行内标签不继承按钮字色，随悬停与焦点同步朱墨。
 func _tint(row: Button) -> void:
 	if not is_instance_valid(row) or row.get_child_count() == 0:
 		return
 	var lit: bool = not row.disabled and (row.has_focus() or row.is_hovered())
-	var ink: Color = HdBattleHud.TEXT_SELECTED if lit else HdBattleHud.TEXT_COLOR
+	var ink: Color = HdBattleSkin.SEAL if lit else ParchmentSkin.INK
 	if row.disabled:
-		ink = TEXT_DISABLED
+		ink = HdBattleSkin.FADED
 	var line: HBoxContainer = row.get_child(0) as HBoxContainer
 	(line.get_child(0) as Control).modulate = TEXT_DISABLED if row.disabled else Color.WHITE
 	for index: int in [1, 2]:
@@ -229,11 +254,7 @@ func _tint(row: Button) -> void:
 
 ## 小图底：深色圆角、细金线边，内边距 4（1920 像素）。
 func _tile_box() -> StyleBoxFlat:
-	var box: StyleBoxFlat = StyleBoxFlat.new()
-	box.bg_color = TILE_COLOR
-	box.border_color = TILE_EDGE
-	box.set_border_width_all(maxi(1, roundi(_k)))
-	box.set_corner_radius_all(roundi(6.0 * _k))
+	var box := HdSurface.new(TILE_COLOR, TILE_EDGE, maxi(1, roundi(_k))).body
 	box.set_content_margin_all(4.0 * _k)
 	return box
 
@@ -241,20 +262,14 @@ func _tile_box() -> StyleBoxFlat:
 func _style(button: Button, text_size: float) -> void:
 	button.add_theme_font_override(&"font", UiSkinHd.font(true))
 	button.add_theme_font_size_override(&"font_size", ceili(text_size * _k))
-	button.add_theme_color_override(&"font_color", HdBattleHud.TEXT_COLOR)
-	for part: StringName in [
-		&"font_focus_color", &"font_hover_color", &"font_pressed_color", &"font_hover_pressed_color"
-	]:
-		button.add_theme_color_override(part, HdBattleHud.TEXT_SELECTED)
-	if _row_box == null or _select_box == null:
-		return
-	for part: StringName in [&"normal", &"disabled"]:
-		button.add_theme_stylebox_override(part, _row_box)
-	for part: StringName in [&"hover", &"pressed", &"hover_pressed", &"focus"]:
-		button.add_theme_stylebox_override(part, _select_box)
+	HdBattleSkin.dress(button, _styles)
 
 
 func _layout() -> void:
+	if scroll != null:
+		if open:
+			_layout_mobile()
+		return
 	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport_rect().size)
 	_fit_height(safe)
 	title.size = TITLE * _k
@@ -264,6 +279,73 @@ func _layout() -> void:
 	title.position = Vector2(
 		panel.position.x + (panel.size.x - title.size.x) * 0.5,
 		panel.position.y - title.size.y * 0.3
+	)
+
+
+## 只滚动持有物，说明与返回始终可见。按完整行收口，短名单不留空槽。
+func _layout_mobile() -> void:
+	var safe := DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	var room := HdBattleHud._inner(safe)
+	var dpi := UiScale.device_factor
+	var k := clampf(UiScale.factor / 1.5, 0.46 * dpi, 0.74 * dpi)
+	if UiScale.is_compact():
+		k = clampf(UiScale.factor / 1.5, 0.36 * dpi, 0.44 * dpi)
+	_restyle(k)
+	scroll.scroll_deadzone = ceili(6 * dpi)
+	var font := ceili(maxf(14 * dpi, TITLE_TEXT * k))
+	title.add_theme_font_size_override(&"font_size", font)
+	title.size = TITLE * k
+	note.add_theme_font_size_override(&"font_size", ceili(maxf(12 * dpi, NOTE_TEXT * k)))
+	back_button.add_theme_font_size_override(&"font_size", font)
+	back_button.custom_minimum_size = HdCombatHud.touch_action_size()
+	var hud := host as HdBattleHud
+	var gap := ceilf(HdBattleHud.GAP * k)
+	var top := maxf(room.position.y, HdBattleHud.right_top(safe, k))
+	var bottom := room.end.y
+	if UiScale.is_compact():
+		# 说明和返回留在底部，列表尽量一次呈现两个完整触点。
+		bottom = safe.end.y - ceilf(safe.size.y * 0.07)
+		title.size = Vector2(114, 21) * dpi
+		var padding := ceili(2 * dpi)
+		(panel.get_child(0) as VBoxContainer).add_theme_constant_override(&"separation", padding)
+		list.add_theme_constant_override(&"separation", padding)
+		if panel.has_theme_stylebox_override(&"panel"):
+			var frame := panel.get_theme_stylebox(&"panel")
+			frame.set_content_margin_all(ceilf(4 * dpi))
+			frame.content_margin_top = ceilf(title.size.y * 0.7) + padding
+		HdBattleHud.inset_touch_skin(back_button)
+	var docked := hud != null and UiScale.is_tablet() and hud.command_dock.has_area()
+	if hud != null:
+		top = maxf(top, hud.message.get_rect().end.y + gap)
+		if docked:
+			# 与主指令共用右下角和列宽，短名单向下收口，长名单只滚动整行。
+			room = hud.command_dock
+			bottom = room.end.y
+			top = maxf(top, room.position.y)
+		elif UiScale.is_tablet():
+			bottom = minf(bottom, hud.enemy_panel.position.y - gap)
+	top += ceilf(title.size.y * 0.3)
+	scroll.custom_minimum_size.y = 0
+	var spare := bottom - top - panel.get_combined_minimum_size().y
+	_shown = 0
+	if not rows.is_empty():
+		var step := rows[0].get_combined_minimum_size().y
+		var sep := list.get_theme_constant(&"separation")
+		_pitch = step + sep
+		_shown = clampi(floori((spare + sep) / _pitch), 1, rows.size())
+		scroll.custom_minimum_size.y = _shown * _pitch - sep
+	_range_changed(scroll.scroll_vertical)
+	if rows.size() > _shown:
+		title.size.x = maxf(156 * dpi, title.size.x)
+	var width := room.size.x if docked else maxf(212 * dpi, PANEL.size.x * k)
+	if UiScale.is_compact():
+		width = ceilf(174 * dpi)
+	panel.size = Vector2(width, panel.get_combined_minimum_size().y)
+	if docked or UiScale.is_compact():
+		top = bottom - panel.size.y
+	panel.position = Vector2(room.end.x - panel.size.x, top)
+	title.position = Vector2(
+		panel.get_rect().get_center().x - title.size.x / 2, top - title.size.y * 0.3
 	)
 
 
@@ -277,6 +359,21 @@ func _fit_height(safe: Rect2) -> void:
 	var target: float = _host_k * minf(1.0, room / need) if need > 0.0 else _host_k
 	if absf(target - _k) > 0.001:
 		_restyle(target)
+
+
+func _range_changed(offset: float) -> void:
+	if _shown == 0 or _shown >= rows.size():
+		title.text = _heading
+		return
+	var first := clampi(roundi(offset / _pitch), 0, rows.size() - _shown)
+	title.text = "%s  %d–%d/%d" % [_heading, first + 1, first + _shown, rows.size()]
+
+
+func _align_rows() -> void:
+	if rows.size() > 1:
+		var pitch := roundi(rows[1].position.y - rows[0].position.y)
+		if pitch > 0:
+			scroll.scroll_vertical = snappedi(scroll.scroll_vertical, pitch)
 
 
 func _has_focus() -> bool:

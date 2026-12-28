@@ -46,6 +46,7 @@ func build(root: Control) -> void:
 		clip.add_child(stand)
 		pictures[side] = stand
 		var label: Label = Label.new()
+		label.add_theme_font_override(&"font", UiSkinHd.font(true))
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.hide()

@@ -63,6 +63,12 @@ static func capture(
 ) -> SaveData:
 	var result: SaveData = SaveData.new()
 	result.state = game_state.to_dict()
+	# 仅裁掉快照中全空的扩展区，保留每件物品的原槽号与运行中的数组。
+	var bag: Array[int] = result.state["party"]["item_ids"]
+	var original: int = InventoryRules.ORIGINAL_SLOTS
+	if bag.size() > original and bag.size() <= InventoryRules.EXTENDED_SLOTS:
+		if bag.slice(original).all(func(id: int) -> bool: return id == -1):
+			bag.resize(original)
 	result.data_version = game_state.meta.data_version
 	result.content_packs = game_state.meta.content_packs.duplicate(true)
 	result.saved_at_unix = timestamp

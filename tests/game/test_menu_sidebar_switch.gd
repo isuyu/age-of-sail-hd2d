@@ -93,14 +93,17 @@ func test_auto_port_to_anchor_uses_sea_flow_without_setting_destination() -> voi
 	await wait_process_frames(5)
 	await _click(main.ui._buttons[0])
 	assert_eq(main.ui.menu_id, &"voyage.auto_port")
-	var ghost: HdMenuSnapshot = HdNumberGhost.port_ghost(main.ui) as HdMenuSnapshot
-	assert_not_null(ghost)
-	if ghost == null:
-		return
-	for row: Button in ghost.rows:
-		if ghost.rows[row] == 1:
-			await _click(row)
-			break
+	# UX-01 目的港改为模态；不能再点击暗幕下的父命令绕过选港。
+	assert_null(HdNumberGhost.port_ghost(main.ui))
+	var leaf := A3Screens.of(main.ui).info_card.leaf
+	await _click(main.presentation.hud.command_buttons[1])
+	assert_eq(main.ui.menu_id, &"voyage.auto_port")
+	assert_eq(ctx.state.voyage.anchored, anchored)
+	await _click(leaf.top().close_button)
+	assert_false(main.ui.active)
+	SeaMenuFlow.run(ctx, ctx.services.voyage)
+	await wait_process_frames(5)
+	await _click(main.ui._buttons[1])
 	assert_false(main.ui.active)
 	assert_eq(ctx.state.voyage.anchored, not anchored)
 	assert_eq(ctx.state.calendar.tick, tick)

@@ -3,10 +3,12 @@
 extends GutTest
 
 
-func _chunk(tier: int) -> Hd2dSeaChunk:
+func _chunk(tier: int, mobile: bool = false) -> Hd2dSeaChunk:
 	var shared: Hd2dSeaShared = Hd2dSeaShared.new(
 		Hd2dSeaChunkSource.new("res://nonexistent_sea_chunks")
 	)
+	# 椭球替身只供桌面使用，显式选择被测配置，不依赖运行 GUT 的渲染器。
+	shared.quality = Hd2dSeaQuality.new(mobile)
 	var tree: BoxMesh = BoxMesh.new()
 	tree.size = Vector3(0.8, 1.2, 0.6)
 	shared._trees["test_tree"] = tree
@@ -27,6 +29,16 @@ func _chunk(tier: int) -> Hd2dSeaChunk:
 	)
 	add_child_autofree(chunk)
 	return chunk
+
+
+func test_mobile_never_allocates_shadow_instances_on_tier_changes() -> void:
+	var chunk: Hd2dSeaChunk = _chunk(Hd2dSeaQuality.HIGH, true)
+	for level: int in [Hd2dSeaQuality.LOW, Hd2dSeaQuality.MEDIUM, Hd2dSeaQuality.HIGH]:
+		chunk.set_tier(level)
+		var entry: Dictionary = chunk._tree_secs[Vector2i.ZERO]
+		var shadows: Array = entry["shadow"]
+		assert_true(shadows.is_empty())
+		assert_true(chunk._shared._shadow_proxies.is_empty())
 
 
 func test_trees_cast_through_ellipsoid_proxy_only() -> void:

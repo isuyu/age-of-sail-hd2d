@@ -51,7 +51,7 @@ static func run(
 	if facility == &"harbor":
 		match command:
 			&"sail":
-				return await HarborSailFlow.run(ctx, port_id)
+				return await HarborSailFlow.confirm_departure(ctx, port_id)
 			&"supply":
 				return await HarborSupplyFlow.run(ctx, port_id)
 			&"moor":
@@ -59,7 +59,7 @@ static func run(
 	if facility == &"supply_port":
 		match command:
 			&"sail":
-				return await SupplyPortSailFlow.run(ctx, port_id)
+				return await HarborSailFlow.confirm_departure(ctx, port_id)
 			&"supply":
 				return await SupplyPortSupplyFlow.run(ctx, port_id)
 			&"rename":

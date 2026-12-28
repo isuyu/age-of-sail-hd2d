@@ -361,3 +361,24 @@ func test_ship_info_values_carry_labels() -> void:
 		expected.append(InformationText.main(offset).id)
 	assert_eq(supply_labels, expected)
 	assert_false(keys.has(&"load_label"))
+
+
+func test_ship_figurehead_uses_kind_and_falls_back_outside_table() -> void:
+	var state := GameState.from_dict(SyntheticData.state_dict())
+	var data := GameData.load_from(SyntheticData.write_package())
+	var service := FleetService.new(state, data, EventBus.new())
+	for kind: int in range(-1, 12):
+		state.inventories[0].figurehead = kind
+		var matches := 0
+		for field: Dictionary in service.get_ship_info(2000)["fields"]:
+			if field.key != &"figurehead":
+				continue
+			matches += 1
+			var expected := TextRef.ui("trade.unequipped")
+			if kind >= 1 and kind <= 10:
+				expected = InformationText.main(InformationText.FIGUREHEAD_NAMES[kind - 1])
+			var label: TextRef = field.label
+			var value: TextRef = field.value
+			assert_eq(label.id, &"ui:modern.figurehead")
+			assert_eq(value.id, expected.id, str(kind))
+		assert_eq(matches, 1, str(kind))

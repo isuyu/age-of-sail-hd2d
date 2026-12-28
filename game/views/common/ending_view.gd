@@ -1,11 +1,5 @@
 # K15 表现层 · 结局过场（#219；A4 定稿帧还原，分镜 local/ui-spec/a4/分镜-结局演出.md 第六节，用户 11-14 定）。
-# play(spec) 按 EndingCutscenePlan 分段播放：
-#   章题（结-03）纯黑金线，主角全名＋副题；
-#   对白、授爵（结-04/05）上下遮幅之间放插画与左右立绘，对白用剧情同款羊皮纸通栏框，名牌随说话人左右换边；
-#   收尾旁白、后日谈（结-06/07）遮幅里的字幕，后日谈上遮幅挂“其后”；
-#   历史尾声（结-08）电影片尾式自下而上滚动，四张历史插画依次叠化压暗作底；
-#   终（结-09，遮幅收起满屏）；制作名单（结-10）黑底滚动，主线滚完停在游戏 logo；统计卡（结-11）居中横卡。
-# 提示条在上遮幅右侧，按最近用的设备换键帽；“跳过”并进提示条，按跳过键或点它先出确认（结-12）；输入走 GameInputActions。
+# 按 EndingCutscenePlan 播放章题、对白、后日谈、历史插画、名单与统计卡，跳过先确认。
 # 原版对白经 UiPort.show_text 逐句显示，其余文字本层排版；只播画面，不读写状态、不判规则、不碰随机。
 class_name EndingView
 extends EndingStageBase
@@ -22,8 +16,7 @@ const CAMERA_SECONDS: float = 14.0
 const DUKE_HOLD_SECONDS: float = 2.5
 ## 章题停留（可点按提前结束）。
 const CHAPTER_SECONDS: float = 3.0
-## 上下遮幅各高多少（1080 设计像素，按画面高等比：720 下即 80）。定稿帧为 120；用户另定时只改这里，
-## 插画区、字幕、片尾滚动、上遮幅提示条都跟着它算。对白框（结-04）落在遮幅之间。
+## 遮幅按 1080 设计高度换算。下遮幅另含手势区，字幕在安全区内居中。
 const BAR: float = 120.0
 const STORY_BOX: Rect2 = Rect2(48, 686, 1824, 256)
 const FIN_DIM: float = 0.55
@@ -831,16 +824,22 @@ func _band() -> Rect2:
 	if not _bars_on:
 		return Rect2(Vector2.ZERO, viewport)
 	var bar: float = roundf(viewport.y * BAR / 1080.0 * _bar_open)
-	return Rect2(0, bar, viewport.x, viewport.y - bar * 2.0)
+	var safe := DisplayLayout.control_safe_rect(viewport)
+	var inset := viewport.y - safe.end.y if UiScale.mobile_layout else 0.0
+	return Rect2(0, bar, viewport.x, viewport.y - bar * 2.0 - inset * _bar_open)
 
 
 ## 对白框外框（像素）：结-04 定稿帧位置按画面高度等比，横向居中、不出画面。
 func _story_rect() -> Rect2:
 	var viewport: Vector2 = _root.size
 	var unit: float = viewport.y / 1080.0
-	var width: float = minf(STORY_BOX.size.x * unit, viewport.x - 2.0 * STORY_BOX.position.x * unit)
+	var safe := DisplayLayout.control_safe_rect(viewport)
+	var width := minf(STORY_BOX.size.x * unit, safe.size.x - 2.0 * STORY_BOX.position.x * unit)
 	return Rect2(
-		(viewport.x - width) * 0.5, STORY_BOX.position.y * unit, width, STORY_BOX.size.y * unit
+		safe.get_center().x - width * 0.5,
+		STORY_BOX.position.y * unit,
+		width,
+		STORY_BOX.size.y * unit
 	)
 
 
@@ -952,13 +951,13 @@ func _layout() -> void:
 	var bar: float = band.position.y
 	_bars[0].position = Vector2.ZERO
 	_bars[0].size = Vector2(viewport.x, bar)
-	_bars[1].position = Vector2(0, viewport.y - bar)
-	_bars[1].size = Vector2(viewport.x, bar)
+	_bars[1].position = Vector2(0, band.end.y)
+	_bars[1].size = Vector2(viewport.x, viewport.y - band.end.y)
 	_stand_set.place(viewport, _story_rect())
 	_layout_captions(viewport, bar)
 	_chapter.place(viewport)
-	_credits.place(band, _k(), viewport.y / 1080.0)
 	var unit: float = viewport.y / 1080.0
+	_credits.place(band.intersection(DisplayLayout.control_safe_rect(viewport)), _k(), unit)
 	_fin.add_theme_font_override(&"font", UiSkinHd.font(true))
 	_fin.add_theme_font_size_override(&"font_size", TextFit.font_size(FIN_SIZE, unit))
 	_fin.position = Vector2(0.0, viewport.y * 0.3)
@@ -973,12 +972,14 @@ func _layout() -> void:
 func _layout_captions(viewport: Vector2, bar: float) -> void:
 	var unit: float = viewport.y / 1080.0
 	_subtitle.add_theme_font_override(&"font", UiSkinHd.font())
-	_subtitle.add_theme_font_size_override(&"font_size", TextFit.font_size(SUBTITLE_SIZE, unit))
+	_subtitle.add_theme_font_size_override(&"font_size", TextFit.readable(SUBTITLE_SIZE, unit))
 	_subtitle.add_theme_constant_override(&"line_spacing", roundi(6 * unit))
-	_subtitle.position = Vector2(viewport.x * 0.2, viewport.y - bar)
-	_subtitle.size = Vector2(viewport.x * 0.6, bar)
+	var safe := DisplayLayout.control_safe_rect(viewport)
+	var bottom := safe.end.y if UiScale.mobile_layout else viewport.y
+	_subtitle.position = Vector2(safe.position.x + safe.size.x * 0.2, bottom - bar)
+	_subtitle.size = Vector2(safe.size.x * 0.6, bar)
 	_arrow.size = Vector2(28, 26) * unit
-	_arrow.position = Vector2(viewport.x * 0.79, viewport.y - bar * 0.4)
+	_arrow.position = Vector2(_subtitle.get_rect().end.x + 8 * unit, bottom - bar * 0.4)
 	EndingArt.dress_arrow(_arrow, _art)
 	_arrow.queue_redraw()
 	EndingCredits.fit_heading(_heading, unit, 30)

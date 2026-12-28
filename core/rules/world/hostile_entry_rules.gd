@@ -43,10 +43,8 @@ static func palace_money_delta(money: int) -> int:
 	return IntOps.div_trunc(IntOps.s32(IntOps.u32(money) * 4), -5)
 
 
-## 中文2FAF0..2FB05、2FBD2..2FC0E：存款T=s16(百位)*100+余数；T += (T<<2)/(-5)；
-## 再按T/100写回WORD百位，余数BYTE取u8(T-100*商)。返回[百位, 余数]。
+## 中文2FAF0..2FB05、2FBD2..2FC0E：保留原版有符号截断和余数，百金宽度跟随银行。
 static func palace_bank_after(hundreds: int, remainder: int) -> Array[int]:
-	var total: int = IntOps.s32(IntOps.s16(hundreds) * 100 + IntOps.u8(remainder))
+	var total: int = BankRules.balance(hundreds, remainder)
 	total = IntOps.s32(total + IntOps.div_trunc(IntOps.s32(total * 4), -5))
-	var quotient: int = IntOps.div_trunc(total, 100)
-	return [IntOps.s16(quotient), IntOps.u8(total - quotient * 100)]
+	return BankRules.encode(total, false)

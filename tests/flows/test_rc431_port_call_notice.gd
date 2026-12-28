@@ -1,11 +1,6 @@
-# 验收：无（RC-431，RC19diag：九州“？”港旁点靠港、开到堺的红锚都没有任何反应）
-# 原版邻格里没有已知港时静默返回；长崎、堺在若昂剧本 SNR1 0x571 起被锁住（lookout_excluded、未知），要到 0x2CC1 才放开。
-# 现代化差异（DEC-MODERNIZE 交互提示）：邻格里有未知港时说“这个港口情况不明，暂时靠不了港。”；
-# 玩家点“靠港”而邻格里一个港都没有时说“附近没有港口。”。规则不变：未知港仍不能入港，不改 known，不取随机；
-# 委任或任意点航行到达海面时不提示。航海父流程（SeaPhaseFlow）与靠港服务两层都核。
+# 验收：无（RC-431 后续，未发现及剧情锁定的港口在交互中与普通海岸一致）
 extends GutTest
 
-const UNKNOWN: String = "show_text:ui:voyage.port_unknown"
 const NOTHING: String = "show_text:ui:voyage.no_port_nearby"
 
 
@@ -52,12 +47,12 @@ func sea_session(answers: Array[Dictionary], known: bool) -> GameSession:
 	return session
 
 
-## “？”港旁点“靠港”：说靠不了，不入港、不改已知，回到海上照常输入。
-func test_command_next_to_unknown_port_explains() -> void:
+## 未知港旁点“靠港”：说附近没有港口，不入港、不改已知，回到海上照常输入。
+func test_command_next_to_unknown_port_reports_no_port() -> void:
 	var session: GameSession = sea_session(
 		[
 			{"expect": "sea_input", "action": "port_call"},
-			{"expect": UNKNOWN},
+			{"expect": NOTHING},
 			{"expect": "sea_input", "action": "return_title"}
 		],
 		false
@@ -107,13 +102,13 @@ func test_command_next_to_known_port_unchanged() -> void:
 	assert_does_not_have(_texts(input), &"ui:voyage.no_port_nearby")
 
 
-## 委任或任意点航行开到“？”港的红锚（到达时由服务尝试靠港）：同样说靠不了。
-func test_arrival_next_to_unknown_port_explains() -> void:
-	var session: GameSession = sea_session([{"expect": UNKNOWN}], false)
+## 自动到达未知港旁不提示。
+func test_arrival_next_to_unknown_port_stays_quiet() -> void:
+	var session: GameSession = sea_session([], false)
 	var ctx: FlowContext = session.ctx
 	assert_eq(await ctx.services.voyage.port_call(ctx), -1)
 	var input: ScriptedInteraction = session.interaction
-	assert_eq(input.remaining(), 0)
+	assert_true(input.texts.is_empty())
 
 
 ## 任意点航行到达一片海面（周围没港）：不提示，到达即结束照旧安静。

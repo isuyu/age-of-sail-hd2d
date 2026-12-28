@@ -46,6 +46,7 @@ static func spec(ctx: FlowContext, title: TextRef, cell: Vector2i, detail: bool)
 	for location: PortLocation in known_locations(ctx):
 		result.port_names.append(TextRef.of(StringName(location.name_text_id)))
 		result.port_custom.append(location.custom_name)
+		result.port_emblems.append(PortInfoCard.emblem(location.nation_id))
 	result.map = ctx.data.world_map()
 	return result
 

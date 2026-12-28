@@ -17,4 +17,4 @@ python -m pytest tools/story/tests -q
 python -m tools.story.schema
 ```
 
-详细语义与保守边界见 docs/architecture/story-ops.md；实际验证见 docs/validation/m2-b.md。静态成功不代表游戏运行成功，也不代表历史别名闭包已核完。原件、派生 JSON/图像及本机审计中间文件不得提交。
+静态成功不代表游戏运行成功，也不代表历史别名闭包已核完。原件、派生 JSON/图像及本机审计中间文件不得提交。

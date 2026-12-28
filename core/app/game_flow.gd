@@ -104,6 +104,8 @@ static func _recover_title(session: GameSession, code: StringName, detail: Dicti
 
 
 static func change(session: GameSession, phase: Phase) -> void:
+	if phase != Phase.SEA and session.ctx != null:
+		session.ctx.survey = null
 	session.phase = phase
 	session.set_step_input(&"")
 	session.events.emit(&"app.phase_changed", {"phase": phase})

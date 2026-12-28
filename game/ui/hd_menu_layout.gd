@@ -165,7 +165,7 @@ static func fit(ui: GameUi) -> bool:
 		var button: Button = child as Button
 		if button == null:
 			continue
-		button.custom_minimum_size.y = row_height * k
+		button.custom_minimum_size.y = UiScale.menu_height(row_height * k)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		# 一行一项，不折行（原版文字带字间空格，折行会把一项拆成两行）。
 		button.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -225,7 +225,8 @@ static func fit(ui: GameUi) -> bool:
 	ui._scroll.custom_minimum_size.y = minf(rows, maxf(0.0, tall - chrome))
 	if sea_paper:
 		SeaSubPanel.cap_rows(ui)
-		SeaSubPanel.pad_rivets(ui, k)
+		if not UiScale.is_tablet():
+			SeaSubPanel.pad_rivets(ui, k)
 	whole_rows(ui)
 	# pad_rivets 把铆扣留白加进了纸面边距、同时从滚动区扣掉：面板高按加过留白的边距重算，
 	# 否则面板实际最小高比算出来的高出留白那一截（主导 12-07：海上面板贴舰队栏时会被整块缩小）。

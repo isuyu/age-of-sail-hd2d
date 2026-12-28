@@ -28,6 +28,14 @@ const ROOT_LIKE: Dictionary = {
 const LODGE_MALE: Array[int] = [4, 5, 6]
 
 
+## 港名尚未就绪时直接用栏目名，分隔符及语序仍交给当前语言包。
+static func _port_heading(port: String, caption: String, formatter: Callable) -> String:
+	if port.strip_edges().is_empty() or not formatter.is_valid():
+		return caption
+	var heading: String = formatter.call(TextRef.ui("facility.status.heading", [port, caption]))
+	return heading
+
+
 ## 顶栏左端的设施图标键（ui:hd2d.icon.facility.<键>）：补给港用码头图标。
 static func bar_icon(kind: StringName, tileset: int) -> StringName:
 	return &"harbor" if kind == &"supply_port" else FacilityView.icon_key(kind, tileset)
@@ -395,6 +403,63 @@ static func _ink_note(row: Button) -> void:
 	UiSkinHd.trailing(row, "Note", note, ParchmentSkin.INK)
 
 
+## 横持平板的根命令靠左下。照根菜单绘制的二级菜单仍用各自的锚点（如赌桌）。
+static func _tablet_commands(ui: GameUi) -> bool:
+	if not UiScale.mobile_layout or not UiScale.is_tablet() or ui._kind != &"menu":
+		return false
+	var view := ui.facility_view
+	if (
+		not view.visible
+		or view.facility not in [&"market", &"shipyard", &"lodge", &"pub", &"palace"]
+	):
+		return false
+	var viewport := ui.get_viewport().get_visible_rect().size
+	return viewport.x > viewport.y and String(ui.menu_id) == "facility." + String(view.facility)
+
+
+## 按钮、固定离开行和整行滚动共用同一节距，触控下限换回设施设计单位。
+static func command_pitch(ui: GameUi) -> float:
+	var base := UiSkinHd.menu_pitch(ui.menu_id, ui.facility_view.facility)
+	if not _tablet_commands(ui):
+		return base
+	var scale := ui.facility_view.layout_scale()
+	return maxf(base, ceilf(48 * UiScale.device_factor) / scale) if scale > 0 else base
+
+
+static func fit_commands(ui: GameUi, area: Rect2) -> void:
+	if not _tablet_commands(ui):
+		ui._fit_facility_rows(area)
+		return
+	var view := ui.facility_view
+	var safe := DisplayLayout.control_safe_rect(ui.get_viewport().get_visible_rect().size)
+	var gap := ceilf(6 * UiScale.device_factor)
+	var left := ceilf(safe.position.x + safe.size.x * 0.06)
+	var top := maxf(safe.position.y + safe.size.y * 0.06, view.hd_bar.get_rect().end.y + gap)
+	# 对白隐藏时仍有排版矩形，多行只向上撑高。两栏共用纸面底边，给手势区和手柄提示条留位。
+	var bottom := minf(view.dialogue.get_rect().end.y, safe.end.y - safe.size.y * 0.055)
+	var hints := view.key_hints
+	if (
+		hints.is_visible_in_tree()
+		and not hints.items().is_empty()
+		and hints.position.x < view.dialogue.position.x
+	):
+		bottom = minf(bottom, hints.position.y - gap)
+	var pitch := FrameScrollController.row_pitch(command_pitch(ui), view.layout_scale())
+	var border := ui._panel.get_theme_stylebox(&"panel").get_minimum_size()
+	var width := maxf(safe.size.x * 0.21, UiScale.pill_minimum(pitch).x + border.x)
+	# 行尾“可领取”会加宽按钮，换档时按本档重算，不能沿用上一档的最小宽。
+	for button: Button in ui._buttons:
+		var note: String = button.get_meta(&"note_text", "")
+		if not note.is_empty():
+			button.custom_minimum_size.x = 0
+			UiSkinHd._fit_note(button, note)
+			width = maxf(width, button.custom_minimum_size.x + border.x)
+	area.size.x = minf(ceilf(width), floorf(view.dialogue.position.x - left - gap))
+	area.size.y = bottom - top
+	ui._fit_facility_rows(area)
+	ui._panel.position = Vector2(left, bottom - ui._panel.size.y)
+
+
 ## A3 酒馆盘点（11-19）：设施子菜单滚动区高度。行都放得下时按实际内容高度给，按钮按字形撑高时比行距
 ## 多一两像素，照“行数×行距”会溢出半行，末行被当成残行藏掉、还冒出翻页铆钉（赌博、询问消息只剩一行）。
 static func rows_height(ui: GameUi, rows: int, pitch: float) -> float:
@@ -449,3 +514,93 @@ static func line_fits_grown(view: FacilityView, rows: int) -> bool:
 	var shown: int = line.get_visible_line_count()
 	line.size = before
 	return rows <= maxi(1, shown)
+
+
+## 工作区按实际全局边界计算，包含对白撑高及像章向上伸出的部分。
+## 让位时只隐藏独立画布，子节点仍保留原来的显示意图。
+static func work_area(view: FacilityView, safe: Rect2, dialogue: bool = true) -> Rect2:
+	if view == null or not view.is_visible_in_tree():
+		return safe
+	var gap := ceilf(4 * UiScale.device_factor)
+	var top := safe.position.y
+	var bottom := safe.end.y
+	if view.hd_bar.visible:
+		top = maxf(top, view.hd_bar.get_global_rect().end.y + gap)
+	if dialogue and view.dialogue.visible and view.dialogue.modulate.a > 0:
+		for item: Control in [view.dialogue, view.medallion, view.nameplate]:
+			if item.visible:
+				bottom = minf(bottom, item.get_global_rect().position.y - gap)
+	return Rect2(safe.position.x, top, safe.size.x, maxf(0, bottom - top))
+
+
+## 快照变化时才更新设施的静态画面与称呼。
+static func open_place(
+	coordinator: GameUiCoordinator,
+	current: FacilitySession,
+	definition: PortDef,
+	port_name: String,
+	port_text: String
+) -> void:
+	var ui := coordinator.ui
+	var facility := ui.facility_view
+	var resolver := coordinator.resolver
+	var ctx := coordinator.session.ctx
+	var cal := ctx.state.calendar
+	var port_title: String = port_name
+	if port_title.is_empty() and not port_text.is_empty():
+		port_title = ui.label(TextRef.of(StringName(port_text)))
+	var name_key: StringName = FacilityView.icon_key(current.facility, definition.tileset_id)
+	if current.facility == &"supply_port":
+		name_key = &"supply_port"
+	var caption: String = ui.label(TextRef.ui("facility.name." + String(name_key)))
+	var shown: GameDate = GameDate.for_display(cal)
+	facility.set_reserved_rect(Rect2())
+	facility.set_place(resolver, ctx, current, definition.tileset_id)
+	facility.barmaid_caption = ui.label(
+		PortraitIds.barmaid_caption(PubWaitressRules.first(ctx.state, current.port_id))
+	)
+	var speaker: TextRef = TextRef.ui(
+		"facility.speaker", [FacilityChrome.speaker_key(name_key, definition.tileset_id)]
+	)
+	if current.facility == &"scholar":
+		speaker = PortraitIds.resident_caption(ctx.state, current.port_id, speaker)
+	facility.resident_portrait = (
+		PortraitIds.resident_portrait(ctx.state, current.port_id)
+		if current.facility == &"scholar"
+		else &""
+	)
+	facility.open_facility(
+		resolver,
+		current.facility,
+		definition.tileset_id,
+		port_title,
+		caption,
+		ui.label(
+			TextRef.ui(
+				"facility.status.date",
+				[shown.year, shown.month, shown.day, shown.hour, shown.minute]
+			)
+		),
+		ctx.state.player.money,
+		ctx.data.key_of(&"ports", current.port_id),
+		ui.label(speaker),
+		ui.label(TextRef.ui("facility.status.money_separator")),
+		FacilityChrome._port_heading(port_title, caption, ui.label)
+	)
+
+
+## 设施与剧情底图均采用 KEEP_ASPECT_COVERED。宿主被隐藏或调低透明度时不能停绘。
+static func opaque(picture: TextureRect) -> bool:
+	if (
+		not is_instance_valid(picture)
+		or not picture.is_visible_in_tree()
+		or picture.texture == null
+	):
+		return false
+	var parent := picture.get_parent() as CanvasItem
+	return (
+		picture.modulate.a >= 1.0
+		and picture.self_modulate.a >= 1.0
+		and (parent == null or (parent.visible and parent.modulate.a >= 1.0))
+		and picture.get_global_rect().encloses(picture.get_viewport_rect())
+	)

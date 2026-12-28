@@ -22,7 +22,9 @@ static func defaults() -> Dictionary:
 	var result: Dictionary = {
 		"settings_version": SETTINGS_VERSION,
 		"locale": "zh_hans",
+		"music_pack": "remaster",
 		"original_sfx": true,
+		"haptics": true,
 		"quality_tier": null,
 		# DEC-HD2D-DETAILS 第 5 条：暴风镜头摇晃默认关闭，可在设置里开启。
 		"storm_shake": false,
@@ -34,7 +36,13 @@ static func defaults() -> Dictionary:
 		"city_guide_seen": false,
 		# 默认跑步（用户 2026-12-15 反馈第 2 批 1-A）：开＝键盘、十字键默认跑、按住走；关＝反过来。
 		"city_default_run": true,
+		"touch_mode": "both",
 		"sea_steering": false,
+		"sea_chart_grid": false,
+		"sea_survey_fog": false,
+		"extended_shipyard_rare": false,
+		"extended_officer_skills": false,
+		"extended_item_bag_200": false,
 		# A4 结局演出：这台机器完整看过的结局（EndingFlow.ending_key）；看过的结局跳过确认才给“跳过全部”。
 		"endings_seen": [],
 		"text_speed": 1,
@@ -91,6 +99,22 @@ func _normalize(document: Dictionary) -> Dictionary:
 		result = document.duplicate(true)
 		for key: String in baseline:
 			result[key] = baseline[key]
+	# 同版旧偏好静默补齐新增开关，保留玩家已设置的其他字段。
+	for option: String in [
+		"sea_chart_grid",
+		"sea_survey_fog",
+		"haptics",
+		"extended_shipyard_rare",
+		"extended_officer_skills",
+		"extended_item_bag_200"
+	]:
+		if not result.has(option):
+			result[option] = baseline[option]
+	if result.get("music_pack") not in ["remaster", "neon_remix"]:
+		result["music_pack"] = baseline["music_pack"]
+	# 旧偏好没有触屏选项，保留全部原值并补上共存模式。
+	if result.get("touch_mode") not in ["both", "tap", "stick"]:
+		result["touch_mode"] = "both"
 	for key: String in baseline:
 		if not result.has(key):
 			_warn_once(&"settings.missing_field")
@@ -104,14 +128,26 @@ func _normalize(document: Dictionary) -> Dictionary:
 	if not locale_value is String or locale_pattern.search(str(locale_value)) == null:
 		result["locale"] = "zh_hans"
 		_warn_once(&"settings.invalid_field")
-	if not result["original_sfx"] is bool:
-		result["original_sfx"] = true
-		_warn_once(&"settings.invalid_field")
+	for option: String in [
+		"original_sfx",
+		"haptics",
+		"extended_shipyard_rare",
+		"extended_officer_skills",
+		"extended_item_bag_200"
+	]:
+		if not result[option] is bool:
+			result[option] = baseline[option]
+			_warn_once(&"settings.invalid_field")
 	if not result["storm_shake"] is bool:
 		result["storm_shake"] = false
 		_warn_once(&"settings.invalid_field")
 	for flag: String in [
-		"hero_intro_seen", "duel_tutorial_seen", "city_guide_seen", "sea_steering"
+		"hero_intro_seen",
+		"duel_tutorial_seen",
+		"city_guide_seen",
+		"sea_steering",
+		"sea_chart_grid",
+		"sea_survey_fog"
 	]:
 		if not result[flag] is bool:
 			result[flag] = false

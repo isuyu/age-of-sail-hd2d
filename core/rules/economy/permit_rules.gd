@@ -14,11 +14,13 @@ static func fame(state: GameState) -> HeroFame:
 	return null
 
 
-static func can_grant(state: GameState, identifier: int) -> StringName:
-	var bag: Array[int] = state.party.item_ids.slice(0, 20)
+static func can_grant(
+	state: GameState, identifier: int, capacity: int = InventoryRules.ORIGINAL_SLOTS
+) -> StringName:
+	var bag: Array[int] = state.party.item_ids
 	if bag.has(identifier):
 		return &"already_held"
-	if not bag.has(-1):
+	if InventoryRules.empty_slot(bag, capacity) < 0:
 		return &"bag_full"
 	return &"fame_low" if fame_message(state) != 0 else &"ok"
 

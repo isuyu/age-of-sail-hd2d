@@ -44,6 +44,12 @@ static func ready() -> bool:
 static func dress(result: PanelContainer, title: Label, button: Button, scale: float) -> float:
 	var column: Control = result.get_child(0)
 	if not ready():
+		var points: float = button.get_meta(&"pt", 26.0)
+		var font: int = maxi(HdDuelDeckBoard.MIN_FONT, roundi(points * scale))
+		button.add_theme_font_size_override(&"font_size", font)
+		button.custom_minimum_size = Vector2(240, 64) * scale
+		if UiScale.mobile_layout:
+			button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, UiScale.target())
 		var tall: float = button.get_combined_minimum_size().y
 		result.custom_minimum_size = Vector2(
 			SCROLL_WIDTH * scale, HdDuelDeckFrame.old_result_height(title, tall, scale)
@@ -78,6 +84,8 @@ static func dress(result: PanelContainer, title: Label, button: Button, scale: f
 static func _dress_button(button: Button, scale: float) -> void:
 	button.set_meta(&"pt", BUTTON_PT)
 	button.custom_minimum_size = BUTTON.size * scale
+	if UiScale.mobile_layout:
+		button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, UiScale.target())
 	button.add_theme_font_size_override(
 		&"font_size", maxi(HdDuelDeckBoard.MIN_FONT, roundi(BUTTON_PT * scale))
 	)
@@ -106,6 +114,8 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 	for part: Array in [[TRAY_ART, TRAY], [PLAQUE_ART, PLAQUE]]:
 		var name: String = part[0]
 		var spot: Rect2 = part[1]
+		if UiScale.mobile_layout and name == TRAY_ART and unit > 0:
+			spot.size.y += maxf(0.0, rect.size.y / unit - GROUP.size.y)
 		var style: HdDuelDeckNine = HdDuelDeckArt.nine(name, k, 1.0)
 		if style != null:
 			style.draw(

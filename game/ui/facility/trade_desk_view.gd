@@ -4,6 +4,7 @@
 class_name TradeDeskView
 extends UiScreen
 
+const ItemShopShelf = preload("res://game/ui/facility/item_shop_shelf.gd")
 const LEFT: Rect2 = Rect2(16, 104, 540, 916)
 const CARD: Rect2 = Rect2(568, 104, 738, 916)
 const INNER_LEFT: float = 622.0
@@ -13,16 +14,10 @@ const ROW_HEIGHT: float = 74.0
 const SELL_ROW_HEIGHT: float = 60.0
 const GROUP_HEIGHT: float = 44.0
 const TAB: Vector2 = Vector2(130, 52)
-const SHIP_CARD: Vector2 = Vector2(201, 108)
 const SHIP_GAP: float = 12.0
-const BAR: Rect2 = Rect2(622, 304, 449, 14)
-## 便宜、一般、贵按原版 40、60 分档。
-const CHEAP_RATE: int = 40
-const DEAR_RATE: int = 60
 const GOOD: Color = Color8(62, 104, 58)
 const BAD: Color = Color8(150, 50, 36)
 const AMOUNT: Color = Color("7a4a12")
-const FAIR: Color = Color8(190, 160, 112)
 const NEUTRAL_TAG: Color = Color8(92, 80, 66)
 ## 实物小卡（用户 11-05 选样式 1，美术规格）：大卡放成交卡左上，小卡放货单行。
 const ITEM_CARD: Rect2 = Rect2(622, 156, 270, 330)
@@ -31,8 +26,6 @@ const ITEM_THUMB: Rect2 = Rect2(8, 9, 68, 68)
 const ITEM_NAME_X: float = 92.0
 const CARD_PAPER: Color = Color8(214, 192, 146)
 const CARD_EDGE: Color = Color8(112, 78, 40)
-const CARD_LINE: Color = Color8(150, 112, 66)
-const CARD_TITLE: float = 48.0
 const SEG_SUPPLY: Color = Color8(160, 138, 104)
 const SEG_GOODS: Array[Color] = [Color8(122, 74, 34), Color8(176, 116, 48)]
 const SEG_ADD: Color = Color8(226, 170, 44)
@@ -46,6 +39,8 @@ var _spec: TradeDeskSpec
 var _art: ArtResolver
 var _k: float = 1.0
 var _board: Control
+var _shelf_rect: Rect2
+var _card_rect: Rect2
 var _scroll: ScrollContainer
 var _number: SpinBox
 var _slider: HSlider
@@ -53,11 +48,12 @@ var _deal: Button
 var _haggle: Button
 var _total: Label
 var _balance: Label
-var _after: Label
 var _gap: Label
 var _bars: Array[Control] = []
 var _trigger: bool = false
 var _list_top: int = 0
+var _ship_stack := HdModalStack.new()
+var _selector: ShipSelector
 var _last_mode: StringName = &""
 var _kept_top: bool = false
 var _ensure_visible: bool = true
@@ -69,10 +65,15 @@ func covers_dialogue() -> bool:
 	return true
 
 
+func hides_dialogue() -> bool:
+	return true
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UiScale.listen(_rebuild)
+	add_child(_ship_stack)
+	UiScale.listen(_rebuild.bind(true))
 	hide()
 
 
@@ -97,18 +98,32 @@ func spec() -> TradeDeskSpec:
 	return _spec
 
 
+func _input(event: InputEvent) -> void:
+	if _ship_stack.depth():
+		return
+	if event is InputEventScreenDrag and is_visible_in_tree() and is_instance_valid(_board):
+		if host.facility_view.dialogue.handle_scroll(_board, event):
+			get_viewport().set_input_as_handled()
+
+
 ## ↑↓ 切货；←→、LB/RB 调数量；0–9 直接输入数量；LT/RT（键盘 Q/E）切买卖；X 讲价；Y 换船、全卖或换装备。
 func handle_input(event: InputEvent) -> bool:
 	if _spec == null:
 		return false
 	var haggling: bool = _spec.stage == &"haggle"
+	if not haggling and _selector != null:
+		if _selector.opened() or GameInputActions.pressed(event, &"app_menu"):
+			return _selector.handle_input(event)
 	if HdEditableNumber.handle_digit(event, _number):
 		return true
 	if _switch_pressed(event):
 		if not haggling:
 			_answer(TradeDeskSpec.SWITCH)
 		return true
-	if TradeDeskDialog.handle_scroll(_board, event):
+	if (
+		TradeDeskMarks.shop_navigation(self, event)
+		or host.facility_view.dialogue.handle_scroll(_board, event)
+	):
 		return true
 	return _move_input(event, haggling) or _action_input(event)
 
@@ -186,6 +201,9 @@ func _side_action() -> void:
 
 
 func _next_ship() -> void:
+	if _selector != null:
+		_selector.advance()
+		return
 	var usable: Array[int] = []
 	for ship: TradeDeskShip in _spec.ships:
 		if ship.enabled:
@@ -241,20 +259,28 @@ func _give_up() -> void:
 		host.submit(Choice.cancel())
 
 
-func _rebuild() -> void:
+func _rebuild(resized: bool = false) -> void:
 	if not visible or _spec == null:
 		return
 	if is_instance_valid(_scroll):
 		_list_top = _scroll.scroll_vertical
+	_ship_stack.clear()
+	_selector = null
 	if is_instance_valid(_board):
 		remove_child(_board)
 		_board.queue_free()
+	if resized:
+		_ensure_visible = true
 	_board = Control.new()
 	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_board)
+	move_child(_ship_stack, -1)
 	var facility: FacilityView = host.facility_view
 	_k = facility.layout_scale() / 1.5
 	_board.position = facility.design_area().position
+	_shelf_rect = LEFT
+	_card_rect = CARD
+	TradeDeskMarks.layout(self)
 	_bars.clear()
 	_number = null
 	_slider = null
@@ -262,71 +288,56 @@ func _rebuild() -> void:
 	_haggle = null
 	_total = null
 	_balance = null
-	_after = null
 	_gap = null
 	_build_left()
-	var panel: Panel = _panel(CARD)
+	var panel: Panel = _panel(_card_rect)
 	panel.name = "DealCard"
 	var line: TradeDeskRow = _spec.row()
 	if line != null:
-		if _spec.stage == &"haggle":
-			_build_haggle(line)
-		elif _spec.market():
+		if _spec.market():
 			_build_market(line)
 		else:
 			_build_shop(line)
-		_refresh_amount()
-	TradeDeskDialog.build(host, _board, _spec, line, _art, _k)
+		if _spec.stage == &"haggle":
+			_refresh_totals(roundi(_number.value))
+			_build_haggle()
+		else:
+			_refresh_amount()
+			TradeDeskDialog.build(self, line)
+	if not _spec.market() and _spec.stage == &"trade":
+		ItemShopShelf.finish(self)
 
 
 func _build_left() -> void:
-	_panel(LEFT)
+	var shelf: Panel = _panel(_shelf_rect)
+	shelf.name = "TradeShelf"
 	var buy: Button = _button(
 		Rect2(Vector2(66, 150), TAB), "trade.buy", "primary" if _spec.buying() else "quiet", 26
 	)
 	var sell: Button = _button(
 		Rect2(Vector2(208, 150), TAB), "trade.sell", "quiet" if _spec.buying() else "primary", 26
 	)
+	buy.name = "TradeBuy"
+	sell.name = "TradeSell"
 	var other: Button = sell if _spec.buying() else buy
 	other.pressed.connect(_answer.bind(TradeDeskSpec.SWITCH))
 	other.disabled = _spec.stage != &"trade"
-	TradeDeskMarks.quiet_ink(other)
-	_label(
-		_board,
-		_ui("trade.switch_hint"),
-		Rect2(350, 150, 155, 52),
-		ParchmentSkin.MUTED,
-		24,
-		false,
-		2
-	)
 	_scroll = ScrollContainer.new()
 	_scroll.name = "TradeRows"
 	_scroll.focus_mode = Control.FOCUS_NONE
 	_put(_scroll, LIST)
 	_board.add_child(_scroll)
-	RivetScroll.attach(_scroll, null)  # 补翻页铆扣（UI-15，主导 11-21 定 C）。
-	var rows: VBoxContainer = VBoxContainer.new()
-	rows.add_theme_constant_override(&"separation", 0)
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(rows)
-	var chosen: Control = null
-	for index: int in _spec.rows.size():
-		var line: TradeDeskRow = _spec.rows[index]
-		if line.group != null:
-			rows.add_child(_group_row(line))
-		var row: Button = _goods_row(index, line)
-		rows.add_child(row)
-		if index == _spec.selected:
-			chosen = row
-	_scroll.size.y = RivetScroll.whole_rows(rows, _scroll.size.y)  # 按整行高，不切半行（主导 11-22）。
-	TradeDeskMarks.restore_scroll(_scroll, chosen, _list_top, _ensure_visible)
-	_ensure_visible = false
-	var bottom: float = 950.0
+	var bottom := _shelf_rect.end.y - UiScale.ui_px(10 if UiScale.is_compact() else 14) / _k
+	var list_end := bottom
 	if _spec.bag_size > 0:
+		list_end = bottom - 50
 		var bag: String = _ui("trade.bag", [_spec.bag_used, _spec.bag_size])
 		var held: Label = _label(
-			_board, bag, Rect2(66, bottom - 40, 340, 40), ParchmentSkin.MUTED, 24
+			_board,
+			bag,
+			Rect2(_shelf_rect.position.x + 48, bottom - 40, 340, 40),
+			ParchmentSkin.MUTED,
+			24
 		)
 		# 买卖成交后背包读数当帧更新并闪金（用户 11-26：买了要看得出成了）；同一张柜台内才比。
 		var began: int = _bag_seen[2]
@@ -337,39 +348,42 @@ func _build_left() -> void:
 		if left > 0.0:
 			TradeDeskMarks.flash(held, left)
 		_bag_seen = [_spec, _spec.bag_used, began]
-	for index: int in range(_spec.note.size() - 1, -1, -1):
-		var ref: TextRef = _spec.note[index]
-		var color: Color = BAD if ref.id == &"ui:trade.no_permit" else ParchmentSkin.MUTED
-		bottom -= 40.0
-		_label(_board, host.label(ref), Rect2(66, bottom, 340, 40), color, 24)
-	var back: Button = _button(Rect2(414, 900, 104, 50), "trade.back", "quiet", 24)
-	back.name = "TradeBack"
-	back.pressed.connect(_give_up)
-	TradeDeskMarks.quiet_ink(back)
+	if not _spec.note.is_empty():
+		list_end = TradeDeskMarks.notes(self, bottom)
+	TradeDeskMarks.list_area(self, buy, sell, list_end)
+	var chosen := TradeDeskMarks.build_rows(self)
+	TradeDeskMarks.restore_scroll(_scroll, chosen, _list_top, _ensure_visible)
+	_ensure_visible = false
 
 
 func _group_row(line: TradeDeskRow) -> Control:
 	var row: Control = _fixed_row(GROUP_HEIGHT)
-	var width: float = LIST.size.x
-	_label(row, host.label(line.group), Rect2(12, 6, 300, 38), ParchmentSkin.MUTED, 24)
+	var width := _scroll.size.x / _k - ceilf(8 * UiScale.device_factor / _k)
+	_label(row, host.label(line.group), Rect2(12, 4, width - 230, 38), ParchmentSkin.MUTED, 24)
 	var free: String = _ui("trade.group_free", [line.group_free])
 	_label(row, free, Rect2(width - 212, 6, 200, 38), ParchmentSkin.MUTED, 24, false, 2)
 	return row
 
 
-func _goods_row(index: int, line: TradeDeskRow) -> Button:
+func _goods_row(index: int, line: TradeDeskRow, count: int = 1) -> Button:
 	var row: Button = Button.new()
 	row.name = "TradeRow%d" % index
 	var item: bool = line.goods_id < 0
 	var height: float = SELL_ROW_HEIGHT if line.amount >= 0 else ROW_HEIGHT
 	if item:
 		height = ITEM_ROW_HEIGHT
+	height = UiScale.menu_height(height * _k) / _k
 	row.custom_minimum_size = Vector2(0, height * _k)
+	if UiScale.mobile_layout:
+		row.custom_minimum_size.y = TradeDeskMarks.row_height(self)
+		height = row.custom_minimum_size.y / _k
+	if not _spec.market():
+		row.custom_minimum_size.y = ceilf(row.custom_minimum_size.y)
 	row.focus_mode = Control.FOCUS_NONE
 	# 滚轮要穿过行交给列表。
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	var chosen: bool = index == _spec.selected
-	TradeDeskMarks.style_row(row, _art, _k, chosen, line.enabled)
+	HdWidgets.dress_row(row, _art, chosen)
 	row.pressed.connect(_pick.bind(index, false))
 	if not chosen:
 		row.draw.connect(
@@ -381,36 +395,17 @@ func _goods_row(index: int, line: TradeDeskRow) -> Button:
 		)
 	var ink: Color = ParchmentSkin.INK if line.enabled else ParchmentSkin.OFF
 	if item:
-		_item_card(row, line, ITEM_THUMB, false)
+		var thumb := ITEM_THUMB
+		if not _spec.market():
+			thumb.size = (
+				Vector2.ONE * minf(height * 0.76, maxf(68, 29 * UiScale.device_factor / _k))
+			)
+			thumb.position.y = (height - thumb.size.y) * 0.5
+		TradeDeskMarks.thumbnail(self, row, line, thumb)
 	else:
-		_icon(row, line, Rect2(10, (height - 48) * 0.5, 48, 48))
-	var title: String = host.label(line.name)
-	if line.amount >= 0:
-		title = _ui("trade.row_amount", [title, line.amount])
-	if line.grade != null:
-		TradeDeskMarks.equipment_row(self, row, line, title, ink)
-	else:
-		_label(row, title, Rect2(ITEM_NAME_X if item else 72.0, 0, 250, height), ink, 28, true)
-	var width: float = LIST.size.x
-	if line.tag != null:
-		_tag(row, line, Rect2(width - 102, (height - 40) * 0.5, 94, 40))
-	elif line.rate >= 0:
-		var price: String = DisplayFormat.money(line.price)
-		_label(row, price, Rect2(width - 240, 0, 148, height), ink, 28, true, 2)
-		var change: int = line.rate - TradeDeskSpec.NORMAL_RATE
-		var color: Color = ink if chosen else _change_color(change)
-		var percent: String = _ui("trade.percent", [absi(change)])
-		var slot: Rect2 = Rect2(width - 80, 0, 72, height)
-		_label(row, percent, slot, color, 24, true, 2)
-		var font: Font = UiSkinHd.font(true)
-		var used: Vector2 = font.get_string_size(
-			percent, HORIZONTAL_ALIGNMENT_LEFT, -1, ceili(24 * _k)
-		)
-		var at: Vector2 = Vector2(width - 8 - used.x / _k - 14, height * 0.5)
-		TradeDeskMarks.triangle(row, Rect2(at - Vector2(10, 9), Vector2(20, 18)), _k, change, color)
-	else:
-		var value: String = DisplayFormat.money(line.price)
-		_label(row, value, Rect2(width - 208, 0, 200, height), ink, 28, true, 2)
+		var side := minf(height * 0.64, 64)
+		_icon(row, line, Rect2(8, (height - side) * 0.5, side, side))
+	TradeDeskMarks.row_text(self, row, line, height, ink, count)
 	return row
 
 
@@ -423,29 +418,17 @@ func _change_color(change: int) -> Color:
 
 func _build_market(line: TradeDeskRow) -> void:
 	var buying: bool = _spec.buying()
-	_head(line)
-	_rule(272)
-	_rate_bar(line)
+	_market_header(line)
 	if buying:
-		_label(_board, _ui("trade.load_ship"), Rect2(622, 362, 400, 36), ParchmentSkin.MUTED, 26)
-		_ship_cards()
+		if _spec.ships.size() == 1:
+			_single_ship(_spec.ships[0])
+		else:
+			_ship_cards()
 	else:
-		_label(_board, _ui("trade.hold"), Rect2(622, 362, 400, 36), ParchmentSkin.MUTED, 26)
 		_hold_bar(line)
 	var maximum: int = _market_max(line)
-	_quantity_row(
-		_ui("trade.quantity" if buying else "trade.sell_quantity"),
-		0,
-		maximum,
-		maximum if _spec.quantity < 0 else mini(_spec.quantity, maximum)
-	)
-	_rule(676)
-	_label(_board, _ui("trade.total"), Rect2(622, 690, 300, 40), ParchmentSkin.MUTED, 26)
-	_total = _label(_board, "", Rect2(800, 688, 450, 44), AMOUNT, 32, true, 2)
-	var after_key: String = "trade.after_buy" if buying else "trade.after_sell"
-	_label(_board, _ui(after_key), Rect2(622, 732, 300, 40), ParchmentSkin.MUTED, 26)
-	_balance = _label(_board, "", Rect2(800, 732, 450, 40), ParchmentSkin.INK, 26, true, 2)
-	_after = _label(_board, "", Rect2(622, 786, 628, 40), ParchmentSkin.MUTED, 24)
+	_quantity_row(0, maximum, maximum if _spec.quantity < 0 else mini(_spec.quantity, maximum))
+	TradeDeskMarks.market_summary(self)
 	var left_key: String = "trade.haggle" if buying else "trade.all"
 	var left: Button = _button(Rect2(622, 840, 300, 72), left_key, "big", 30)
 	_deal = _button(Rect2(942, 840, 308, 72), "trade.deal", "primary", 30)
@@ -454,140 +437,105 @@ func _build_market(line: TradeDeskRow) -> void:
 	if buying:
 		_haggle = left
 		_haggle.name = "TradeHaggle"
-		_haggle.disabled = not line.enabled or not line.can_haggle or _spec.ship < 0
+		_haggle.disabled = (
+			not line.enabled or not line.can_haggle or not _can_load(_spec.find_ship(_spec.ship))
+		)
 		_haggle.pressed.connect(_answer.bind(TradeDeskSpec.HAGGLE))
 	else:
 		left.name = "TradeAll"
 		left.pressed.connect(_answer.bind(TradeDeskSpec.ALL))
 	HdEditableNumber.bind_submit(_number, _slider, _apply_amount, [_deal, _haggle] as Array[Button])
-	_hint("trade.hint_buy" if buying else "trade.hint_sell")
+	_hint()
+
+
+func _market_header(line: TradeDeskRow) -> void:
+	TradeDeskMarks.header(self, line)
+
+
+static func _can_load(ship: TradeDeskShip) -> bool:
+	return ship != null and ship.enabled and ship.free > 0 and ship.goods.size() < ship.slots
 
 
 func _market_max(line: TradeDeskRow) -> int:
 	if not _spec.buying():
 		return line.amount
 	var ship: TradeDeskShip = _spec.find_ship(_spec.ship)
-	if ship == null or not line.enabled or line.price <= 0:
+	if not _can_load(ship) or not line.enabled or line.price <= 0:
 		return 0
 	return mini(IntOps.div_trunc(_spec.money, line.price), ship.free)
 
 
-func _head(line: TradeDeskRow) -> void:
-	_icon(_board, line, Rect2(622, 152, 96, 96))
-	_label(_board, host.label(line.name), Rect2(738, 146, 300, 64), ParchmentSkin.INK, 44, true)
-	var held: String = _ui("trade.fleet_held", [line.held])
-	if not _spec.buying():
-		var ship: TradeDeskShip = _spec.find_ship(line.ship_uid)
-		held = _ui("trade.on_ship", [host.label(ship.name), line.amount])
-	_label(_board, held, Rect2(738, 208, 400, 36), ParchmentSkin.MUTED, 24)
-	var caption: String = _ui("trade.unit_price" if _spec.buying() else "trade.port_price")
-	_label(_board, caption, Rect2(950, 146, 300, 34), ParchmentSkin.MUTED, 24, false, 2)
-	var price: String = DisplayFormat.money(line.price)
-	_label(_board, price, Rect2(950, 174, 300, 66), ParchmentSkin.INK, 56, true, 2)
-
-
-func _rate_bar(line: TradeDeskRow) -> void:
-	var bar: Control = Control.new()
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_put(bar, Rect2(BAR.position - Vector2(0, 18), BAR.size + Vector2(0, 18)))
-	_board.add_child(bar)
-	var buying: bool = _spec.buying()
-	var rate: int = line.rate
-	bar.draw.connect(
-		func() -> void:
-			var width: float = bar.size.x
-			var top: float = 18 * _k
-			var height: float = BAR.size.y * _k
-			var low: Color = GOOD if buying else BAD
-			var high: Color = BAD if buying else GOOD
-			var cheap: float = width * CHEAP_RATE / 100.0
-			var dear: float = width * DEAR_RATE / 100.0
-			bar.draw_rect(Rect2(0, top, cheap, height), low)
-			bar.draw_rect(Rect2(cheap, top, dear - cheap, height), FAIR)
-			bar.draw_rect(Rect2(dear, top, width - dear, height), high)
-			var x: float = width * clampi(rate, 0, 100) / 100.0
-			var tip: Vector2 = Vector2(x, top + 4 * _k)
-			var left: Vector2 = Vector2(x - 11 * _k, top - 14 * _k)
-			var right: Vector2 = Vector2(x + 11 * _k, top - 14 * _k)
-			bar.draw_colored_polygon(PackedVector2Array([tip, left, right]), ParchmentSkin.INK)
+func _single_ship(ship: TradeDeskShip) -> void:
+	var data := [host.label(ship.name), ship.free, ship.goods.size(), ship.slots]
+	var y := TradeDeskNumber.ship_y(self) / _k
+	var label := _label(
+		_board,
+		_ui("trade.ship_status", data),
+		Rect2(622, y, 628, TradeDeskNumber.status_height(self) / _k),
+		ParchmentSkin.INK if ship.enabled else BAD,
+		28,
+		true,
+		1
 	)
-	var names: Array[String] = ["trade.cheap", "trade.fair", "trade.dear"]
-	if not buying:
-		names = ["trade.low", "trade.fair", "trade.high"]
-	var edges: Array[int] = [0, CHEAP_RATE, DEAR_RATE, 100]
-	for index: int in names.size():
-		var left: float = BAR.position.x + BAR.size.x * edges[index] / 100.0
-		var right: float = BAR.position.x + BAR.size.x * edges[index + 1] / 100.0
-		_label(
-			_board,
-			_ui(names[index]),
-			Rect2(left, 322, right - left, 34),
-			ParchmentSkin.MUTED,
-			24,
-			false,
-			1
-		)
-	var change: int = rate - TradeDeskSpec.NORMAL_RATE
-	var key: String = "trade.vs_normal_up" if change >= 0 else "trade.vs_normal_down"
-	var slot: Rect2 = Rect2(1076, 290, 174, 36)
-	_label(_board, _ui(key, [absi(change)]), slot, _change_color(change), 26, true, 2)
-	var normal: String = _ui("trade.normal", [line.base_price])
-	_label(_board, normal, Rect2(1076, 324, 174, 34), ParchmentSkin.MUTED, 24, false, 2)
+	label.name = "TradeShipStatus"
+	label.add_theme_stylebox_override(&"normal", ParchmentSkin.well(_art))
+	TextFit.apply(label, TextFit.Mode.SHRINK, 0.67)
+	label.size.x = 628 * _k
 
 
 func _ship_cards() -> void:
-	var strip: ScrollContainer = ScrollContainer.new()
-	strip.name = "TradeShips"
-	strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	strip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	strip.focus_mode = Control.FOCUS_NONE
-	strip.gui_input.connect(_ship_wheel.bind(strip))
-	_put(strip, Rect2(622, 400, 628, SHIP_CARD.y))
-	_board.add_child(strip)
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", roundi(SHIP_GAP * _k))
-	strip.add_child(row)
-	for ship: TradeDeskShip in _spec.ships:
-		var card: Control = _ship_card(ship)
-		row.add_child(card)
-		if ship.uid == _spec.ship:
-			strip.ensure_control_visible.call_deferred(card)
-
-
-## 船多于三艘时滚轮左右翻船。
-func _ship_wheel(event: InputEvent, strip: ScrollContainer) -> void:
-	var wheel: InputEventMouseButton = event as InputEventMouseButton
-	if wheel == null or not wheel.pressed:
+	var origin := Vector2((_card_rect.position.x + 54) * _k, TradeDeskNumber.ship_y(self))
+	var extent := Vector2(
+		floorf((_card_rect.size.x - 110) * _k), TradeDeskNumber.status_height(self)
+	)
+	var slots := 2 if UiScale.is_compact() else 3
+	if _spec.ships.size() > slots:
+		var rows: Array[Dictionary] = []
+		for ship: TradeDeskShip in _spec.ships:
+			var detail := (
+				_ui("trade.ship_free", [ship.free])
+				+ " · "
+				+ _ui("trade.ship_slots", [ship.goods.size(), ship.slots])
+			)
+			rows.append(
+				{"title": host.label(ship.name), "detail": detail, "available": _can_load(ship)}
+			)
+		var selected := _spec.ships.find(_spec.find_ship(_spec.ship))
+		_selector = ShipSelector.new(host, _ship_stack, rows, selected, true)
+		_selector.chosen.connect(_choose_ship)
+		_selector.position = origin
+		_selector.size = extent
+		_board.add_child(_selector)
 		return
-	var step: int = roundi((SHIP_CARD.x + SHIP_GAP) * _k)
-	if wheel.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-		strip.scroll_horizontal += step
-	elif wheel.button_index == MOUSE_BUTTON_WHEEL_UP:
-		strip.scroll_horizontal -= step
+	var row := HBoxContainer.new()
+	row.name = "TradeShips"
+	row.position = origin
+	row.size = extent
+	var gap := roundi((6.0 if extent.x < 450 else SHIP_GAP) * _k)
+	row.add_theme_constant_override(&"separation", gap)
+	_board.add_child(row)
+	var width := floorf((extent.x + gap) / slots) - gap
+	for ship: TradeDeskShip in _spec.ships:
+		row.add_child(_ship_card(ship, width))
 
 
-func _ship_card(ship: TradeDeskShip) -> Button:
+func _choose_ship(index: int) -> void:
+	_pick_ship(_spec.ships[index].uid)
+
+
+func _ship_card(ship: TradeDeskShip, pixels: float) -> Button:
 	var card: Button = Button.new()
 	card.name = "TradeShip%d" % ship.uid
-	card.custom_minimum_size = SHIP_CARD * _k
+	card.custom_minimum_size = Vector2(pixels, TradeDeskNumber.status_height(self))
 	card.focus_mode = Control.FOCUS_NONE
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
 	card.disabled = not ship.enabled
 	var chosen: bool = ship.uid == _spec.ship
-	var style: StyleBox = (
-		UiSkin.box(_art, &"hd2d.select.bar") if chosen else ParchmentSkin.box(_art, "field")
-	)
-	for state: StringName in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
-		card.add_theme_stylebox_override(state, style)
+	HdWidgets.dress_row(card, _art, chosen)
 	card.pressed.connect(_pick_ship.bind(ship.uid))
 	var ink: Color = ParchmentSkin.INK if ship.enabled else ParchmentSkin.OFF
-	var width: float = SHIP_CARD.x
-	_label(card, host.label(ship.name), Rect2(14, 8, width - 24, 40), ink, 25, true)
-	var bar: Control = _cargo_bar(card, ship, Rect2(14, 50, width - 28, 18), chosen)
-	bar.set_meta(&"chosen", chosen)
-	_label(card, _ui("trade.ship_free", [ship.free]), Rect2(14, 72, 80, 34), ink, 24)
-	var used: String = _ui("trade.ship_slots", [ship.goods.size(), ship.slots])
-	_label(card, used, Rect2(width - 124, 72, 110, 34), ink, 24, false, 2)
+	var width: float = pixels / _k
+	TradeDeskMarks.ship_labels(self, card, ship, width, ink)
 	return card
 
 
@@ -627,29 +575,33 @@ func _hold_bar(line: TradeDeskRow) -> void:
 	var ship: TradeDeskShip = _spec.find_ship(line.ship_uid)
 	if ship == null:
 		return
-	_cargo_bar(_board, ship, Rect2(622, 404, 628, 24), false)
+	var y := TradeDeskNumber.ship_y(self) / _k
+	_cargo_bar(_board, ship, Rect2(622, y + 6, 628, 24), false)
 	var x: float = 622.0
 	for other: TradeDeskRow in _spec.rows:
 		if other.ship_uid != ship.uid or x > 1050.0:
 			continue
-		_icon(_board, other, Rect2(x, 442, 36, 36))
+		_icon(_board, other, Rect2(x, y + 42, 36, 36))
+		if UiScale.mobile_layout:
+			TradeDeskMarks.compact_legend(self, other, x + 44, y + 42)
+			x += 216.0
+			continue
 		var text: String = _ui("trade.legend", [host.label(other.name), other.amount])
-		var shown: Label = _label(_board, text, Rect2(x + 44, 442, 200, 36), ParchmentSkin.INK, 24)
+		var shown: Label = _label(
+			_board, text, Rect2(x + 44, y + 42, 200, 36), ParchmentSkin.INK, 24
+		)
 		x += 44.0 + shown.get_minimum_size().x / _k + 28.0
 	var free: String = _ui("trade.group_free", [ship.free])
-	_label(_board, free, Rect2(1050, 442, 200, 36), ParchmentSkin.INK, 24, false, 2)
+	_label(_board, free, Rect2(1050, y + 42, 200, 36), ParchmentSkin.INK, 24, false, 2)
 
 
-func _quantity_row(title: String, low: int, high: int, value: int) -> void:
-	_label(_board, title, Rect2(622, 524, 400, 36), ParchmentSkin.MUTED, 26)
-	var built: Array[Range] = TradeDeskNumber.build(
+func _quantity_row(low: int, high: int, value: int) -> void:
+	var built := TradeDeskNumber.build(
 		_board, _art, _k, low, high, value, _refresh_amount, _apply_amount
 	)
 	_number = built[0] as SpinBox
 	_slider = built[1] as HSlider
-	_label(_board, DisplayFormat.money(low), Rect2(984, 620, 100, 34), ParchmentSkin.MUTED, 24)
-	var top: String = _ui("trade.max", [high])
-	_label(_board, top, Rect2(1040, 620, 202, 34), ParchmentSkin.MUTED, 24, false, 2)
+	TradeDeskNumber.arrange(self)
 
 
 func _commit_amount_edit() -> bool:
@@ -667,7 +619,17 @@ func _refresh_amount(_ignored: float = 0.0) -> void:
 func _apply_amount(amount: int) -> void:
 	if _spec.stage == &"haggle":
 		_spec.offer = amount
-		_gap.text = _ui("trade.gap_value", [maxi(0, _spec.asked - amount)])
+		_gap.text = (
+			host.label(_spec.row().name)
+			+ "　"
+			+ _ui("trade.asked")
+			+ " "
+			+ _ui("trade.coins", [_spec.asked])
+			+ "　"
+			+ _ui("trade.gap")
+			+ " "
+			+ _ui("trade.gap_value", [maxi(0, _spec.asked - amount)])
+		)
 		_deal.disabled = false
 	else:
 		_spec.quantity = amount
@@ -679,127 +641,107 @@ func _apply_amount(amount: int) -> void:
 func _refresh_totals(amount: int) -> void:
 	var line: TradeDeskRow = _spec.row()
 	var sum: int = amount * line.price
-	_total.text = _ui("trade.coins", [sum])
+	_total.text = host.label(DisplayFormat.purse(sum))
 	var buying: bool = _spec.buying()
 	_balance.text = host.label(DisplayFormat.purse(_spec.money + (-sum if buying else sum)))
+	if TradeDeskMarks._short(self):
+		for label: Label in [_total, _balance]:
+			TextFit.apply(label, TextFit.Mode.SHRINK, 0.65, ParchmentSkin.type_px(12))
+			TextFit.refresh(label)
 	if buying:
 		var ship: TradeDeskShip = _spec.find_ship(_spec.ship)
-		_deal.disabled = amount <= 0 or ship == null or not line.enabled
-		if _after != null and ship != null:
-			_after.text = _ui("trade.free_after_buy", [ship.free - amount])
-	else:
-		var hold: TradeDeskShip = _spec.find_ship(line.ship_uid)
-		if _after != null and hold != null:
-			_after.text = _ui("trade.free_after_sell", [hold.free + amount])
+		_deal.disabled = amount <= 0 or not _can_load(ship) or not line.enabled
 
 
-func _build_haggle(line: TradeDeskRow) -> void:
-	_head(line)
-	_rule(272)
-	_rate_bar(line)
-	_face(Rect2(622, 380, 118, 118))
-	var name_text: String = TradeDeskDialog._speaker_name(host, _spec)
-	var name_rect: Rect2 = Rect2(762, 394, 488, 36)
-	var name_label: Label = _label(_board, name_text, name_rect, ParchmentSkin.MUTED, 24)
-	TradeDeskDialog.fit_speaker_name(name_label, name_rect, _k)
-	var lead: Label = _label(
-		_board,
-		_ui("trade.haggle_card_lead"),
-		Rect2(762, 434, 488, 70),
-		ParchmentSkin.INK,
-		28,
-		true,
-		0,
-		true
-	)
-	lead.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	var start: int = _spec.offer if _spec.offer > 0 else _spec.asked * 85 / 100
-	_quantity_row(_ui("trade.your_offer"), 0, _spec.asked, mini(start, _spec.asked))
-	_rule(676)
-	_label(_board, _ui("trade.asked"), Rect2(622, 690, 300, 40), ParchmentSkin.MUTED, 26)
-	var asked: String = DisplayFormat.money(_spec.asked)
-	_label(_board, asked, Rect2(800, 690, 450, 40), ParchmentSkin.INK, 26, true, 2)
-	_label(_board, _ui("trade.gap"), Rect2(622, 732, 300, 40), ParchmentSkin.MUTED, 26)
-	_gap = _label(_board, "", Rect2(800, 732, 450, 40), ParchmentSkin.INK, 26, true, 2)
-	var note: String = _ui("trade.haggle_note")
-	_label(_board, note, Rect2(622, 786, 628, 40), ParchmentSkin.MUTED, 24)
-	var quit: Button = _button(Rect2(622, 840, 300, 72), "trade.give_up", "big", 30)
+func _build_haggle() -> void:
+	# 柜台只作背景。遮罩阻断指针，焦点和数量输入只指向弹窗里的控件。
+	for item: Node in _board.get_children():
+		item.process_mode = Node.PROCESS_MODE_DISABLED
+	_haggle = null
+	var modal := FacilityView.UnifiedDialogueDock.Decision.new()
+	_board.add_child(modal)
+	var message := host.label(_spec.say) if _spec.say != null else _ui("trade.haggle_card_lead")
+	modal.begin(host, message, true)
+	_gap = modal.fact("")
+	var quit := Button.new()
+	quit.name = "TradeGiveUp"
+	quit.text = _ui("trade.give_up")
 	quit.pressed.connect(_give_up)
-	_deal = _button(Rect2(942, 840, 308, 72), "trade.offer", "primary", 30)
+	_deal = Button.new()
 	_deal.name = "TradeOffer"
+	_deal.text = _ui("trade.offer")
 	_deal.pressed.connect(_answer.bind(TradeDeskSpec.DEAL))
-	HdEditableNumber.bind_submit(_number, _slider, _apply_amount, [_deal] as Array[Button])
-	_hint("trade.hint_haggle")
-
-
-func _face(rect: Rect2) -> void:
-	var facility: FacilityView = host.facility_view
-	var texture: Texture2D = DialogMedallion.face_for(_art, facility.medallion_portrait())
-	if texture == null:
-		return
-	var mask: TextureRect = TextureRect.new()
-	mask.texture = facility.medallion.mask.texture
-	mask.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
-	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_put(mask, rect)
-	_board.add_child(mask)
-	var face: TextureRect = TextureRect.new()
-	face.texture = texture
-	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mask.add_child(face)
-	var ring: Control = Control.new()
-	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_put(ring, rect)
-	_board.add_child(ring)
-	ring.draw.connect(
-		func() -> void:
-			var middle: Vector2 = ring.size * 0.5
-			ring.draw_arc(middle, middle.x, 0, TAU, 64, AMOUNT, 3.0 * _k, true)
+	var side := TradeDeskNumber._side(_k)
+	modal.finish([_deal, quit], side * 2)
+	var start := _spec.offer if _spec.offer > 0 else _spec.asked * 85 / 100
+	var built := TradeDeskNumber.build(
+		modal.inputs,
+		_art,
+		_k,
+		0,
+		_spec.asked,
+		mini(start, _spec.asked),
+		_refresh_amount,
+		_apply_amount
 	)
+	_number = built[0] as SpinBox
+	_slider = built[1] as HSlider
+	TradeDeskNumber.place_controls(self, modal.inputs, _k, 0, modal.inputs.size.x, side, 0)
+	HdEditableNumber.bind_submit(_number, _slider, _apply_amount, [_deal])
+	_refresh_amount()
+	_deal.grab_focus()
 
 
 func _build_shop(line: TradeDeskRow) -> void:
 	var buying: bool = _spec.buying()
-	_item_card(_board, line, ITEM_CARD, true)
-	_label(_board, host.label(line.name), Rect2(922, 168, 328, 64), ParchmentSkin.INK, 44, true)
+	ItemShopShelf.display(self, line)
+	var heading: Label = _label(
+		_board, host.label(line.name), Rect2(922, 168, 328, 64), ParchmentSkin.INK, 44, true
+	)
+	heading.name = "TradeTitle"
+	if UiScale.mobile_layout:
+		TextFit.apply(heading, TextFit.Mode.SHRINK)
+		heading.size.x = 328 * _k
+		TextFit.refresh(heading)
+		if TextFit.overflows(heading):
+			TextFit.apply(heading, TextFit.Mode.WRAP)
+			heading.add_theme_font_size_override(&"font_size", ceili(28 * _k))
+			heading.position.y = 144 * _k
+			heading.size = Vector2(328, 84) * _k
 	TradeDeskMarks.item_detail(self, line)
 	if line.tag != null:
 		_tag(_board, line, Rect2(922, 282, 94, 36))
 	var caption: String = _ui("trade.price" if buying else "trade.quote")
 	_label(_board, caption, Rect2(950, 320, 300, 34), ParchmentSkin.MUTED, 24, false, 2)
-	var big: String = DisplayFormat.money(line.price)
-	_label(_board, big, Rect2(950, 356, 300, 66), ParchmentSkin.INK, 56, true, 2)
-	_rule(508)
+	TradeDeskMarks.shop_price(self, line.price)
+	var desc_y := 498 if UiScale.is_compact() else 518
+	_rule(desc_y - 10)
 	var desc: String = _item_desc(line)
 	if not desc.is_empty():
 		var desc_h: float = 96.0 if buying else 148.0
 		var body: Label = _label(
-			_board, desc, Rect2(622, 518, 628, desc_h), ParchmentSkin.INK, 26, false, 0, true
+			_board, desc, Rect2(622, desc_y, 628, desc_h), ParchmentSkin.INK, 26, false, 0, true
 		)
 		body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	if buying:
 		var bag: String = _ui("trade.bag_after", [_spec.bag_used + 1, _spec.bag_size])
-		_label(_board, bag, Rect2(622, 622, 628, 40), ParchmentSkin.INK, 26)
-	_rule(676)
-	_label(_board, caption, Rect2(622, 690, 300, 40), ParchmentSkin.MUTED, 26)
-	var key: String = "trade.coins" if buying or not line.can_haggle else "trade.quote_half"
-	var value: Rect2 = Rect2(760, 688, 490, 44)
-	var ink: Color = AMOUNT if buying else ParchmentSkin.INK
-	_label(_board, _ui(key, [line.price]), value, ink, 32 if buying else 26, true, 2)
+		_label(
+			_board,
+			bag,
+			Rect2(622, 602 if UiScale.is_compact() else 622, 628, 40),
+			ParchmentSkin.INK,
+			26
+		)
+	var footer := TradeDeskNumber.action_y(self) / _k - 104
+	_rule(footer + 32)
 	var after_key: String = "trade.after_buy" if buying else "trade.after_sell"
-	_label(_board, _ui(after_key), Rect2(622, 732, 300, 40), ParchmentSkin.MUTED, 26)
+	_label(_board, _ui(after_key), Rect2(622, footer + 42, 300, 40), ParchmentSkin.MUTED, 26)
 	var left: int = _spec.money + (-line.price if buying else line.price)
 	var after: String = host.label(DisplayFormat.purse(left)) if line.enabled else "—"
-	_label(_board, after, Rect2(760, 732, 490, 40), ParchmentSkin.INK, 26, true, 2)
+	_label(_board, after, Rect2(760, footer + 42, 490, 40), ParchmentSkin.INK, 26, true, 2)
 	var has_side: bool = not buying and (line.tag_good or line.enabled)
-	var back_rect: Rect2 = Rect2(622, 840, 184 if has_side else 300, 72)
 	var deal_rect: Rect2 = Rect2(1052 if has_side else 942, 840, 198 if has_side else 308, 72)
 	var btn_font: int = 28 if has_side else 30
-	_button(back_rect, "trade.back", "big", btn_font).pressed.connect(_give_up)
 	if has_side:
 		_shop_side_button(line, Rect2(822, 840, 214, 72))
 	var deal_key: String = (
@@ -809,10 +751,7 @@ func _build_shop(line: TradeDeskRow) -> void:
 	_deal.name = "TradeDeal"
 	_deal.disabled = not line.enabled
 	_deal.pressed.connect(_answer.bind(TradeDeskSpec.DEAL))
-	var hint: String = "trade.hint_shop_buy"
-	if not buying:
-		hint = "trade.hint_shop_equip" if line.tag_good else "trade.hint_shop_sell"
-	_hint(hint)
+	_hint()
 
 
 ## 定稿文案优先；原版 ITEM.MES 按定宽断行、尾部补空格、数字全角，整理成一段。
@@ -840,8 +779,63 @@ func _shop_side_button(line: TradeDeskRow, rect: Rect2) -> void:
 		_haggle.pressed.connect(_answer.bind(TradeDeskSpec.HAGGLE))
 
 
-func _hint(key: String) -> void:
-	_label(_board, _ui(key), Rect2(590, 952, 694, 36), ParchmentSkin.HINT, 24, false, 1)
+func _hint() -> void:
+	if UiScale.mobile_layout or _spec.stage == &"haggle":
+		return
+	var strip := Panel.new()
+	strip.name = "KeyStrip"
+	HdWidgets.dress_key_strip(strip, _art)
+	_board.add_child(strip)
+	strip.position = (
+		_card_rect.position * _k + Vector2(0, _card_rect.size.y * _k + UiScale.ui_px(6))
+	)
+	strip.size = Vector2(_card_rect.size.x * _k, UiScale.ui_px(26))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var update := _sync_keys.bind(row)
+	host.device_changed.connect(update)
+	row.tree_exiting.connect(host.device_changed.disconnect.bind(update), CONNECT_ONE_SHOT)
+	update.call(host.current_device())
+
+
+func _sync_keys(device: StringName, row: HBoxContainer) -> void:
+	for child: Node in row.get_children():
+		row.remove_child(child)
+		child.queue_free()
+	row.get_parent_control().visible = device != &"touch"
+	var pad := device == &"controller"
+	var pointer := device == &"mouse"
+	if pad and not _deal.disabled and not _ship_stack.depth():
+		_deal.grab_focus()
+	if is_instance_valid(_haggle) and not _haggle.disabled and not pointer:
+		_cap(row, "x" if pad else "", "X", _haggle.text)
+	if _spec.mode == &"market_buy" and _spec.ships.size() > 1:
+		_cap(row, "y" if pad else "", "Y", _ui("shipyard.detail_next"))
+	if not _deal.disabled:
+		_cap(
+			row,
+			"mouse_left" if pointer else ("a" if pad else "enter"),
+			"A" if pad else "Enter",
+			_deal.text
+		)
+	_cap(
+		row,
+		"mouse_right" if pointer else ("b" if pad else "esc"),
+		"B" if pad else "Esc",
+		_ui("trade.back")
+	)
+
+
+func _cap(row: HBoxContainer, id: String, key: String, word: String) -> void:
+	row.add_child(HdKeycap.make(_art, id, key, UiScale.ui_px(18)))
+	var label := Label.new()
+	label.text = word + "  "
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ParchmentSkin.text(label, ParchmentSkin.CREAM, ParchmentSkin.type_px(12))
+	row.add_child(label)
 
 
 func _rule(y: float) -> void:
@@ -862,12 +856,19 @@ func _panel(rect: Rect2) -> Panel:
 	return panel
 
 
-func _button(rect: Rect2, key: String, kind: String, size: int) -> Button:
+func _button(rect: Rect2, key: String, kind: String, _size: int) -> Button:
 	var button: Button = Button.new()
 	button.text = _ui(key)
-	button.focus_mode = Control.FOCUS_NONE
-	ParchmentSkin.button(button, _art, kind, ceili(size * _k))
+	button.focus_mode = Control.FOCUS_NONE if UiScale.mobile_layout else Control.FOCUS_ALL
+	HdWidgets.dress_action(
+		button, _art, &"brass" if kind == "primary" else &"ivory", ParchmentSkin.type_px(15)
+	)
 	_put(button, rect)
+	var extra: float = UiScale.menu_height(button.size.y) - button.size.y
+	button.position.y -= extra / 2
+	button.size.y += extra
+	if rect.position.y == 840:
+		TradeDeskMarks.action(self, button, rect.position.x > 900)
 	_board.add_child(button)
 	return button
 
@@ -888,8 +889,10 @@ func _label(
 	label.horizontal_alignment = align as HorizontalAlignment
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if UiScale.is_compact() and not wrap:
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.clip_text = false
-	ParchmentSkin.text(label, color, ceili(size * _k), bold)
+	ParchmentSkin.text(label, color, maxi(ParchmentSkin.type_px(12), ceili(size * _k)), bold)
 	label.set_meta(&"ui_logical_font", ceili(size * _k) / UiScale.factor)
 	_put(label, rect)
 	parent.add_child(label)
@@ -904,16 +907,9 @@ func _fixed_row(height: float) -> Control:
 
 
 func _tag(parent: Control, line: TradeDeskRow, rect: Rect2) -> void:
-	var fill: Panel = Panel.new()
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = GOOD if line.tag_good else (BAD if line.tag_warn else NEUTRAL_TAG)
-	style.set_corner_radius_all(roundi(4 * _k))
-	fill.add_theme_stylebox_override(&"panel", style)
-	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_put(fill, rect)
-	parent.add_child(fill)
-	var box: Rect2 = Rect2(Vector2.ZERO, rect.size)
-	_label(fill, host.label(line.tag), box, ParchmentSkin.WOOD_TEXT, 24, true, 1)
+	var tag := _label(parent, host.label(line.tag), rect, ParchmentSkin.WOOD_TEXT, 24, true, 1)
+	HdWidgets.dress_seal(tag, _art, &"crimson" if line.tag_warn else &"night")
+	tag.size = Vector2(maxi(42, tag.text.length() * 14 + 8), 20) * UiScale.ui_unit()
 
 
 ## 商品图标。
@@ -925,65 +921,6 @@ func _icon(parent: Control, line: TradeDeskRow, rect: Rect2) -> void:
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_put(icon, rect)
 	parent.add_child(icon)
-
-
-## 实物小卡：卡底和实物图未入库时画纸底空卡，只显示名称。
-func _item_card(parent: Control, line: TradeDeskRow, rect: Rect2, big: bool) -> void:
-	var card: Panel = Panel.new()
-	card.name = "ItemCard"
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_theme_stylebox_override(&"panel", _card_style(big))
-	_put(card, rect)
-	parent.add_child(card)
-	var picture: Rect2 = Rect2(5, 5, rect.size.x - 10, rect.size.y - 10)
-	if big:
-		var box: Rect2 = Rect2(0, 0, rect.size.x, rect.size.y - CARD_TITLE)
-		picture = box.grow(-22)
-		card.draw.connect(_draw_card_lines.bind(card))
-		var title: Rect2 = Rect2(0, rect.size.y - CARD_TITLE - 8, rect.size.x, CARD_TITLE)
-		_label(card, host.label(line.name), title, ParchmentSkin.INK, 26, true, 1)
-	var texture: Texture2D = _item_texture(line, big)
-	if texture != null:
-		var shown: TextureRect = TextureRect.new()
-		shown.texture = texture
-		shown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		shown.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		shown.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_put(shown, picture)
-		card.add_child(shown)
-
-
-func _card_style(big: bool) -> StyleBox:
-	var key: String = "item_card" if big else "item_card_s"
-	if FacilityView.indexed(_art, StringName("ui:hd2d.parchment." + key)):
-		return ParchmentSkin.box(_art, key)
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = CARD_PAPER
-	style.border_color = CARD_EDGE
-	style.set_border_width_all(maxi(1, roundi(2 * _k)))
-	style.shadow_color = Color(0, 0, 0, 0.6)
-	style.shadow_size = roundi(5 * _k)
-	style.shadow_offset = Vector2(3, 5) * _k
-	return style
-
-
-## 内距 10 的细线和标题区上方的细线，都按卡的实际尺寸画。
-func _draw_card_lines(card: Control) -> void:
-	var inset: float = 10 * _k
-	var frame: Rect2 = Rect2(Vector2.ONE * inset, card.size - Vector2.ONE * inset * 2)
-	card.draw_rect(frame, CARD_LINE, false, 1.0)
-	var y: float = card.size.y - (CARD_TITLE + 6) * _k
-	card.draw_line(Vector2(28 * _k, y), Vector2(card.size.x - 28 * _k, y), CARD_LINE, 1.0)
-
-
-## 先查道具专属图，再查 image_selector 共用图；大卡、小卡各一张。
-func _item_texture(line: TradeDeskRow, big: bool) -> Texture2D:
-	var size: String = "" if big else ":small"
-	for key: String in ["item.id_%d" % line.key, "item.sel_%d" % line.image_selector]:
-		var id: StringName = StringName("ui:hd2d." + key + size)
-		if FacilityView.indexed(_art, id):
-			return _art.resolve(id, &"shared") as Texture2D
-	return null
 
 
 func _put(control: Control, rect: Rect2) -> void:

@@ -35,6 +35,7 @@ var wind_dir: Vector2 = Vector2(1, 0)
 var wind01: float = 0.4  # 着色器的 wind（0–1）
 var storm: float = 0.0
 var glare_color: Color = Color(1.0, 0.85, 0.6)
+var _quality: Hd2dSeaQuality = Hd2dSeaQuality.new()
 var _current_target: int = 0
 var _angle: float = 0.0
 var _offset: float = 0.0
@@ -51,6 +52,8 @@ var _ship_speed: float = 0.0
 var _trail: Array[Vector4] = []  # (x, z, 记录时刻, 速度比)
 var _trail_t: float = 0.0
 var _dirty: bool = true
+var _last_wind := Vector2i(-1, -1)
+var _weather_set: bool = false
 var _reflections_dirty: bool = true
 
 
@@ -65,6 +68,11 @@ func set_tier(t: int) -> void:
 
 
 func set_weather(k: StringName, wind_direction: int, wind_speed: int) -> void:
+	var wind := Vector2i(wind_direction, wind_speed)
+	if _weather_set and kind == k and wind == _last_wind:
+		return
+	_weather_set = true
+	_last_wind = wind
 	kind = k
 	var a: float = posmod(wind_direction, 8) * PI / 4.0 + VISUAL_SKEW
 	wind_dir = Vector2(sin(a), -cos(a))
@@ -158,7 +166,7 @@ func ship_pose(cell_point: Vector2, heading: Vector2, length_cells: float) -> Ve
 	)
 	var att: float = smoothstep(0.4, 2.5, shore_distance(cell_point))
 	var p: Vector3 = swell.ship_pose(cell_point, heading.normalized(), length_cells) * att
-	if Hd2dSeaQuality.WATER_DETAIL[tier] < 1:
+	if _quality.water_detail[tier] < 1:
 		return Vector3(0.0, p.y, p.z) + bob
 	return Vector3(p.x + swell.amp_sum * SWELL_REST * att, p.y, p.z) + bob
 
@@ -184,26 +192,51 @@ func _process_body(delta: float) -> void:
 	advance(delta)
 
 
+## 船首浪椭圆长半轴上限 0.5 × (1.06 + 0.18 + 0.07) 倍船长。
+## 尾迹按各点年龄外扩波臂宽度、四倍高斯尺度和洋流漂移上界（横、纵流正交）。
+## 线段内宽度线性变化，漂移上界随年龄平方增长，端点的外包矩形足以覆盖整段。
+func _trail_bounds(points: Array[Vector4]) -> Vector4:
+	var bow: Vector2 = Vector2.ONE * _ship_len * 0.66
+	var lo: Vector2 = _ship_pos - bow
+	var hi: Vector2 = _ship_pos + bow
+	for point: Vector4 in points:
+		var age: float = point.z
+		var drift: float = 0.35 * current_strength * age * age
+		var width: float = _ship_len * (0.07 + 0.3 * age + drift) + 4.0 * (0.05 + 0.08 * age)
+		var pos: Vector2 = Vector2(point.x, point.y)
+		lo = lo.min(pos - Vector2.ONE * width)
+		hi = hi.max(pos + Vector2.ONE * width)
+	return Vector4(lo.x, lo.y, hi.x, hi.y)
+
+
 ## 推进浪的时钟并把参数交给海面材质（_process 每帧调用；跑测时可以手动调）
 func advance(delta: float) -> void:
 	swell.time += delta
 	var update_shape: bool = _dirty or _blend_left > 0.0
 	_advance_current(delta)
+	# 移动端只减少提交的线段数，保留同档原始时间窗。直接截短历史会让尾迹末端出现亮圈。
+	var history: int = Hd2dSeaQuality.TRAIL_POINTS[tier]
 	_trail_t -= delta
 	if _has_ship and _trail_t <= 0.0:
 		_trail_t = TRAIL_STEP
 		_trail.push_front(Vector4(_ship_pos.x, _ship_pos.y, swell.time, _ship_speed))
-		while _trail.size() > Hd2dSeaQuality.TRAIL_POINTS[tier]:
+		while _trail.size() > history:
 			_trail.pop_back()
 	if terrain == null:
 		return
 	var arr: Array[Vector4] = [Vector4(_ship_pos.x, _ship_pos.y, 0.0, _ship_speed)]
 	for p: Vector4 in _trail:
 		var age: float = clampf((swell.time - p.z) / TRAIL_LIFE, 0.0, 1.0)
-		if age >= 1.0 or arr.size() >= Hd2dSeaQuality.TRAIL_POINTS[tier]:
+		if age >= 1.0 or arr.size() >= history:
 			break
 		arr.append(Vector4(p.x, p.y, age, p.w))
-	var n: int = arr.size()
+	var n: int = mini(arr.size(), _quality.trail_points[tier])
+	if n < arr.size():
+		# 原位均匀抽取，源下标总是不小于目标下标，首尾两点必留。
+		for i: int in range(1, n):
+			arr[i] = arr[roundi(float(i * (arr.size() - 1)) / (n - 1))]
+		arr.resize(n)
+	var bounds: Vector4 = _trail_bounds(arr)
 	while arr.size() < 16:
 		arr.append(Vector4.ZERO)
 	# 天气与浪的参数只在变化时（或新块载入时）设给全部区块；每帧变的只设给显示中的区块
@@ -245,6 +278,7 @@ func advance(delta: float) -> void:
 			wm.set_shader_parameter("current_phase", current_phase + _offset)
 		wm.set_shader_parameter("wave_time", swell.time)
 		wm.set_shader_parameter("trail", arr)
+		wm.set_shader_parameter("trail_aabb", bounds)
 		wm.set_shader_parameter("trail_n", n)
 		wm.set_shader_parameter("ship_pos", _ship_pos)
 		wm.set_shader_parameter("ship_fwd", _ship_fwd)

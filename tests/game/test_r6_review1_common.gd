@@ -69,6 +69,8 @@ func test_ninety_percent_survives_settings_and_is_reachable_from_eighty() -> voi
 	var scale_button: Button = panel.find_child("UiScalePercent", true, false) as Button
 	assert_not_null(scale_button)
 	if scale_button != null:
-		await RealInput.press(self, scale_button.get_node(^"SettingsRow/Value/Next") as BaseButton)
+		await RealInput.press(
+			self, scale_button.get_node(^"SettingsRow/Value/Option1") as BaseButton
+		)
 		var selected_percent: int = panel.values.ui_scale_percent
 		assert_eq(selected_percent, 90, "生产偏好页80下一项为90")

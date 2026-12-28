@@ -111,3 +111,31 @@ static func apply(view: Hd2dBattleView, state: BattleHudState) -> void:
 		view.hud.place_target(ships)
 	if view.wind_vane != null:  # RC-262（主导 11-10）：战利品分配期间收起风向标，原型里没有。
 		view.wind_vane.visible = not state.spoils
+
+
+## 右栏舰船信息：正在下令的船在前（▶），其后为己方其余船只；数值与 classic 状态行相同。
+static func ship_info(view: Hd2dBattleView) -> String:
+	var lines: Array[String] = []
+	var combat: CombatService = view.session.ctx.services.combat
+	var selected: BattleUnit = (
+		combat.get_battle_unit(view._selected_uid) if view._selected_uid >= 0 else null
+	)
+	if selected != null:
+		lines.append("▶ " + _unit_line(view, selected))
+	if view._battle != null:
+		for side: BattleSide in view._battle.sides:
+			if not side.is_player:
+				continue
+			for unit: BattleUnit in side.units:
+				if unit != selected and unit.durability > 0:
+					lines.append(_unit_line(view, unit))
+	return "\n".join(lines)
+
+
+static func _unit_line(view: Hd2dBattleView, unit: BattleUnit) -> String:
+	return view.overlay.label(
+		TextRef.ui(
+			"battle.unit_status",
+			[view._ship_name(unit.ship_uid), unit.durability, unit.crew, unit.ammunition]
+		)
+	)

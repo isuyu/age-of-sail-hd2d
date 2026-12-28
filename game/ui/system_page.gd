@@ -23,6 +23,42 @@ static func row(button: Button, art: ArtResolver, k: float, lead: float = 0.0) -
 	button.add_theme_color_override(&"font_disabled_color", ParchmentSkin.MUTED)
 
 
+## 触屏文字按钮按 48dp 接受点击，按文案和目标宽高比画外框。
+static func touch_action(button: Button, design: Vector2, ratio: float) -> void:
+	var height: float = ceilf(maxf(design.y, 48 * UiScale.device_factor))
+	var hit: Vector2 = UiScale.pill_minimum(height, 2.2, design.x)
+	button.custom_minimum_size = hit
+	inset_skin(button, height, hit.x / ratio)
+
+
+## 手机纸面保留完整热区，只把各状态的九宫格向内收。文字仍按热区中心排版。
+static func inset_skin(button: Button, height: float, drawn: float = 0.0) -> void:
+	var inset: float = (
+		floorf(height * 0.17) if drawn <= 0 else maxf(0, roundf((height - drawn) / 2))
+	)
+	for pair: Array in ParchmentSkin.STATES:
+		var state: StringName = pair[0]
+		if not button.has_theme_stylebox_override(state):
+			continue
+		var box := button.get_theme_stylebox(state) as StyleBoxTexture
+		if box != null:
+			box.expand_margin_top = -inset
+			box.expand_margin_bottom = -inset
+
+
+## 短标题缩窄，长标题按实际字宽给木框留出两侧余量。
+static func compact_action(button: Button, height: float) -> void:
+	var width: float = maxf(1.55 * height, button.get_minimum_size().x + 0.36 * height)
+	# 设置底栏的返回标题按实际字宽留出两侧各 16 点的木框。
+	if button.name == &"ReturnTitle":
+		var font := button.get_theme_font(&"font")
+		var px := button.get_theme_font_size(&"font_size")
+		var text_width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		width = TextFit.width(text_width, ceilf(16 * UiScale.device_factor), width)
+	button.custom_minimum_size = Vector2(ceilf(width), height)
+	inset_skin(button, height)
+
+
 static func title(label: Label, art: ArtResolver, k: float) -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -37,6 +73,8 @@ static func title(label: Label, art: ArtResolver, k: float) -> void:
 static func hints(
 	parent: Control, art: ArtResolver, text: TextService, action: String, settings: bool = false
 ) -> HdKeyHints:
+	if UiScale.mobile_layout and parent is PanelContainer:
+		MenuPress.watch_page(parent)
 	var bar: HdKeyHints = HdKeyHints.new()
 	bar.name = "HintBar"
 	bar.top_level = true

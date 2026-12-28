@@ -1,24 +1,10 @@
-# 补给港中日“图生 3D”试产（主导转用户 2026-11-13：程序盒体与效果图差得太远，改用 TRELLIS.2／混元 3D 出模）：
-# 指定户的程序墙体与屋顶换成美术出的外部 .glb 房屋模型。分户、占地、门格、走路格、遮挡判断都照旧按户算，
-# 只换画面。配置在 city_props.json 的 houses.regions.{样式}.map_rules.{地图号}.models
-# （经 Hd2dCityHouseStyle.house_rules 合并进 houses.spec）：
-#   enabled：默认 false，关着时一户不换（按地图可选、默认关）；
-#   entries：按顺序取第一条匹配的项，每项
-#     model：模型 ID（美术套 hd2d 的 index.json 登记，走 ArtResolver.resolve_model 与发布资源清单）；
-#     cells：["x,y", …] 只换占地含这些格的户；不写时按 kinds（默认 ["house"]）、min_width／max_width（沿街格数）、
-#       every（按户散列每 n 户换一户，默认 1）挑；
-#     fit："footprint"（默认，长宽各自缩放贴满占地）、"uniform"（等比，取长宽较小的比例）或 "width"（按原比例，宽度贴满，
-#       进深同比往北伸出，须配 wall_m [墙宽, 墙深] 米，伸出处要走不进去且不属别户，否则回退下一条）；
-#     facilities：只换门在户里、设施种类（挂牌键，"*" 为任何设施）在名单里的户；cells、facilities 也按 min_width／max_width 筛；
-#     model 可为数组（同户型多件变体，按户位置散列挑）；sign：该户门的挂牌挂法（见 Hd2dCitySigns）；
-#     height：模型高（米），不写时 footprint 取长宽比例的平均、uniform 取同一比例；
-#     （houses.even_fit 开着时 footprint 项改为等比摆放，见 Hd2dCityHouseEven）；
-#     yaw：绕竖轴转（度，先转再量包围盒）；grade：[亮度, 对比, 饱和] 贴图校色；defog：抵消的雾量；tint：乘色；ambient：环境光响应（0–1）；
-#     door_x：模型门中心在包围盒宽度上的位置（0–1，默认 0.5）；lift：抬高（米）；props：户旁摆的本区道具键（dress）；
-#     prop_gap：道具间距（格）；yard：门前走不进去的格围成小院（fenced）；front_yard：门廊并进院子的行数（porch）。
-# 模型约定：Y 朝上、正面（门）朝 +Z（南）、比例不限，按包围盒归一。正面贴户的南墙线，门中心对准户的门格
-# （户有门洞凹口时取第一个凹口的中线，没有时取户宽中点），左右不越出占地。模型取不到时该户照旧搭盒体。
-# 材质换成城市淡出着色器（按网格 UV 取模型自带的底色贴图），挂幽灵子节点：挡住主角时整栋透明混合、投影照常。
+# city_props.json 的 houses.regions.{样式}.map_rules.{地图号}.models 只替换画面，保留占地、门格和碰撞。
+# enabled 默认关。entries 按顺序匹配，model 为 hd2d 模型键或变体数组。按 cells、facilities 或 kinds 挑户，
+# min_width、max_width 限制沿街宽，every 按户散列挑。fit 为 footprint（铺满）、uniform（等比）或 width
+# （须配 wall_m，往北伸出前检查空地）。even_fit 打开时按 Hd2dCityHouseEven 等比摆放。
+# 模型 Y 朝上，门朝 +Z（南），yaw 后量包围盒，door_x（默认 0.5）对门格。height、lift 单位为米。
+# sign 见 Hd2dCitySigns，props、prop_gap、yard、front_yard 控制摆件和院子。材质按 grade、defog、tint、
+# ambient 调整后换淡出着色器，遮挡主角时混合，保留阴影。没有模型的户仍用程序墙体。
 class_name Hd2dCityHouseModels
 extends RefCounted
 
@@ -28,11 +14,11 @@ const META: StringName = &"house_model"
 const DOOR_META: StringName = &"house_model_door"
 ## 多件变体时这一户挑定的模型键（_init 按行从西往东挑，相邻户不连着同一件）。
 const PICK_META: StringName = &"house_model_pick"
-## 城市白天雾色的灰度（light_presets 的 fog_color 约 #c9cfd8），去雾预补偿按它算。
-const FOG_GREY: float = 0.8
 ## 主线程预先解析过的模型：缓存键（见 cache_key）→ PackedScene（可为 null）。后台搭城线程里只读这里
 ## （同 Hd2dCityMooredShips：线程里首次加载 glb 会卡住搭城）。键不含解析器实例号，重建会话不再逐圈新增。
 static var _warm: Dictionary = {}
+## 只在主线程记待退还键。新港预热命中的共享件自动续用。
+static var _retiring: Dictionary = {}
 ## model_box 量过的包围盒：[缓存键, yaw] → AABB。
 static var _boxes: Dictionary = {}
 ## 用例经 prime 塞进来的测试模型键；forget_primed 一并清掉，免得测试模型串到别的用例。
@@ -189,8 +175,7 @@ static func _flank(houses: Hd2dCityHouses, house: Hd2dCityHouses.House, wanted: 
 			count -= 1
 
 
-## 模型配置 fill_front（印度普通港，主导 2026-11-14）：换模型的户南墙线前一行里不归任何户的原版墙格
-## （门洞两侧往前凸的门廊墙）并进院子，不再在模型前面立一排砖墩；门格照旧。正立面前的院子格铺街面、不围栏。
+## fill_front 把门洞两侧无主的墙格并入院子，保留门格，铺街面且不围栏。
 static func _fill_front(houses: Hd2dCityHouses, house: Hd2dCityHouses.House) -> void:
 	var geometry: Hd2dCityGeometry = houses.geometry
 	for x: int in range(house.x0, house.x1):
@@ -205,8 +190,7 @@ static func _fill_front(houses: Hd2dCityHouses, house: Hd2dCityHouses.House) -> 
 			houses.yards[cell] = true
 
 
-## 配置项写了 side_yard（列数）的户（新大陆、非洲码头楼，主导 2026-11-14 照效果图）：户左边几列整列并进院子，
-## 木栅围在侧院外沿、不挡正立面；户收窄，模型门仍对原来的门（DOOR_META）。
+## side_yard 让户左侧几列并入院子，木栅围侧院，保留原门位（DOOR_META）。
 static func _side_yard(houses: Hd2dCityHouses, house: Hd2dCityHouses.House, side: int) -> void:
 	if side <= 0 or house.x1 - house.x0 < side + 3:
 		return
@@ -292,9 +276,7 @@ static func covers_point(houses: Hd2dCityHouses, point: Vector3) -> bool:
 	return false
 
 
-## 立在 spot 格、高 tall 米的公告板（日本樱花等）是否挡住换模型的户（主导 2026-11-13：全港图里樱花压住民居屋顶）：
-## 镜头从南边斜看，户正面（南墙线 z1）往南 tall 米内立树会盖住屋面，户背后 tall 米内树冠会从屋脊后冒出来
-## 压着屋面，户宽左右各放宽一格，这些格都不立。
+## 斜视下户前后 tall 米、两侧各放宽一格，避免树冠等公告板挡住房顶。
 static func shades(geometry: Hd2dCityGeometry, spot: Vector2i, tall: float) -> bool:
 	if geometry.houses == null:
 		return false
@@ -311,10 +293,7 @@ static func shades(geometry: Hd2dCityGeometry, spot: Vector2i, tall: float) -> b
 	return false
 
 
-## 换模型的户旁摆本区已有道具（主导 2026-11-13：效果图里房子边有木桶、晾晒架、木箱，实拍四周是空的）：
-## 配置项 props 为道具键列表（共用道具 hd2d:city:prop:{键}，有低模的交给 Hd2dCityPropModels），按顺序摆在
-## 户四周两格内、人物走不到的院子格上（并块深出来的一截、留存格并成的院子），门前左右各一格不放，离户近、靠正面的先放；
-## 道具之间隔一格。Hd2dCityProps.build 在摆通用道具之前调用，返回已放的格（通用道具避开它们）。
+## props 在户旁两格内不可行走的院子格先放，避开门道。返回已用格，供通用道具避让。
 static func dress(props: Hd2dCityProps, holder: Node3D) -> Array[Vector2i]:
 	var placed: Array[Vector2i] = []
 	var geometry: Hd2dCityGeometry = props.geometry
@@ -380,9 +359,7 @@ static func _put(
 	return true
 
 
-## 模型配置 flank_props（印度普通港，主导 2026-11-14：大片空沙地上加陶罐、石块等地面小道具）：[道具键, …]，
-## 每户在正面两侧墙角外（左右墙外一格、南墙线前后各一行）的可走空地上按户散列摆一件；避开门前、
-## 已栽的房边树（flank_trees）、别户与院子。只是画面摆件，走路格照旧（规则层不变），所以只摆矮小的道具。
+## flank_props 在两侧墙角的可走空地散列摆矮道具，避开门前、树和别户。
 static func _flank_props(
 	props: Hd2dCityProps, holder: Node3D, house: Hd2dCityHouses.House, placed: Array[Vector2i]
 ) -> void:
@@ -453,8 +430,7 @@ static func _plant(
 		placed.append(cell)
 
 
-## 户四周两格内人物走不到、不在任何户占地里、没有图块道具的格（并块深出来又并进院子的一截等），门前左右各一格除外；按离户的距离、
-## 再按离正面（南墙线）的距离排序。
+## 户旁两格内无房屋、无道具的不可行走格，避开门前左右，按距离与靠正面排序。
 static func _prop_spots(geometry: Hd2dCityGeometry, house: Hd2dCityHouses.House) -> Array[Vector2i]:
 	var door: float = (house.x0 + house.x1) * 0.5
 	if not house.notches.is_empty():
@@ -489,9 +465,51 @@ static func _in_house(geometry: Hd2dCityGeometry, cell: Vector2i) -> bool:
 	return false
 
 
-## 主线程上先解析本图本区（style_of 与 house_rules 同搭城）启用的房屋模型，后台搭城时直接取用。
+## 主线程预热时记录本港用件。弃置任务仍可能查表，等它退出才退还旧港缓存。
 static func warm(resolver: ArtResolver, rules: Dictionary, map_id: int, region: StringName) -> void:
+	if UiScale.mobile_layout and resolver != null:
+		_mark_retiring()
+		Hd2dCityModelPrep.clear()
 	Hd2dCityModelPrep.warm_houses(resolver, rules, map_id, region)
+	if UiScale.mobile_layout and resolver != null:
+		_retire(resolver, _retiring)
+
+
+static func _mark_retiring() -> void:
+	_lock.lock()
+	_retiring = _warm.duplicate()
+	_lock.unlock()
+
+
+## 协调器清的是 UI 解析器，离港须退还真正搭城的舞台解析器。下一港预热会作废旧回调。
+static func leave_port(resolver: ArtResolver) -> void:
+	if UiScale.mobile_layout and resolver != null:
+		_mark_retiring()
+		_retire(resolver, _retiring, true)
+
+
+static func _retire(resolver: ArtResolver, pending: Dictionary, leaving: bool = false) -> void:
+	if not is_same(pending, _retiring):
+		return
+	if Hd2dCityBuildJob.abandoned_count() > 0:
+		var tree: SceneTree = Engine.get_main_loop() as SceneTree
+		tree.process_frame.connect(_retire.bind(resolver, pending, leaving), CONNECT_ONE_SHOT)
+		return
+	if leaving:
+		Hd2dCityModelPrep.clear()
+		resolver.evict_folder("hd2d/city")
+		resolver.evict_folder("hd2d/npc")
+		resolver.evict_folder("hd2d/characters")
+	_lock.lock()
+	for key: String in _primed:
+		pending.erase(key)
+	for key: String in pending:
+		_warm.erase(key)
+		_drop_boxes(key)
+	_lock.unlock()
+	var keys: Array = pending.keys()
+	pending.clear()
+	resolver.release_models(keys)
 
 
 ## 各换模型户的网格：每个模型的每个面一个节点（单面网格、烘进摆放变换），带 chunk 元数据与幽灵子节点。
@@ -518,10 +536,11 @@ func build(lift: float) -> Array[MeshInstance3D]:
 		var box: AABB = _bounds(parts)
 		var even: Vector3 = Hd2dCityHouseEven.scale(_owner, house, entry, box, pick(house, entry))
 		var place: Transform3D = placement(house, entry, box, lift, _owner.cell_meters, even)
-		var chunk: String = (
-			"%d_%d"
-			% [house.x0 / Hd2dCityGeometry.CHUNK_CELLS, house.z0 / Hd2dCityGeometry.CHUNK_CELLS]
-		)
+		var cells := Hd2dCityGeometry.CHUNK_CELLS
+		var chunk := "%d_%d" % [house.x0 / cells, house.z0 / cells]
+		var tint := Hd2dSceneDesc.color(entry, "tint", Color.WHITE)
+		var ambient := clampf(Hd2dSceneDesc.number(entry, "ambient", 1.0), 0.0, 1.0)
+		var grade := _grade(entry)
 		for part: Array in parts:
 			var source: MeshInstance3D = part[0]
 			var at: Transform3D = part[1]
@@ -536,23 +555,28 @@ func build(lift: float) -> Array[MeshInstance3D]:
 				var fades: Array[ShaderMaterial] = Hd2dCityFrontage.place_part(
 					node, house, _owner.geometry, entry, lift, at
 				)
-				var material: ShaderMaterial = _material(
-					fades,
-					source.get_active_material(surface),
-					materials,
-					_grade(entry),
-					Hd2dSceneDesc.color(entry, "tint", Color.WHITE),
-					clampf(Hd2dSceneDesc.number(entry, "ambient", 1.0), 0.0, 1.0)
-				)
+				var face := source.get_active_material(surface)
+				var material := _material(fades, face, materials, grade, tint, ambient)
 				node.material_override = material
 				node.set_meta(&"chunk", "castle" if house.kind == &"castle" else chunk)
 				var ghost: ShaderMaterial = Hd2dCityGhost.attach(node, material, ghosts)
+				(node.get_node(Hd2dCityGhost.GHOST_NAME) as GeometryInstance3D).hide()
 				if ghost != null:
 					fades.append(ghost)
 				nodes.append(node)
 		# 网格与材质已取出，模型实例本身不进场景（parts 引用其中的节点，用完再释放）。
 		root.free()
 	return nodes
+
+
+## 每次 set_focus 按片元实际收到的前几个盒子选择透明通道，退场渐隐结束前仍保留。
+static func _update_ghost(part: Hd2dCityGhost.Part, boxes: Array[AABB], hit: bool) -> void:
+	for index: int in mini(boxes.size(), Hd2dCityOccluders.MAX_BOXES):
+		if part.bounds.intersects(boxes[index]):
+			hit = true
+			break
+	if part.ghost.visible != hit:
+		part.ghost.visible = hit
 
 
 ## 模型的摆放变换：box 为（转过 yaw 的）模型包围盒。正面（box 的 +Z 面）贴户的南墙线，门中心对准户的门格，
@@ -669,9 +693,7 @@ static func listed(houses: Hd2dCityHouses, house: Hd2dCityHouses.House) -> bool:
 	return false
 
 
-## 配置项挑户：cells 只换占地含这些格的户；facilities 只换门在户里、设施种类（挂牌键，如 harbor、church_taoist、
-## guild；"*" 为任何设施）在名单里的户（中国 A 推广，主导 2026-11-20）；都没写时按 kinds 挑。三种写法都再按
-## min_width／max_width（沿街格数）筛，kinds 另按 every 散列。houses 为空时 facilities 不命中。
+## 先按宽度筛，再按 cells、facilities（* 代表任意设施）或 kinds 配合 every 选户。
 static func _matches(
 	house: Hd2dCityHouses.House, entry: Dictionary, houses: Hd2dCityHouses = null
 ) -> bool:
@@ -799,9 +821,7 @@ static func pick(house: Hd2dCityHouses.House, entry: Dictionary) -> String:
 	return variant(house, entry, "")
 
 
-## 多件变体挑一件（主导 2026-11-20 长安南排民居几乎一个样）：按户西北角格散列挑，与西邻同排户 west 挑的同一件时换一件，
-## 相邻户不连着同一件。entry.alternate 为真时 model 第一件（江南民居为马头墙 jn_house_b）与其余件交替：西邻是第一件
-## 就从其余件里散列挑，西邻是其余件就用第一件；一排开头（没有西邻）按散列挑。
+## 按户位置散列，与西邻错开。alternate 开启时，第一件与其余件交替摆放。
 static func variant(house: Hd2dCityHouses.House, entry: Dictionary, west: String) -> String:
 	var ids: Array[String] = model_ids(entry)
 	if ids.is_empty():
@@ -827,6 +847,8 @@ static func _scene(resolver: ArtResolver, id: String) -> PackedScene:
 	Hd2dCityModelPrep.note(id)
 	var key: String = cache_key(resolver, id)
 	_lock.lock()
+	if not WorkerSyncGuard.off_main():
+		_retiring.erase(key)
 	var hit: bool = _warm.has(key)
 	var cached: PackedScene = _warm[key] if hit else null
 	_lock.unlock()
@@ -936,14 +958,10 @@ func _material(
 	var key: Array = [source, grade, tint, ambient]
 	if cache.has(key):
 		return cache[key]
-	var color: Color = Color.WHITE
-	var texture: Texture2D = null
-	var vertex: bool = false
-	var base: BaseMaterial3D = source as BaseMaterial3D
-	if base != null:
-		color = base.albedo_color
-		texture = base.albedo_texture
-		vertex = base.vertex_color_use_as_albedo
+	var base := source as BaseMaterial3D
+	var color: Color = base.albedo_color if base != null else Color.WHITE
+	var texture: Texture2D = base.albedo_texture if base != null else null
+	var vertex: bool = base != null and base.vertex_color_use_as_albedo
 	var material: ShaderMaterial = ShaderMaterial.new()
 	material.shader = Hd2dCityGeometry.FADE_SHADER
 	material.set_shader_parameter(&"albedo", color * tint)
@@ -961,9 +979,7 @@ func _material(
 	return material
 
 
-## 配置项的 tint 为乘色（城市光照偏暖、黄草成橙时压红）；grade：[亮度, 对比度, 饱和度]（1 为不变），游戏光照下模型贴图偏淡时对着效果图校；不写为 (1, 1, 1)。
-## defog：要抵消的城市雾量（0–0.6，默认 0）；按游玩镜头距离雾往浅灰（FOG_GREY）混进约两成，模型发白发灰主要是它，
-## 先把贴图按雾的混合式反推（c' = (c − f·g) / (1 − f)）再上场景雾，实拍明暗贴近效果图。返回 (亮度, 对比, 饱和, defog)。
+## grade 为亮度、对比度、饱和度；defog 反推抵消的白天雾量（上限 0.6）。
 static func _grade(entry: Dictionary) -> Vector4:
 	var raw: Variant = entry.get("grade", [])
 	var list: Array = raw if raw is Array else []
@@ -978,21 +994,7 @@ static func _grade(entry: Dictionary) -> Vector4:
 	)
 
 
-## 先去雾（defog）、再按 grade 调亮度、对比度、饱和度的贴图副本（Image.adjust_bcs：先乘亮度，再以 0.5 为中心
-## 拉对比）；都不调或取不到像素时原样返回。去雾 c' = c / (1 − f) − f·g / (1 − f) 折成 adjust_bcs：
-## 对比 k = 1 + 2·f·g / (1 − f)，亮度 b = 1 / ((1 − f)·k)。
 static func _graded(texture: Texture2D, grade: Vector4) -> Texture2D:
 	if grade.is_equal_approx(Vector4(1.0, 1.0, 1.0, 0.0)):
 		return texture
-	var image: Image = ModelCpuData.image_of(texture)  # GLB 原始字节解码，不读回显卡
-	if image == null:
-		return texture
-	image = image.duplicate() as Image
-	if image.is_compressed():
-		image.decompress()
-	if grade.w > 0.0:
-		var contrast: float = 1.0 + 2.0 * grade.w * FOG_GREY / (1.0 - grade.w)
-		image.adjust_bcs(1.0 / ((1.0 - grade.w) * contrast), contrast, 1.0)
-	if not Vector3(grade.x, grade.y, grade.z).is_equal_approx(Vector3.ONE):
-		image.adjust_bcs(grade.x, grade.y, grade.z)
-	return ImageTexture.create_from_image(image)
+	return Hd2dCityModelPrep.adjust(texture, grade)

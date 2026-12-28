@@ -36,6 +36,15 @@ var flagship_color: Color = Color("f2c14e")
 var animation_speed: float = 1.0
 ## uid → Entry
 var entries: Dictionary = {}
+var halo: MeshInstance3D
+var actor: int = -1:
+	set(value):
+		actor = value
+		_set_actor(value)
+var clip_area: Rect2:
+	set(value):
+		clip_area = value
+		_cull(value)
 var _decals: Dictionary = {}
 var _time: float = 0.0
 
@@ -576,6 +585,7 @@ func _style(entry: Entry, look: Dictionary, flagship: bool) -> void:
 	_decal(ring, key)
 	entry.ring.visible = not entry.sinking
 	var mark: ShaderMaterial = entry.flag.material_override
+	mark.render_priority = 1  # 星徽压在可操作光环之上。
 	mark.set_shader_parameter("mode", MODE_FLAGSHIP)
 	mark.set_shader_parameter("tint", flagship_color)
 	_decal(mark, "flagship")
@@ -618,12 +628,43 @@ func _remove(uid: int) -> void:
 		Hd2dSeaShip.release(entry.root)
 
 
+## 白环独立于阵营贴花。全场仅一枚，指令提交时立即隐去。
+func _set_actor(uid: int) -> void:
+	var entry: Entry = entries.get(uid)
+	if entry == null or entry.busy or entry.sinking:
+		if halo != null:
+			halo.hide()
+		return
+	if halo == null:
+		halo = _mark(projection.cell_size * 1.68)
+		var material: ShaderMaterial = halo.material_override
+		material.set_shader_parameter("mode", 4)
+		material.set_shader_parameter("tint", Color.WHITE)
+		add_child(halo)
+	halo.position = entry.root.position
+	halo.show()
+
+
+func _cull(bounds: Rect2) -> void:
+	for uid: int in entries:
+		var entry: Entry = entries[uid]
+		var point := entry.root.position
+		entry.root.visible = not bounds.has_area() or bounds.has_point(Vector2(point.x, point.z))
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	var waves: Dictionary = terrain.wave_uniforms() if terrain != null else {}
+	if halo != null and halo.visible:
+		var light: ShaderMaterial = halo.material_override
+		light.set_shader_parameter("time", _time)
+		for key: String in waves:
+			light.set_shader_parameter(key, waves[key])
 	var step: float = TURN_SPEED * delta * maxf(animation_speed, 0.0)
 	for uid: int in entries:
 		var entry: Entry = entries[uid]
+		if not entry.root.visible:
+			continue
 		if animation_speed <= 0.0:
 			entry.yaw = entry.yaw_target
 		else:

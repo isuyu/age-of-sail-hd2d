@@ -1,0 +1,4 @@
+# 移动端默认导出构建机使用。Pillow 与 tools/requirements.txt 一致。
+Pillow==11.3.0
+astc-encoder-py==0.1.12
+archspec==0.2.9

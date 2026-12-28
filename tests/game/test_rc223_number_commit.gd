@@ -3,9 +3,11 @@ extends HdReleaseTest
 
 var host: GameUi
 var art: ArtResolver
+var mobile: bool
 
 
 func before_each() -> void:
+	mobile = UiScale.mobile_layout
 	screen = Vector2i(1920, 1080)
 	await super.before_each()
 	GameInputActions.register()
@@ -19,6 +21,7 @@ func before_each() -> void:
 func after_each() -> void:
 	if host.active:
 		host.release_for_quit()
+	UiScale.mobile_layout = mobile
 	HdMenuLayout.art = art
 	await get_tree().process_frame
 	await super.after_each()
@@ -384,3 +387,36 @@ func test_invalid_after_overflow_preserves_last_preview_and_suffix_limit() -> vo
 	assert_eq(answers.size(), 1)
 	if not answers.is_empty():
 		assert_eq(answers[0].value, 50)
+
+
+func test_touch_pad_cancel_and_apply_only_edit_the_draft() -> void:
+	UiScale.mobile_layout = true
+	var answer: Array[Choice] = []
+	_open(answer)
+	await wait_process_frames(2)
+	var box: SpinBox = host._number
+	assert_false(box.get_line_edit().virtual_keyboard_enabled)
+	assert_false(box.get_line_edit().has_focus())
+	HdEditableNumber.TouchNumberPad._open(box.get_instance_id())
+	await wait_process_frames(2)
+	var pad: PopupPanel = get_tree().get_first_node_in_group(&"touch_number_pad") as PopupPanel
+	assert_not_null(pad)
+	if pad != null:
+		pad.call("_type", "9")
+		assert_true(HdEditableNumber.TouchNumberPad.close_active(get_tree()))
+		await wait_process_frames(2)
+		assert_eq(box.value, 0.0)
+		HdEditableNumber.TouchNumberPad._open(box.get_instance_id())
+		await wait_process_frames(2)
+		pad = get_tree().get_first_node_in_group(&"touch_number_pad") as PopupPanel
+		pad.call("_type", "1")
+		pad.call("_type", "2")
+		pad.call("_type", "3")
+		pad.call("_apply")
+		assert_eq(box.value, 0.0, "越界不能提交")
+		pad.call("_type", "←")
+		pad.call("_apply")
+		await wait_process_frames(2)
+		assert_eq(box.value, 12.0)
+		assert_true(answer.is_empty(), "回填数量还未成交")
+		assert_true(host.active)

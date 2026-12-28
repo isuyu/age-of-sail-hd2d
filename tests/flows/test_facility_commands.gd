@@ -145,21 +145,27 @@ func test_shop_zero_sale_is_confirmable_and_first_duplicate_is_removed() -> void
 
 ## ACC-M06-TRADE-C46
 func test_shop_buy_keeps_stock_and_uses_first_empty_slot() -> void:
+	for tick: int in [6, 30]:
+		await _buy_regular_without_secret(tick)
+
+
+func _buy_regular_without_secret(tick: int) -> void:
 	var ctx: FlowContext = context()
 	var ui: FacilityInteraction = FacilityInteraction.new()
 	var item_id: int = ctx.state.items[0].id
 	ui.choices = [Choice.answer(item_id), Choice.answer(1), Choice.cancel()]
 	ctx.ui = UiPort.new(ui, ctx.rng)
 	ctx.state.party.item_ids.fill(-1)
-	ctx.state.port(0).shop_item_ids = [item_id, -1, -1]
-	ctx.state.calendar.tick = 30
+	ctx.state.port(0).shop_item_ids = [item_id, 1, 2]
+	ctx.state.port(0).secret_item_id = -1
+	ctx.state.calendar.tick = tick
 	var records: Array = ctx.data.rows_for_test(&"items")
 	records[0].price_hundreds = 3
 	ctx.state.player.money = 301
 	await EconomyCommands.run(ctx, &"item_shop", &"buy", 0)
 	assert_eq(ctx.state.player.money, 1)
 	assert_eq(ctx.state.party.item_ids[0], item_id)
-	assert_eq(ctx.state.port(0).shop_item_ids, [item_id, -1, -1])
+	assert_eq(ctx.state.port(0).shop_item_ids, [item_id, 1, 2])
 
 
 ## ACC-M06-BANK-C11

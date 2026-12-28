@@ -22,7 +22,8 @@ static func configure(ctx: FlowContext, uid: int, charge: bool) -> bool:
 	if not ctx.services.economy.can_pay(fee):
 		await ShipyardUi.message(ctx, 239)
 		return false
-	while true:
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
 		var crew: Choice = await ctx.ui.input_number(
 			TextRef.ui("shipyard.crew_capacity"),
 			definition.min_crew,

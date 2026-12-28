@@ -281,8 +281,13 @@ func test_auto_captain_list_hero_suppressed_by_inactive_captain_then_roster_duty
 	# 主角在非活动船的船长字段仍算出现；原版扫描全部十个字段，不测活动位。
 	ShipRules.descriptor(state, 2000).activity = 0
 	assert_eq(ScriptFleetRules.activate(state, "甲"), reserved)
-	assert_eq(ShipRules.inventory(state, reserved).captain_id, 4, "名册槽序第一个duty>2，含官员")
-	assert_eq(state.person(4).post, Person.Post.CAPTAIN)
+	assert_eq(ShipRules.inventory(state, reserved).captain_id, 6, "剧情赠船优先待命")
+	assert_eq(state.person(4).post, Person.Post.FIRST_MATE)
+	assert_eq(state.person(6).post, Person.Post.CAPTAIN)
+	ShipRules.descriptor(state, 2000).activity = 1
+	var fallback := ScriptFleetRules.reserve(state, data, 0)
+	assert_eq(ScriptFleetRules.activate(state, "丙"), fallback)
+	assert_eq(ShipRules.inventory(state, fallback).captain_id, 4, "无人待命再用大副")
 	# 主角不在任何船长字段时排在首位。
 	var other: GameState = _state()
 	other.person(0).post = Person.Post.ADMIRAL

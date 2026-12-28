@@ -24,6 +24,7 @@ const AS_DRAWN: String = "as_drawn"
 ## 重做帧停在触地帧时，在后面过渡帧停留的缺省秒数（gait.settle_transition_s 可改）。
 const SETTLE_TRANSITION_SECONDS: float = 0.08
 const SPRITE_SHADER: Shader = preload("res://game/views/hd2d/common/hd2d_character_sprite.gdshader")
+const NPC_SHADER: Shader = preload("res://game/views/hd2d/common/hd2d_character_npc.gdshader")
 const OUTLINE_SHADER: Shader = preload(
 	"res://game/views/hd2d/common/hd2d_character_outline.gdshader"
 )
@@ -378,7 +379,7 @@ func steer(key: String) -> void:
 func dress(sprites: Dictionary) -> void:
 	if sprite_material == null:
 		sprite_material = ShaderMaterial.new()
-		sprite_material.shader = SPRITE_SHADER
+		sprite_material.shader = NPC_SHADER if base_id.begins_with("hd2d:npc:") else SPRITE_SHADER
 		material_override = sprite_material
 	sprite_material.set_shader_parameter("sprite_texture", texture)
 	sprite_material.set_shader_parameter(

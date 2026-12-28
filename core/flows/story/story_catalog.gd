@@ -8,17 +8,35 @@ const ORIGINAL_ROUTES: Dictionary[String, int] = {
 }
 
 
-static func load_from(directory: String, data: GameData) -> StoryService:
-	if data == null:
-		return null
+## 标题只保留回想查询所需的目录与版本，不持有清单、剧本或文本表。
+class CatalogService:
+	extends StoryService
+	var directory: String
+	var data_version: String
+
+	func _init(root: String, version: String) -> void:
+		super()
+		directory = root
+		data_version = version
+
+
+static func _hashes(directory: String, version: String) -> Dictionary:
 	PackFiles.mount_catalog(directory)
 	var manifest: Dictionary = _read(directory.path_join("manifest.json"))
-	if manifest.get("data_version") != data.data_version() or not manifest.get("files") is Array:
-		return _failed()
+	if manifest.get("data_version") != version or not manifest.get("files") is Array:
+		return {}
 	var hashes: Dictionary = {}
 	for item: Dictionary in manifest["files"]:
 		hashes[item["path"]] = item["sha256"]
-	var service: StoryService = StoryService.new()
+	return hashes
+
+
+## 负数保留工具与校验用例的全目录模式；实玩按分派器使用的主角编号筛选原版入口。
+static func load_from(directory: String, data: GameData, hero_id: int = -1) -> StoryService:
+	if data == null:
+		return null
+	var service: CatalogService = CatalogService.new(directory, data.data_version())
+	var hashes: Dictionary = _hashes(directory, service.data_version)
 	var index: Dictionary = _checked(directory, "events/index.json", hashes)
 	if not index.get("scripts") is Array:
 		return _failed()
@@ -42,26 +60,8 @@ static func load_from(directory: String, data: GameData) -> StoryService:
 			return _failed()
 		service.stage = StageResolver.new(tables)
 		service.runner.stage = service.stage
-	var seen: Dictionary = {}
-	for item: Dictionary in index["scripts"]:
-		var identifier: String = item["id"]
-		var path: String = item["path"]
-		if (
-			seen.has(identifier)
-			or (not item.has("hero_id") and not ORIGINAL_ROUTES.has(identifier))
-		):
-			return _failed()
-		seen[identifier] = true
-		var script: Dictionary = _checked(directory, path, hashes)
-		if script.get("script") != identifier or not _valid(script):
-			return _failed()
-		service.scripts.append(
-			{
-				"pack": "original",
-				"hero_id": item.get("hero_id", ORIGINAL_ROUTES.get(identifier, -1)),
-				"script": script
-			}
-		)
+	if not _load_originals(service, index, hashes, hero_id):
+		return _failed()
 	# GameData已经完成包依赖拓扑排序，只加载启用包自己的已核清单。
 	for pack: Dictionary in data.packs():
 		var identifier: String = pack["id"]
@@ -90,6 +90,36 @@ static func load_from(directory: String, data: GameData) -> StoryService:
 		service.runner.text_service = TextService.load_from(directory.path_join("text"))
 		service.runner.text_service.add_pack_texts(data.pack_texts())
 	return service
+
+
+## 回想只取指定剧本；实玩保留公共和当前主角。两者都先按索引判定，再读文件、验图。
+static func _load_originals(
+	service: CatalogService,
+	index: Dictionary,
+	hashes: Dictionary,
+	hero_id: int,
+	only_id: String = ""
+) -> bool:
+	var seen: Dictionary = {}
+	for item: Dictionary in index["scripts"]:
+		var identifier: String = item["id"]
+		if (
+			seen.has(identifier)
+			or (not item.has("hero_id") and not ORIGINAL_ROUTES.has(identifier))
+		):
+			return false
+		seen[identifier] = true
+		var route: int = item.get("hero_id", ORIGINAL_ROUTES.get(identifier, -1))
+		if not only_id.is_empty() and identifier != only_id:
+			continue
+		if hero_id >= 0 and route != -1 and route != hero_id:
+			continue
+		var path: String = item["path"]
+		var script: Dictionary = _checked(service.directory, path, hashes)
+		if script.get("script") != identifier or not _valid(script):
+			return false
+		service.scripts.append({"pack": "original", "hero_id": route, "script": script})
+	return true
 
 
 static func _checked(directory: String, relative: String, hashes: Dictionary) -> Dictionary:
@@ -145,13 +175,33 @@ static func _failed() -> StoryService:
 	return null
 
 
-## 按事件键（如 SNR3:0000043A，StoryPresentation.event_key_of）找已载入剧本里的事件条目；没有时返回空。
-## RC-301 跟进：回想重看按条目的触发数据推底图。
+## RC-301：回想按事件键推底图。未载入的路线只在本次查询期间持有剧本，不改会话的分派列表。
 static func entry_for(service: StoryService, event_key: String) -> Dictionary:
 	var parts: PackedStringArray = event_key.split(":")
 	if service == null or parts.size() != 2:
 		return {}
 	var suffix: String = ":%s.DAT:event:%s" % [parts[0], parts[1]]
+	var entry: Dictionary = _find_entry(service, suffix)
+	var identifier: String = parts[0].to_lower()
+	if not entry.is_empty() or not service is CatalogService or not ORIGINAL_ROUTES.has(identifier):
+		return entry
+	for descriptor: Dictionary in service.scripts:
+		var script: Dictionary = descriptor.get("script", {})
+		if script.get("script") == identifier:
+			return {}
+	var source: CatalogService = service as CatalogService
+	var temporary: CatalogService = CatalogService.new(source.directory, source.data_version)
+	var hashes: Dictionary = _hashes(source.directory, source.data_version)
+	var index: Dictionary = _checked(source.directory, "events/index.json", hashes)
+	if (
+		not index.get("scripts") is Array
+		or not _load_originals(temporary, index, hashes, -1, identifier)
+	):
+		return {}
+	return _find_entry(temporary, suffix)
+
+
+static func _find_entry(service: StoryService, suffix: String) -> Dictionary:
 	for descriptor: Dictionary in service.scripts:
 		var script: Dictionary = descriptor.get("script", {})
 		var entries: Array = script.get("entries", [])

@@ -218,16 +218,18 @@ func _build_end() -> void:
 	_end_scroll = ScrollContainer.new()
 	_end_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_end_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_end_scroll.add_child(chart_box)
+	var inset := MarginContainer.new()
+	inset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inset.add_child(chart_box)
+	_end_scroll.add_child(inset)
 	column.add_child(_end_scroll)
-	RivetScroll.attach(_end_scroll, null)  # 翻页铆扣（UI-15，用户 11-21 再定）。
-	var buttons: HBoxContainer = HBoxContainer.new()
+	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	_start = HdDuelDeckFrame.button(30, "primary")
 	_start.text = _say("end.start")
 	_start.pressed.connect(func() -> void: ended.emit(0))
 	buttons.add_child(_start)
-	_again = HdDuelDeckFrame.button(30, "primary")
+	_again = HdDuelDeckFrame.button(30, "step")
 	_again.text = _say("end.again")
 	_again.pressed.connect(func() -> void: ended.emit(1))
 	buttons.add_child(_again)
@@ -292,7 +294,7 @@ func show_step(spec: DeckDuelSpec) -> bool:
 		_start.grab_focus.call_deferred()
 	_skip.text = _say("ui.skip")
 	_skip.visible = step != DeckDuelTutorial.END
-	_bar.show()
+	_bar.visible = not _end.visible
 	_layout()
 	return _catching or _end.visible or step == DeckDuelTutorial.RESULT
 
@@ -366,6 +368,19 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _end.is_visible_in_tree():
+		for action: StringName in [&"app_page_up", &"app_page_down", &"app_up", &"app_down"]:
+			if GameInputActions.pressed(event, action, true):
+				var delta := -1 if action in [&"app_page_up", &"app_up"] else 1
+				var page := _end_scroll.size.y - UiScale.ui_px(24)
+				var step := (
+					page
+					if action in [&"app_page_up", &"app_page_down"]
+					else float(UiScale.ui_px(44))
+				)
+				_end_scroll.scroll_vertical += roundi(step * delta)
+				get_viewport().set_input_as_handled()
+				return
 	if _catching and event.is_action_pressed(&"ui_accept"):
 		get_viewport().set_input_as_handled()
 		_continue()
@@ -481,9 +496,7 @@ func _chart_row(
 		for part: String in columns[index].split("、", false):
 			var chip: Label = _label(20, Color("f3e6c8"), part)
 			chip.custom_minimum_size = Vector2(CHART_CHIP, 0) * _k
-			var flat: StyleBoxFlat = StyleBoxFlat.new()
-			flat.bg_color = Color("3f5f3a") if index == 0 else Color("7a2a22")
-			flat.set_corner_radius_all(4)
+			var flat := HdSurface.new(Color("3f5f3a") if index == 0 else Color("7a2a22"))
 			chip.add_theme_stylebox_override(
 				&"normal", HdDuelDeckFrame.cut(tags[index], _k, [8, 2, 8, 2], flat)
 			)
@@ -535,6 +548,10 @@ func _layout() -> void:
 				"table_panel", k, [44, 40, 44, 40], HdDuelDeckFrame.paper(20), 0.0, 0.8
 			)
 		)
+		if UiScale.is_compact():
+			var chart_style: StyleBox = chart.get_theme_stylebox(&"panel")
+			chart_style.set_content_margin(SIDE_TOP, 6 * k)
+			chart_style.set_content_margin(SIDE_BOTTOM, 6 * k)
 	var sign: StyleBox = HdDuelDeckFrame.cut(
 		"tutorial/skip_sign", k, [20, 4, 20, 4], HdDuelDeckFrame.wood(4)
 	)
@@ -553,15 +570,51 @@ func _layout() -> void:
 	for button: Button in [_skip, _start, _again]:
 		var points: float = button.get_meta(&"pt", 26.0)
 		button.add_theme_font_size_override(&"font_size", maxi(16, roundi(points * k)))
-	_start.custom_minimum_size = Vector2(240, 64) * k
-	_again.custom_minimum_size = Vector2(240, 64) * k
+	var height := UiScale.ui_px(44)
+	var column := _end_scroll.get_parent() as VBoxContainer
+	column.add_theme_constant_override(&"separation", UiScale.ui_px(8))
+	var inset := _end_scroll.get_child(0) as MarginContainer
+	inset.add_theme_constant_override(&"margin_right", UiScale.ui_px(8))
+	if HdMenuLayout.art != null:
+		FrameScrollController.dress_bar(_end_scroll.get_v_scroll_bar(), HdMenuLayout.art)
+	for button: Button in [_start, _again]:
+		button.custom_minimum_size = Vector2(2.8 * height, height)
 	_explain_icon.custom_minimum_size = Vector2(85, 85) * HdDuelDeckArt.DESIGN_RATIO * k
 	_place(_bar, BAR)
 	_place(_skip, SKIP)
+	if UiScale.mobile_layout:
+		_place_mobile_skip()
 	_place(_explain, EXPLAIN)
 	_fit_explain()
 	_place(_end, END)
+	_end.position.x = _origin.x + (960 * k - _end.size.x / 2)
+	if UiScale.is_compact() and _end.visible:
+		var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+		_end.size.y = floorf(safe.end.y - safe.size.y * 0.07 - 6 * k - _end.position.y)
 	_place_targets()
+
+
+## 不跟着牌背张数移动。宽屏用牌桌右侧的空白，平板优先放在顶栏上方、齿轮左边。
+func _place_mobile_skip() -> void:
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport_rect().size)
+	var gap: float = 12 * _k
+	var upper := Vector2(_origin.x, HdDuelDeckHand.board_area(get_viewport_rect().size).position.y)
+	var foe := Rect2(upper + HdDuelDeckFoe.AREA.position * _k, HdDuelDeckFoe.AREA.size * _k)
+	var extent: Vector2 = _skip.size.max(Vector2.ONE * UiScale.target()).ceil()
+	var inset: float = ceilf(safe.size.x * 0.05) if UiScale.is_compact() else UiScale.px(16)
+	var right: float = safe.end.x - inset - extent.x
+	var below_gear: float = upper.y + PreferenceGear.hit_side() + gap
+	var spot: Vector2 = Vector2(right, maxf(_skip.position.y, below_gear))
+	if right < foe.end.x + gap:
+		var top: float = safe.position.y + UiScale.px(8)
+		var ribbon: float = upper.y + HdDuelDeckFrame.RIBBONS[1].position.y * _k
+		if top + extent.y + gap <= ribbon:
+			spot = Vector2(minf(right, safe.end.x - PreferenceGear.slot_width() - extent.x), top)
+		else:
+			# 两侧和顶部都没有余量时，整块让开扇形和已出牌框。
+			spot.y = maxf(foe.end.y + gap, below_gear)
+	_skip.position = spot.round().clamp(safe.position, safe.end - extent)
+	_skip.size = extent
 
 
 ## 讲解条按文字自然宽度撑开（单行）；伸出牌桌右缘时改在剩余宽度内折行（规划 C3），放得下不动。
@@ -648,6 +701,8 @@ func _place_bubble(target: Rect2) -> void:
 	var screen: Rect2 = Rect2(_origin, Vector2(1920, 1080) * _k)
 	spot.x = clampf(spot.x, screen.position.x + 16 * _k, screen.end.x - box.x - 16 * _k)
 	spot.y = clampf(spot.y, screen.position.y + 180 * _k, screen.end.y - box.y - 16 * _k)
+	if UiScale.mobile_layout and _skip.visible and _skip.get_rect().intersects(Rect2(spot, box)):
+		spot.x = _skip.position.x - box.x - 12 * _k
 	_bubble.position = spot
 	_tail.visible = target.has_area()
 	if not _tail.visible:
@@ -678,8 +733,8 @@ static func _end_style(k: float) -> StyleBox:
 	style.scale = 0.6 * k
 	for side: Side in [SIDE_LEFT, SIDE_RIGHT]:
 		style.set_content_margin(side, 64 * k)
-	style.set_content_margin(SIDE_TOP, 48 * k)
-	style.set_content_margin(SIDE_BOTTOM, 56 * k)
+	style.set_content_margin(SIDE_TOP, (26 if UiScale.is_compact() else 48) * k)
+	style.set_content_margin(SIDE_BOTTOM, (28 if UiScale.is_compact() else 56) * k)
 	return style
 
 
@@ -759,12 +814,7 @@ func _place_pair() -> void:
 	var middle: float = (PAIR_LEFT.x + PAIR_CARD.x + PAIR_RIGHT.x) * 0.5
 	_versus.position = _origin + Vector2(middle - 40, PAIR_LEFT.y + PAIR_CARD.y * 0.5 - 30) * _k
 	_versus.size = Vector2(80, 60) * _k
-	var flat: StyleBoxFlat = StyleBoxFlat.new()
-	flat.bg_color = Color("9e2b25")
-	flat.set_corner_radius_all(6)
-	_knock.add_theme_stylebox_override(
-		&"normal", HdDuelDeckFrame.cut("tag_reach", _k, [14, 4, 14, 4], flat)
-	)
+	HdWidgets.dress_seal(_knock, HdMenuLayout.art)
 	_knock.reset_size()
 	if keep_aside:
 		var right_slot: HdDuelDeckCard = slots[1]

@@ -15,7 +15,7 @@ const MAX_WAGE: int = 2000
 const CONTENT_LOYALTY: int = 80
 
 
-## side 为刚作答的指令子菜单（A3 ⑩ 定稿帧 20 面板标题取其中“酬金设定”一项）；只用于展示。
+## 两个入口共用酬金标题，分区名沿用调用菜单，不依赖选项值。
 static func run(ctx: FlowContext, side: MenuSpec = null) -> FlowResult:
 	var owner: GameState = ctx.state
 	var fleet: FleetService = ctx.services.fleet
@@ -36,8 +36,9 @@ static func run(ctx: FlowContext, side: MenuSpec = null) -> FlowResult:
 		if side != null:
 			menu.section = side.title
 			for option: MenuOption in side.options:
-				if option.value == 5:
+				if option.label.id == menu.title.id:
 					menu.heading = option.label
+					break
 		var answer: Choice = await ctx.ui.choose(menu)
 		if ctx.state != owner:
 			return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)

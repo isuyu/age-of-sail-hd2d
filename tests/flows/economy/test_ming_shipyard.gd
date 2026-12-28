@@ -74,7 +74,7 @@ func _order_and_deliver(data: GameData, state: GameState) -> void:
 	var result: FlowResult = await ShipyardNewFlow.run(ctx, PORT)
 	var last: ShipDetailSpec = scripted.menus[2] as ShipDetailSpec
 	assert_eq(last.pages, first.pages + 1)
-	assert_eq([last.ship_type, last.cargo], [SHIP, 1320])
+	assert_eq([last.ship_type, last.cargo, last.cannons], [SHIP, 2000, 200])
 	assert_eq(result.kind, FlowResult.Kind.OK)
 	assert_eq(port.order_days, 72)
 	var store: SaveStore = SaveStore.new(MemorySaveBackend.new(), data, events)
@@ -92,7 +92,10 @@ func _order_and_deliver(data: GameData, state: GameState) -> void:
 	await ShipyardNewFlow.run(ctx, PORT)
 	assert_eq(ctx.state.port(PORT).order_days, 255)
 	var ship: Ship = ctx.state.ship(result.value)
-	assert_eq([ship.type_id, ship.crew_capacity, ship.cargo_capacity], [SHIP, 300, 870])
+	assert_eq(
+		[ship.type_id, ship.crew_capacity, ship.cannon_capacity, ship.cargo_capacity],
+		[SHIP, 300, 200, 1500]
+	)
 	assert_eq(ctx.services.fleet.descriptor(result.value).activity, 1)
 	assert_eq(scripted.remaining(), 0)
 
@@ -125,3 +128,110 @@ func test_installed_data_and_original_save() -> void:
 	assert_eq(restored.error, OK)
 	if restored.error == OK:
 		await _order_and_deliver(data, restored.state)
+
+
+func test_legacy_ship_keeps_cabins_until_paid_refit() -> void:
+	var data: GameData = GameData.load_installed(_install())
+	var state: GameState = GameState.template_state(data)
+	var uid: int = ShipRules.acquire(state, data, SHIP)
+	var ship: Ship = state.ship(uid)
+	ship.cannon_capacity = 150
+	ship.cargo_capacity = 870
+	state.player.money = 100000
+	# 旧包的实际签名。读档只更新包元数据，既有船体不变。
+	var old_hash: String = "51af34059e97792290d1412e9160bd96f33d3b2b1839a4c6315afb571528a443"
+	state.meta.content_packs[0]["sha256"] = old_hash
+	var store: SaveStore = SaveStore.new(MemorySaveBackend.new(), data)
+	assert_eq(store.save("slot_01", SaveData.capture(state, 1)), OK)
+	var loaded: SaveLoadResult = store.load("slot_01")
+	assert_eq(loaded.error, OK)
+	if loaded.error != OK:
+		return
+	var restored: Ship = loaded.state.ship(uid)
+	assert_eq(restored.to_dict(), ship.to_dict())
+	var scripted: ScriptedInteraction = (
+		ScriptedInteraction
+		. new(
+			[
+				{"expect": "confirm:ui:shipyard.confirm", "choose": 1},
+				{"expect": "input_number:ui:shipyard.crew_capacity", "choose": 500},
+				{"expect": "input_number:ui:shipyard.gun_capacity", "choose": 200},
+				{"expect": "confirm:ui:shipyard.confirm", "choose": 1},
+			],
+			fail_test
+		)
+	)
+	var events: EventBus = EventBus.new()
+	var ctx: FlowContext = FlowContext.new(
+		loaded.state, data, scripted, events, Services.for_state(loaded.state, data, events)
+	)
+	assert_true(await ShipyardCapacityFlow.configure(ctx, uid, true))
+	assert_eq(scripted.remaining(), 0)
+	assert_eq(loaded.state.player.money, 68000)
+	assert_eq(
+		[restored.crew_capacity, restored.cannon_capacity, restored.cargo_capacity],
+		[500, 200, 1300]
+	)
+
+
+func test_full_crew_and_guns_supply_and_battle_after_reload() -> void:
+	var data: GameData = GameData.load_installed(_install())
+	var model: ShipTypeDef = data.ship_type(SHIP)
+	assert_eq([model.capacity, model.cannon_slots], [2000, 200])
+	var state: GameState = GameState.template_state(data)
+	var uid: int = ShipRules.acquire_at(state, data, SHIP, 0, true)
+	var events: EventBus = EventBus.new()
+	var answer: int = FleetSupplySpec.answer(FleetSupplyPlan.Mode.BOTH, 10)
+	var scripted: ScriptedInteraction = (
+		ScriptedInteraction
+		. new(
+			[
+				{"expect": "harbor.fleet_supply", "choose": answer},
+				{"expect": "harbor.fleet_supply", "choose": answer},
+			],
+			fail_test
+		)
+	)
+	var ctx: FlowContext = FlowContext.new(
+		state, data, scripted, events, Services.for_state(state, data, events)
+	)
+	assert_true(ctx.services.fleet.remodel_capacity(uid, 500, 200))
+	var desc: FleetShip = ctx.services.fleet.descriptor(uid)
+	desc.crew = 500
+	assert_true(ctx.services.fleet.set_cannon(uid, 1, 200))
+	assert_false(ctx.services.fleet.set_cannon(uid, 1, 1))
+	var inv: ShipInventory = ShipRules.inventory(state, uid)
+	inv.captain_id = state.player.hero_id
+	inv.sailing_crew_percent = 25
+	state.party.water_percent = 100
+	state.party.food_percent = 100
+	state.player.money = 100000
+	ctx.services.economy.begin_harbor_supply(PORT)
+	for cargo: int in [0, 190]:
+		inv.water = 0
+		inv.food = 0
+		inv.ammunition = mini(cargo, 100)
+		inv.materials = cargo - inv.ammunition
+		assert_eq(ctx.services.economy.free_space(uid), 1300 - cargo)
+		assert_true(await HarborSupplyFlow.quick(ctx, HarborDialog.new(ctx)))
+		var plan: FleetSupplyPlan = FleetSupplyPlan.capture(state, 0)
+		assert_eq(plan.crew, 500)
+		assert_gte(FleetSupplyPlan.endurance(inv.water, plan.daily_water), 10)
+		assert_gte(FleetSupplyPlan.endurance(inv.food, plan.daily_food), 10)
+		assert_eq(ctx.services.economy.free_space(uid), 196 - cargo)
+	assert_eq(scripted.remaining(), 0)
+	var store: SaveStore = SaveStore.new(MemorySaveBackend.new(), data)
+	assert_eq(store.save("slot_01", SaveData.capture(state, 1)), OK)
+	var loaded: SaveLoadResult = store.load("slot_01")
+	assert_eq(loaded.error, OK)
+	if loaded.error != OK:
+		return
+	var side: BattleSide = BattleSide.new()
+	assert_true(BattleInitializer._project(loaded.state, data, loaded.state.player_fleet(), side))
+	var unit: BattleUnit = side.units[0]
+	assert_eq([unit.crew, unit.cannons, unit.ammunition], [500, 200, 100])
+	var stats: CombatStats = CombatStats.new()
+	stats.leadership = 100
+	stats.battle_level = 50
+	# 两格射程，100 对火炮 × 200 / 10 / 40，剑术加成 0，最终伤害 25。
+	assert_eq(DamageRules.cannon_amount(unit, stats, 2, GameRng.create_main(1)), 25)

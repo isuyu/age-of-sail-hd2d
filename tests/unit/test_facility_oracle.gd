@@ -8,7 +8,10 @@ func test_version_bound_numbers_and_message_ids() -> void:
 		PackFiles.read_text("res://tests/oracles/economy/facility_vectors.json")
 	)
 	var ranks: Array = oracle.rank_thresholds
-	for rank: int in ranks.size():
+	# 原版占卜表仅 0..7 与王命一致，保留原始证据，另核最高两阶。
+	assert_eq(FacilityRules.rank_threshold(8), 40500)
+	assert_eq(FacilityRules.rank_threshold(9), -1)
+	for rank: int in 8:
 		var threshold: int = ranks[rank]
 		assert_eq(FacilityRules.rank_threshold(rank), threshold)
 	for code: String in oracle.text_ids:

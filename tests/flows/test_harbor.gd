@@ -171,6 +171,29 @@ func test_departure_refusal_joins_reason_into_original_line() -> void:
 	assert_eq(reasons, [&"ui:harbor.depart_no_crew", &"ui:harbor.depart_no_water"])
 
 
+## ACC-M06-SERVICE-C21
+func test_departure_crew_without_driver_gets_assignment_hint() -> void:
+	var ctx: FlowContext = context([{"expect": "show_text:ui:harbor.message_reason"}])
+	var inv: ShipInventory = ShipRules.inventory(ctx.state, 2000)
+	inv.sailing_crew_percent = 25
+	var gate: Dictionary = HarborRules.departure(ctx.state)
+	var allowed: bool = gate.allowed
+	assert_false(allowed)
+	var card := HarborSailFlow.sail_card(ctx, gate)
+	var row: TextRef = card.checks[0].text
+	assert_eq(row.id, &"ui:harbor.check.no_driver")
+	await HarborSailFlow.run(ctx, 0)
+	assert_eq(ctx.state.world.current_port_id, 0)
+	assert_eq(scripted.remaining(), 0)
+	var reason: TextRef = scripted.texts[0].args[1]
+	assert_eq(reason.id, &"ui:harbor.depart_no_driver")
+	var ship: TextRef = reason.args[0]
+	assert_eq(ship.args, [2000])
+	inv.sailing_crew_percent = 50
+	allowed = HarborRules.departure(ctx.state).allowed
+	assert_true(allowed)
+
+
 ## RC-035：多艘缺水手时按舰队顺序全部列出，用顿号连接（“甲、乙、丙没有水手。”）。
 func test_departure_refusal_lists_every_crewless_ship() -> void:
 	var gate: Dictionary = {

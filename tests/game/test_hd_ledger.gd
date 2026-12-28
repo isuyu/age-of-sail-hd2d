@@ -98,27 +98,47 @@ func test_discovery_scroll_and_confirm_preserve_visible_id() -> void:
 	assert_eq(_answers[2].value, 1)
 
 
-func test_goods_card_has_only_confirmed_advice_and_quantity() -> void:
+func test_goods_card_previews_advice_before_confirming() -> void:
 	var goods: TextRef = TextRef.ui("market.header.goods")
 	var menu: LedgerSpec = LedgerSpec.new(LedgerSpec.GOODS, [MenuOption.make(18, goods)])
 	menu.goods_names[18] = goods
 	menu.quantities[18] = 321
-	await _open(menu)
-	assert_has(_words(), "321")
-	assert_null(_view.find_child("Description", true, false))
-	await _press(&"app_confirm")
-	assert_eq(_answers[0].value, 18)
 	var panel: InfoPanelSpec = InfoPanelSpec.new()
 	panel.id = &"fleet.information.advice"
 	panel.person = Person.new()
 	panel.title = TextRef.ui("ledger.goods")
 	panel.fields.append(InformationText.row(&"advice", TextRef.ui("ledger.about", [goods])))
+	menu.preview = func(_id: int) -> InfoPanelSpec: return panel
+	await _open(menu)
+	assert_has(_words(), "321")
+	assert_not_null(_view.find_child("Description", true, false))
+	assert_true(_answers.is_empty())
+	await _press(&"app_confirm")
+	assert_eq(_answers[0].value, 18)
+	menu.preview = Callable()
 	menu.attach(panel, 18)
 	await _open(panel)
 	assert_has(_words(), "321")
 	assert_not_null(_view.find_child("Description", true, false))
 	await _press(&"app_confirm")
 	assert_eq(_answers[1].value, 0)
+
+
+func test_goods_without_speaker_skips_disabled_rows_and_previews_quantity() -> void:
+	var menu := LedgerSpec.new(LedgerSpec.GOODS, [])
+	for i: int in 4:
+		var goods := TextRef.ui("ledger.goods")
+		menu.options.append(MenuOption.make(i, goods, i in [1, 3]))
+		menu.goods_names[i] = goods
+		menu.quantities[i] = 100 + i
+	await _open(menu)
+	assert_eq(_view.current(), 1)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	assert_eq(_view.current(), 3)
+	await _press(&"app_confirm")
+	assert_true(_answers.is_empty())
+	var description := _view.find_child("Description", true, false) as Label
+	assert_true(description.text.contains("103"))
 
 
 func test_market_quote_is_bound_to_confirmed_category_and_pad_selects_next() -> void:
@@ -243,20 +263,34 @@ func test_market_rate_scroll_click_keeps_position_and_hover_keeps_quotes() -> vo
 	var after: ScrollContainer = _view.find_child("Choices", true, false) as ScrollContainer
 	assert_eq(_view.current(), 8)
 	assert_eq(after.scroll_vertical, scrolled, "点击下方类别刷新行情后保持原滚动位置不回弹")
-	var rivets: RivetScroll = after.get_node("Rivets") as RivetScroll
-	assert_false(rivets.can_on(), "触底状态向下铆扣灰掉")
+	assert_almost_eq(
+		float(after.scroll_vertical),
+		after.get_v_scroll_bar().max_value - after.get_v_scroll_bar().page,
+		1.0,
+		"保持触底"
+	)
 	# 同倍率 UiScale.announce() 重排不得上跳一行。
 	UiScale.announce()
 	await wait_process_frames(4)
 	var same_scale: ScrollContainer = _view.find_child("Choices", true, false) as ScrollContainer
 	assert_eq(same_scale.scroll_vertical, scrolled, "同倍率重排不跳回上一行")
-	assert_false((same_scale.get_node("Rivets") as RivetScroll).can_on(), "同倍率重排保持触底")
+	assert_almost_eq(
+		float(same_scale.scroll_vertical),
+		same_scale.get_v_scroll_bar().max_value - same_scale.get_v_scroll_bar().page,
+		1.0,
+		"保持触底"
+	)
 	# 真正变更缩放倍率（100% -> 125%）后仍保持触底且选中行可见。
 	UiScale.configure(1.0, 125, Vector2(screen))
 	UiScale.announce()
 	await wait_process_frames(4)
 	var scaled: ScrollContainer = _view.find_child("Choices", true, false) as ScrollContainer
-	assert_false((scaled.get_node("Rivets") as RivetScroll).can_on(), "改倍率后保持触底不跳行")
+	assert_almost_eq(
+		float(scaled.scroll_vertical),
+		scaled.get_v_scroll_bar().max_value - scaled.get_v_scroll_bar().page,
+		1.0,
+		"保持触底"
+	)
 	var row8: Rect2 = _view.rows()[8].get_global_rect()
 	var view_rect: Rect2 = scaled.get_global_rect()
 	assert_true(

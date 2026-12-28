@@ -103,3 +103,16 @@ func test_no_trusted_screen_changes_nothing() -> void:
 	assert_same(desktop.apply_startup_window(prefs), prefs)
 	assert_eq(desktop.full_commits, 0)
 	assert_eq(prefs, {"mode": "windowed", "size": [9000, 9000]})
+
+
+## Windows 默认启动要在第一帧之前选定 Mailbox，不能在脚本启动后才切换。
+func test_windows_mailbox_startup_and_frame_limit() -> void:
+	var mailbox: DisplayServer.VSyncMode = DisplayServer.VSYNC_MAILBOX
+	var configured: int = ProjectSettings.get_setting("display/window/vsync/vsync_mode.windows")
+	assert_eq(configured, int(mailbox))
+	for refresh: float in [-1.0, 32.0, 59.94, 60.0, 143.98, 240.0]:
+		var expected: int = 60 if refresh <= 60.0 else ceili(refresh)
+		assert_eq(DesktopPlatformServices.mailbox_frame_limit(mailbox, 0, refresh), expected)
+	assert_eq(DesktopPlatformServices.mailbox_frame_limit(mailbox, 117, 144.0), 117)
+	assert_eq(DesktopPlatformServices.mailbox_frame_limit(DisplayServer.VSYNC_DISABLED, 0, 60.0), 0)
+	assert_eq(DesktopPlatformServices.mailbox_frame_limit(DisplayServer.VSYNC_ENABLED, 0, 60.0), 0)

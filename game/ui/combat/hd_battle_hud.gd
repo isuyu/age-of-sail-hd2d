@@ -1,5 +1,5 @@
 # HD-2D 海战界面（docs/art/ui-hd2d.md §6.8）：顶栏（回合、风向风力、双方船数）、右上指令面板
-# （第 1 款深底金线，窄竖排，行距 73，高度随行数变，子菜单同一面板）、左下我方舰栏、右下敌舰栏、顶部战斗记录条。
+# （甲板托盘与海图纸，行距 73，高度随行数变，子菜单同一面板）、左下我方舰栏、右下敌舰栏、顶部战斗记录条。
 # 画面（海面、船只、目标光标）在视图的场景层，不在本层。
 class_name HdBattleHud
 extends HdCombatHud
@@ -22,7 +22,9 @@ const ROW: float = 73.0
 const MIN_ROW: float = 52.0
 ## 指令框与下方敌舰框的间隙，同左下舰队框到屏幕边的距离（用户 2026-10-22 看 #453）。
 const GAP: float = 16.0
-## 风向标（罗盘）边长：贴在我方舰栏上方、左缘对齐、间隙 GAP（BattleWindVane 与信号面板避让共用）。
+const MOBILE_EDGE: float = 0.055
+const MOBILE_REPORT_WIDTH: float = 0.56
+## 不挂 HD 面板时的独立罗盘边长。
 const COMPASS: float = 160.0
 const LIST_TOP: float = 86.0
 const LIST_BOTTOM: float = 22.0
@@ -40,9 +42,6 @@ const WIDE_GAP: float = 10.0
 const MIN_TEXT: float = 24.0
 ## 文字到行两端的最小距离。
 const ROW_EDGE: float = 12.0
-const TEXT_COLOR: Color = Color("e8c478")
-const TEXT_DISABLED: Color = Color("94733f")
-const TEXT_SELECTED: Color = Color("3b2416")
 ## 菜单 id → 标题文案；其余用“指令”。
 const MENU_TITLES: Dictionary[StringName, String] = {
 	&"combat.move": "battle.hud.action.move",
@@ -56,10 +55,16 @@ const SPOILS_TITLES: Dictionary[StringName, String] = {
 ## 与视图的六向标签同序（BattleHudState.wind_direction）。风向罗盘到图前用箭头字。
 const WIND_LABELS: Array[String] = ["↑", "↗", "↘", "↓", "↙", "↖"]
 
+var minimap := HdBattleMinimap.new()
+var home := HdBattleInspectBar.new()
+var inspecting := false
+var inspect_requested: Callable
 var top_bar: HdTopBar
+## 平板以两列四行的主指令为基准。视图在进入子面板前会清空菜单，不能从当前按钮反推原位。
+var command_dock: Rect2
 var command_panel: PanelContainer
 var command_title: Label
-var command_list: VBoxContainer
+var command_list: Container
 var own_panel: HdCombatUnitPanel
 var enemy_panel: HdCombatUnitPanel
 var target_card: HdBattleTargetCard
@@ -83,16 +88,28 @@ var fleet_list: HdBattleFleetList
 var state: BattleHudState
 ## RC-446：视图给的“交付本帧待交内容”（Hd2dBattleView.flush_hud）；处理输入前先调，点到的是最新菜单。
 var flush_pending: Callable = Callable()
-var _row_box: StyleBox
-var _select_box: StyleBox
+var _command_k: float = 0.0
+var _drag_list: ScrollContainer
+var _finger: int = -1
+var _origin: Vector2
+var _offset: int
+var _dragging: bool = false
 
 
 func _init() -> void:
 	super()
 	top_bar = HdTopBar.new()
+	top_bar.parchment = true
 	root.add_child(top_bar)
 	message = HdCombatHud.message_strip()
 	root.add_child(message)
+	root.add_child(minimap)
+	minimap.folded.connect(_layout)
+	home.host = self
+	home.hide()
+	home.focus_mode = Control.FOCUS_NONE
+	root.add_child(home)
+	home.pressed.connect(_toggle_inspection)
 	command_panel = PanelContainer.new()
 	command_panel.hide()
 	root.add_child(command_panel)
@@ -101,7 +118,7 @@ func _init() -> void:
 	command_title = Label.new()
 	command_title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_child(command_title)
-	command_list = VBoxContainer.new()
+	command_list = GridContainer.new() if UiScale.mobile_layout else VBoxContainer.new()
 	command_list.add_theme_constant_override(&"separation", 0)
 	column.add_child(command_list)
 	own_panel = HdCombatUnitPanel.new()
@@ -138,6 +155,9 @@ func _init() -> void:
 	orders = HdBattleOrders.new()
 	orders.host = self
 	root.add_child(orders)
+	orders.panel.visibility_changed.connect(_orders_changed)
+	orders.panel.visibility_changed.connect(_fit_compact_report)
+	orders.panel.item_rect_changed.connect(_fit_compact_report)
 	items = HdBattleItems.new()
 	items.host = self
 	root.add_child(items)
@@ -148,6 +168,14 @@ func _init() -> void:
 	ship_card = HdBattleShipCard.new()
 	ship_card.host = self
 	root.add_child(ship_card)
+	hint_strip.device_changed.connect(ship_card.update_device)
+	hint_strip.device_changed.connect(home.fit)
+	ship_card.visibility_changed.connect(_orders_changed)
+	retreat.banner.visibility_changed.connect(_fit_map)
+	for overlay: Control in [
+		signals.panel, signals.toast, fleet_list, items.panel, retreat.bubble, retreat.banner
+	]:
+		overlay.visibility_changed.connect(_orders_changed)
 
 
 ## 视图整份发来状态；null 表示收起全部面板（离开海战）。
@@ -174,6 +202,7 @@ func show_state(next: BattleHudState) -> void:
 		top_bar.set_fields(
 			label(TextRef.ui("battle.hud.round", [next.round])), right, {}, ["sea.battle", "", ""]
 		)
+	minimap.strength = next.wind_strength
 	_show_unit(own_panel, next.own, false)
 	_show_unit(enemy_panel, next.enemy, true)
 	_show_pick(next)
@@ -186,6 +215,7 @@ func show_state(next: BattleHudState) -> void:
 		if not option.enabled and not option.hint.is_empty() and not next.menu.held:
 			locked.watch_combat(buttons[index], option.hint, self)
 	command_panel.visible = next.menu != null and not orders.open and not items.open
+	_orders_changed()
 	_layout()
 
 
@@ -195,8 +225,38 @@ func _sync_enemy_panel() -> void:
 	if state == null:
 		return
 	enemy_panel.visible = (
-		state.enemy != null and not state.pick_attacking and not fleet_list.visible
+		state.enemy != null
+		and not inspecting
+		and not state.pick_attacking
+		and not fleet_list.visible
+		and not (UiScale.mobile_layout and (signals.open or ship_card.open))
+		and not (UiScale.is_compact() and (orders.open or items.open))
 	)
+
+
+## 触屏子面板有独立出口，收起仅作展示的指令栏。底部通栏关闭时按当前战况恢复。
+func _orders_changed() -> void:
+	home.visible = inspecting and not ship_card.open
+	if inspecting:
+		command_panel.hide()
+		own_panel.hide()
+		enemy_panel.hide()
+		return
+	if not UiScale.mobile_layout or state == null:
+		return
+	if _finger >= 0 and not _list_active():
+		_end_drag()
+	var bottom: bool = signals.open or fleet_list.open or ship_card.open
+	var modal: bool = (
+		bottom or orders.open or items.open or retreat.asking or retreat.banner.visible
+	)
+	command_panel.visible = state.menu != null and not modal
+	_dock_main_commands()
+	own_panel.visible = state.own != null and not bottom
+	message.visible = (
+		not message.text.is_empty() and not signals.toast.visible and not ship_card.open
+	)
+	_sync_enemy_panel()
 
 
 func _show_unit(panel: HdCombatUnitPanel, unit: CombatHudUnit, enemy: bool) -> void:
@@ -223,11 +283,9 @@ func _show_pick(next: BattleHudState) -> void:
 	hook_badge.visible = next.pick_hook.x >= 0.0 and hook_icon.texture != null
 	if hook_badge.visible:
 		var k: float = _k()
-		var disc: StyleBoxFlat = StyleBoxFlat.new()
-		disc.bg_color = Color(0.09, 0.07, 0.05, 0.88)
-		disc.border_color = Color("f0c446")
-		disc.set_border_width_all(maxi(2, roundi(3 * k)))
-		disc.set_corner_radius_all(roundi(HOOK * k))
+		var disc := (
+			HdSurface.new(HdBattleSkin.WALNUT, HdBattleSkin.BRASS, maxi(2, roundi(3 * k))).body
+		)
 		disc.set_content_margin_all(14 * k)
 		disc.shadow_color = Color(0, 0, 0, 0.45)
 		disc.shadow_size = roundi(6 * k)
@@ -251,8 +309,8 @@ func hold_row(index: int) -> void:
 			var chosen: StyleBox = button.get_theme_stylebox(&"focus")
 			button.add_theme_stylebox_override(&"normal", chosen)
 			button.add_theme_stylebox_override(&"disabled", chosen)
-			button.add_theme_color_override(&"font_color", TEXT_SELECTED)
-			button.add_theme_color_override(&"font_disabled_color", TEXT_SELECTED)
+			button.add_theme_color_override(&"font_color", HdBattleSkin.SEAL)
+			button.add_theme_color_override(&"font_disabled_color", HdBattleSkin.SEAL)
 
 
 ## 临时提示（到不了的原因）占用战况条；空串时回到最近一条战斗记录。
@@ -261,15 +319,22 @@ func show_hint(text: String) -> void:
 	if shown.is_empty() and state != null:
 		shown = state.message
 	message.text = shown
-	message.visible = not shown.is_empty()
+	message.visible = (
+		not shown.is_empty()
+		and not (UiScale.mobile_layout and (signals.toast.visible or ship_card.open))
+	)
 	TextFit.refresh(message)
 
 
 ## 常驻位置不随行数、消息显隐变化；原位子面板只在展开时另占空间。
 func focus_keepouts(targeting: bool = false) -> Array[Rect2]:
-	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
+	if inspecting:
+		return visible_keepouts()
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport().get_visible_rect().size)
 	var k: float = _k()
 	var right: float = safe.end.x - (1920.0 - COMMAND.position.x) * k
+	if UiScale.mobile_layout and command_panel.visible:
+		right = minf(right, command_panel.position.x)
 	for panel: Control in [orders.panel, items.panel]:
 		if panel.is_visible_in_tree():
 			right = minf(right, panel.get_global_rect().position.x)
@@ -279,7 +344,7 @@ func focus_keepouts(targeting: bool = false) -> Array[Rect2]:
 		Rect2(safe.position, Vector2(safe.size.x, top - safe.position.y)),
 		Rect2(right, safe.position.y, safe.end.x - right, safe.size.y),
 		own,
-		compass_box(own, k),
+		minimap.get_global_rect(),
 		enemy_panel.get_global_rect()
 	]
 	if targeting or hint_strip.visible:
@@ -293,7 +358,7 @@ func visible_keepouts(include_target: bool = true) -> Array[Rect2]:
 	for panel: Control in _panels():
 		if panel.is_visible_in_tree() and (include_target or panel != target_card):
 			result.append(panel.get_global_rect())
-	result.append(compass_box(own_panel.get_global_rect(), _k()))
+
 	for strip: Control in [message, hint_strip]:
 		if strip.visible:
 			result.append(strip.get_global_rect())
@@ -302,11 +367,15 @@ func visible_keepouts(include_target: bool = true) -> Array[Rect2]:
 
 ## 目标卡跟着选船避让。布局给出的右下原位优先，其次试指令栏左侧、己方舰栏上方。
 func place_target(ships: Array[Rect2]) -> void:
-	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport().get_visible_rect().size)
+	if UiScale.mobile_layout:
+		safe = _inner(safe)
 	var obstacles: Array[Rect2] = visible_keepouts(false)
+	if UiScale.mobile_layout and hook_badge.visible:
+		obstacles.append(hook_badge.get_global_rect())
 	obstacles.append_array(ships)
 	# 两船相距远、放大后的整卡放不下时，逐档收紧卡内排版，最多退回标准尺寸。
-	var k: float = _k()
+	var k: float = _card_scale(safe, _k()) if UiScale.mobile_layout else _k()
 	var minimum: float = k / maxf(UiScale.user_factor, 1.0)
 	while not target_card.place_clear(safe, obstacles, GAP * k):
 		if k <= minimum:
@@ -317,12 +386,15 @@ func place_target(ships: Array[Rect2]) -> void:
 
 ## 方位箭头要避开的区域：舰栏和指令框没显示时也留出来；指令框按行数变高，留到敌舰框上方。箭头不随菜单开合跳动。
 func arrow_keepouts() -> Array[Rect2]:
+	if inspecting:
+		return visible_keepouts()
 	var result: Array[Rect2] = []
 	for control: Control in _panels():
 		result.append(control.get_global_rect())
-	var column: Rect2 = command_panel.get_global_rect()
-	column.end.y = enemy_panel.get_global_rect().position.y
-	result.append(column)
+	if _mobile_grid() == null:
+		var column: Rect2 = command_panel.get_global_rect()
+		column.end.y = enemy_panel.get_global_rect().position.y
+		result.append(column)
 	if message.visible:
 		result.append(message.get_global_rect())
 	return result
@@ -331,6 +403,8 @@ func arrow_keepouts() -> Array[Rect2]:
 func _panels() -> Array[Control]:
 	return [
 		top_bar,
+		minimap,
+		home,
 		command_panel,
 		own_panel,
 		enemy_panel,
@@ -347,26 +421,13 @@ func _apply_art() -> void:
 		return
 	top_bar.set_art(art)
 	var k: float = _k()
-	var frame: StyleBox = UiSkin.box(art, &"hd2d.battle_menu.frame")
-	frame.set_content_margin(SIDE_LEFT, ROW_INSET * k)
-	frame.set_content_margin(SIDE_RIGHT, ROW_INSET * k)
-	frame.set_content_margin(SIDE_TOP, TITLE_TOP * k)
-	frame.set_content_margin(SIDE_BOTTOM, (LIST_BOTTOM + ROW_GAP) * k)
-	command_panel.add_theme_stylebox_override(&"panel", frame)
-	var column: Control = command_title.get_parent()
-	var title_gap: float = LIST_TOP - TITLE_TOP - TITLE_HEIGHT
-	column.add_theme_constant_override(&"separation", roundi(title_gap * k))
-	var plaque: StyleBox = UiSkin.box(art, &"hd2d.battle_menu.title")
-	for side: int in 4:
-		plaque.set_content_margin(side, 0.0)
+	_style_command_frame(k)
+	var plaque := HdBattleSkin.plaque(art)
 	command_title.add_theme_stylebox_override(&"normal", plaque)
 	command_title.add_theme_font_override(&"font", UiSkinHd.font(true))
-	command_title.add_theme_font_size_override(&"font_size", ceili(TITLE_TEXT * k))
-	command_title.add_theme_color_override(&"font_color", TEXT_SELECTED)
+	command_title.add_theme_color_override(&"font_color", ParchmentSkin.INK)
 	command_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	command_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_row_box = UiSkin.box(art, &"hd2d.battle_menu.row")
-	_select_box = UiSkin.box(art, &"hd2d.battle_menu.select")
 	var captions: Array[String] = []
 	for key: String in HdCombatUnitPanel.ROWS:
 		captions.append(label(TextRef.ui(key)))
@@ -385,44 +446,220 @@ func _apply_art() -> void:
 	fleet_list.set_art(art, k)
 
 
+func _style_command_frame(k: float) -> void:
+	_command_k = k
+	var frame: StyleBox = HdBattleSkin.frame(k)
+	frame.set_content_margin(SIDE_LEFT, ROW_INSET * k)
+	frame.set_content_margin(SIDE_RIGHT, ROW_INSET * k)
+	frame.set_content_margin(SIDE_TOP, TITLE_TOP * k)
+	frame.set_content_margin(SIDE_BOTTOM, (LIST_BOTTOM + ROW_GAP) * k)
+	command_panel.add_theme_stylebox_override(&"panel", frame)
+	var column: Control = command_title.get_parent()
+	var title_gap: float = LIST_TOP - TITLE_TOP - TITLE_HEIGHT
+	column.add_theme_constant_override(&"separation", roundi(title_gap * k))
+	command_title.add_theme_font_size_override(&"font_size", ceili(TITLE_TEXT * k))
+
+
 func _layout() -> void:
 	if not is_inside_tree():
 		return
 	var k: float = _k()
-	var safe: Rect2 = DisplayLayout.safe_rect(get_viewport().get_visible_rect().size)
+	var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport().get_visible_rect().size)
 	top_bar.position = safe.position
 	# 右上角留给偏好齿轮（与其他画面同一位置）。
-	top_bar.size = Vector2(safe.size.x - PreferenceGear.slot_width(), TOP_BAR.size.y * k)
+	var bar_size := Vector2(safe.size.x - PreferenceGear.slot_width(), TOP_BAR.size.y * k)
+	if UiScale.mobile_layout:
+		# 顶栏两端与下方舰栏共用边线，右上留出齿轮热区。
+		var inset := Vector2(ceilf(safe.size.x * MOBILE_EDGE), UiScale.px(8))
+		var row := PreferenceGear.header(safe, inset, maxf(bar_size.y, 22 * UiScale.device_factor))
+		top_bar.position = row.position
+		bar_size = row.size
+		if top_bar.size != bar_size:
+			# 降档时 Label 本帧还保留旧字号的最小尺寸，等主题通知完成再贴齐右缘。
+			top_bar._arrange.call_deferred()
+	top_bar.size = bar_size
 	_place(message, MESSAGE)
+	if UiScale.mobile_layout:
+		message.position.y = maxf(top_bar.get_rect().end.y + ceilf(8 * k), _inner(safe).position.y)
 	message.begin_bulk_theme_override()
 	message.add_theme_font_override(&"font", UiSkinHd.serif(true))
-	message.add_theme_stylebox_override(&"normal", UiSkinHd.parchment_strip(k))
+	message.add_theme_stylebox_override(&"normal", HdBattleSkin.report(k))
+	message.add_theme_color_override(&"font_color", UiSkinHd.CREAM)
 	var message_size: int = ceili(UiSkinHd.MENU_SIZE * 1.5 * k)
 	message.add_theme_font_size_override(&"font_size", message_size)
 	message.end_bulk_theme_override()
 	_fit_message(safe, k, message_size)
 	_place(command_panel, COMMAND)
 	command_panel.position.y = right_top(safe, k)
-	_place(enemy_panel, ENEMY)
-	# 指令框底边要停在敌舰框上方 GAP 处：放不下时先缩行距（不低于 MIN_ROW）。
-	var limit: float = enemy_panel.position.y - GAP * k
-	var chrome: float = (LIST_TOP + LIST_BOTTOM) * k
-	var pitch: float = ROW * k
-	if not buttons.is_empty():
-		# 向下取整：按钮最小高按整像素算，小数行距累计会多出 1 像素。
-		var room: float = limit - command_panel.position.y - chrome
-		pitch = floorf(clampf(room / buttons.size(), MIN_ROW * k, ROW * k))
-	_fit_title(k)
-	_fit_rows(pitch, k)
-	# 行排好后再定宽：_place 时按钮的最小宽还含长名字，面板会被撑宽。
-	var height: float = chrome + buttons.size() * pitch
-	command_panel.size = Vector2(COMMAND.size.x * k, height)
+	var inner: Rect2 = _inner(safe)
+	var card_k: float = _card_scale(inner, k) if UiScale.mobile_layout else k
 	for panel: HdCombatUnitPanel in [own_panel, enemy_panel]:
-		panel.fit(k)
-	_place(own_panel, OWN)
-	_place(enemy_panel, ENEMY)
-	_fit_target(k)
-	hint_strip.fit(safe, k)
+		panel.fit(card_k)
+	if UiScale.mobile_layout:
+		# 舰栏对齐两侧，在中间给选船提示留出独立空间。按实际最小高度对齐底边。
+		var side: Vector2 = OWN.size * card_k
+		side.x = floorf(minf(inner.size.x * 0.335, maxf(side.x, 162 * UiScale.device_factor)))
+		own_panel.size = side
+		enemy_panel.size = side
+		own_panel.position = Vector2(inner.position.x, inner.end.y - own_panel.size.y)
+		enemy_panel.position = inner.end - enemy_panel.size
+		command_panel.position.y = maxf(
+			command_panel.position.y, message.get_rect().end.y + ceilf(8 * k)
+		)
+	else:
+		_place(own_panel, OWN)
+		_place(enemy_panel, ENEMY)
+	_layout_commands(safe, k)
+	_fit_map()
+	if UiScale.mobile_layout:
+		_orders_changed()
+		if orders.open:
+			orders._layout()
+			_fit_compact_report()
+		if signals.open or signals.toast.visible:
+			signals._layout()
+		if items.open:
+			items._layout()
+		if fleet_list.open:
+			fleet_list._layout()
+		if ship_card.open:
+			ship_card.fit_mobile()
+		if retreat.asking or retreat.banner.visible:
+			retreat.fit_mobile()
+	else:
+		fleet_list.set_art(art, k)
+		if fleet_list.open:
+			fleet_list._layout()
+	_fit_target(card_k)
+	if UiScale.mobile_layout:
+		var gap: float = ceilf(GAP * card_k)
+		var left: float = ceilf(own_panel.get_rect().end.x + gap)
+		var right: float = floorf(enemy_panel.position.x - gap)
+		hint_strip.fit_between(left, right, inner.end.y, card_k)
+	else:
+		hint_strip.fit(safe, k)
+
+
+static func _inner(safe: Rect2) -> Rect2:
+	var pad: Vector2 = (safe.size * MOBILE_EDGE).ceil()
+	return Rect2(safe.position + pad, safe.size - pad * 2)
+
+
+static func _card_scale(inner: Rect2, k: float) -> float:
+	var limit: float = minf(inner.size.x * 0.33 / OWN.size.x, inner.size.y / 1240.0)
+	return minf(limit, maxf(k, UiScale.device_factor * 0.40))
+
+
+## 命令容器在构造时选定，切换版式后原有的单列容器仍可能收到重排通知。
+func _mobile_grid() -> GridContainer:
+	return command_list as GridContainer if UiScale.mobile_layout else null
+
+
+## 指令栏上让齿轮、下让敌舰卡。先按宽度求最少行数，再给每行保留触控高度。
+func _layout_commands(safe: Rect2, k: float) -> void:
+	command_dock = Rect2()
+	var grid := _mobile_grid()
+	# 移动、转向和选船沿用主指令热区。攻击时目标卡和战利品选格有各自的避让规则。
+	var reserve := (
+		grid != null
+		and UiScale.is_tablet()
+		and state != null
+		and not state.spoils
+		and not state.pick_attacking
+		and (
+			buttons.size() == 8
+			or state.menu == null
+			or (buttons.size() <= 4 and state.menu.id in MENU_TITLES)
+		)
+	)
+	var count: int = 8 if reserve else buttons.size()
+	var compact_main := grid != null and UiScale.is_compact() and count == 8
+	command_title.visible = not compact_main
+	var available: float = enemy_panel.position.y - GAP * k - command_panel.position.y
+	var frame: float = LIST_TOP + LIST_BOTTOM
+	var pitch: float = ROW * k
+	var width: float = COMMAND.size.x * k
+	var rows: int = count
+	var menu_k: float = k
+	if count > 0 and grid != null:
+		var limit: float = _inner(safe).size.x
+		var dpi: float = UiScale.device_factor
+		var target: float = touch_action_size().y
+		# 用完整行高计算容量。先换列，再缩框体，避免行距取整吃掉触点的最后一像素。
+		menu_k = minf(maxf(k, 0.42 * dpi), safe.size.y / 1120.0)
+		var gap: int = roundi(ROW_GAP * menu_k)
+		var room: float = floorf(available - frame * menu_k - 3)
+		var capacity: int = maxi(1, floori(room / (maxf(target, 60 * menu_k) + gap)))
+		var columns: int = ceili(float(count) / capacity)
+		# 主指令固定成完整矩形，常用的移动和攻击保持在首行。
+		if count == 8:
+			columns = 4 if compact_main or capacity < 4 else 2
+		rows = ceili(float(count) / columns)
+		columns = ceili(float(count) / rows)
+		pitch = maxf(target + gap, minf(floorf(room / rows), ceilf(ROW * menu_k)))
+		grid.columns = columns
+		var cell := maxf(
+			touch_action_size(pitch - gap).x, (COMMAND.size.x - ROW_INSET * 2) * menu_k
+		)
+		if compact_main:
+			# 两字命令不套用长按钮比例。四列共用一块底板，省去重复的「指令」铭牌。
+			cell = maxf(target, ceilf(56 * dpi))
+			pitch = target + gap
+			frame = TITLE_TOP + LIST_BOTTOM + ROW_GAP
+		var border := ceilf(ROW_INSET * menu_k) * 2 + gap * (columns - 1)
+		width = minf(limit, ceilf(cell) * columns + border)
+	elif count > 0:
+		# 已建好的移动网格切回桌面时也恢复单列。
+		var desktop_grid := command_list as GridContainer
+		if desktop_grid != null:
+			desktop_grid.columns = 1
+		pitch = floorf(clampf((available - frame * k) / count, MIN_ROW * k, ROW * k))
+	if art != null and not is_equal_approx(_command_k, menu_k):
+		_style_command_frame(menu_k)
+	_fit_title(menu_k)
+	_fit_rows(pitch, menu_k)
+	# 标题间距、网格行距分别取整。使用前面预留的像素，避免有按钮时最小高度比空菜单多一像素。
+	var frame_height := ceilf(frame * menu_k) + 2 if reserve else frame * menu_k
+	command_panel.size = Vector2(width, frame_height + rows * pitch)
+	if grid != null:
+		var room := _inner(safe)
+		if count == 8 and grid.columns == 2:
+			var column_width := maxf(command_panel.size.x, enemy_panel.size.x)
+			if column_width < room.size.x * 0.37:
+				command_panel.size.x = column_width
+				own_panel.size.x = column_width
+				enemy_panel.size.x = column_width
+				enemy_panel.position.x = room.end.x - column_width
+		command_panel.position.x = room.end.x - command_panel.size.x
+		if reserve and grid.columns == 2:
+			command_dock = Rect2(room.end - command_panel.size, command_panel.size)
+			if not buttons.is_empty() and buttons.size() <= rows:
+				grid.columns = 1
+				command_panel.size.y = frame_height + buttons.size() * pitch
+
+
+## 平板敌舰卡始终留在四行指令上方，短菜单只收起顶部空行，换页和返回都不移动舰卡。
+## 手机四列两行贴在舰卡上方，两侧读数保持原位。
+func _dock_main_commands() -> void:
+	if _mobile_grid() == null:
+		return
+	var gap := ceilf(GAP * _k())
+	if command_dock.has_area():
+		command_panel.position = command_dock.end - command_panel.size
+		enemy_panel.position.y = command_dock.position.y - gap - enemy_panel.size.y
+		return
+	if buttons.size() != 8:
+		return
+	var bottom := own_panel.get_rect().end.y
+	enemy_panel.position.y = bottom - enemy_panel.size.y
+	if not command_panel.visible:
+		return
+	var above := enemy_panel.position.y - gap - command_panel.size.y
+	if UiScale.is_compact() or command_panel.position.x < own_panel.get_rect().end.x + gap:
+		command_panel.position.y = minf(above, own_panel.position.y - gap - command_panel.size.y)
+	else:
+		command_panel.position.y = bottom - command_panel.size.y
+		enemy_panel.position.y = above
 
 
 func _fit_target(k: float) -> void:
@@ -430,6 +667,8 @@ func _fit_target(k: float) -> void:
 	target_card.size = Vector2(TARGET_WIDTH * k, 0)
 	target_card.reset_size()
 	target_card.size.x = TARGET_WIDTH * k
+	if UiScale.mobile_layout:
+		target_card.size.x = maxf(target_card.size.x, enemy_panel.size.x)
 	target_card.position = Vector2(
 		enemy_panel.get_rect().end.x - target_card.size.x,
 		enemy_panel.get_rect().end.y - target_card.size.y
@@ -440,13 +679,58 @@ func _fit_target(k: float) -> void:
 ## 安全区减两侧 GAP，设计位置放得下时不动（100% 画面不变）。文字放不下先缩字（不低于 16 像素），
 ## 再放不下才加省略号并挂完整提示，不再只裁不加省略号。
 func _fit_message(safe: Rect2, k: float, base: int) -> void:
+	if UiScale.mobile_layout:
+		var font: int = maxi(base, ceili(12 * UiScale.device_factor))
+		message.size = Vector2(
+			safe.size.x * MOBILE_REPORT_WIDTH, maxf(MESSAGE.size.y * k, ceilf(1.5 * font))
+		)
+		message.position.x = safe.get_center().x - message.size.x * 0.5
+		TextFit.apply(message, TextFit.Mode.SHRINK, ceili(12 * UiScale.device_factor), font)
+		return
 	HdCombatHud.center_if_spills(message, safe, GAP * k)
 	TextFit.apply(message, TextFit.Mode.SHRINK, TextFit.shrink_floor(base), base)
 
 
-## 风向标在屏幕上的矩形：我方舰栏 own 上方、左缘对齐（BattleWindVane.place_above 与信号面板避让同算）。
-static func compass_box(own: Rect2, k: float) -> Rect2:
-	return Rect2(own.position.x, own.position.y - (GAP + COMPASS) * k, COMPASS * k, COMPASS * k)
+## 低矮手机扣除手势区后，四个热区加铭牌可能高于战报下方净空。
+## 纵向间距不足时将战报放在命令框左侧，关闭后恢复居中，保留按钮和底部留白。
+func _fit_compact_report() -> void:
+	if not UiScale.mobile_layout or not UiScale.is_compact() or not is_inside_tree():
+		return
+	var safe := DisplayLayout.control_safe_rect(get_viewport().get_visible_rect().size)
+	var gap := ceilf(8 * _k())
+	var width := safe.size.x * MOBILE_REPORT_WIDTH
+	var center := safe.get_center().x
+	if (
+		orders.open
+		and orders.panel.position.y - orders.title.size.y * 0.3 < message.get_rect().end.y + gap
+	):
+		var left := _inner(safe).position.x
+		var right := orders.panel.position.x - gap
+		if right > left:
+			width = minf(width, right - left)
+			center = minf(center, right - width * 0.5)
+	message.size.x = width
+	message.position.x = center - message.size.x * 0.5
+
+
+func _fit_map() -> void:
+	if not is_inside_tree():
+		return
+	minimap.visible = not retreat.banner.visible and not (state != null and state.spoils)
+	var k := _k()
+	var x := own_panel.position.x
+	var top := top_bar.get_rect().end.y + ceilf(GAP * k)
+	var width := message.position.x - x - GAP * k
+	if width < 170 * k:
+		top = message.get_rect().end.y + GAP * k
+		width = own_panel.size.x
+	minimap.fit(Vector2(x, top), Vector2(width, own_panel.position.y - top - GAP * k), k)
+	home.fit(hint_strip.device)
+
+
+func _toggle_inspection() -> void:
+	if inspect_requested.is_valid() and not paused:
+		inspect_requested.call()
 
 
 ## 右侧面板（指令框及原位的命令、道具面板）的顶边：设计值 96，且在右上角齿轮下方至少留 GAP
@@ -474,6 +758,9 @@ func _fit_title(k: float) -> void:
 	if state != null and state.spoils:
 		title = SPOILS_TITLES.get(id, title)
 	command_title.text = label(TextRef.ui(title))
+	if UiScale.mobile_layout:
+		var px: int = ceili(maxf(TITLE_TEXT * k, 12 * UiScale.device_factor))
+		command_title.add_theme_font_size_override(&"font_size", px)
 	var size: int = command_title.get_theme_font_size(&"font_size")
 	var width: float = UiSkinHd.font(true).get_string_size(command_title.text, 0, -1, size).x
 	command_title.custom_minimum_size = Vector2(
@@ -487,17 +774,26 @@ func _fit_rows(pitch: float, k: float) -> void:
 		return
 	var gap: int = roundi(ROW_GAP * k)
 	var height: float = pitch - gap
-	command_list.add_theme_constant_override(&"separation", gap)
+	if command_list is GridContainer:
+		command_list.add_theme_constant_override(&"v_separation", gap)
+		command_list.add_theme_constant_override(&"h_separation", gap)
+	else:
+		command_list.add_theme_constant_override(&"separation", gap)
 	var least: int = ceili(MIN_TEXT * k)
+	if UiScale.mobile_layout:
+		least = maxi(least, ceili(12 * UiScale.device_factor))
 	var font_size: int = maxi(mini(ceili(TEXT * k), floori(height * 0.6)), least)
 	while font_size > least and not _rows_fit(font_size, k):
 		font_size -= 1
 	var wide: FontVariation = FontVariation.new()
 	wide.base_font = UiSkinHd.font(true)
 	wide.spacing_glyph = roundi(WIDE_GAP * k)
-	var styles: Dictionary[StringName, StyleBox] = _row_styles(ROW_EDGE * k, ROW_EDGE * k)
-	for button: Button in buttons:
+	var styles := HdBattleSkin.rows(art, k, ROW_EDGE * k)
+	for index: int in buttons.size():
+		var button := buttons[index]
 		button.custom_minimum_size.y = height
+		if command_list is GridContainer:
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.clip_text = true
 		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -507,18 +803,36 @@ func _fit_rows(pitch: float, k: float) -> void:
 			&"font", wide if button.text.length() <= 2 else UiSkinHd.font(true)
 		)
 		button.add_theme_font_size_override(&"font_size", font_size)
-		button.add_theme_color_override(&"font_color", TEXT_COLOR)
-		button.add_theme_color_override(&"font_disabled_color", TEXT_DISABLED)
-		for state_color: StringName in [
-			&"font_focus_color",
-			&"font_hover_color",
-			&"font_pressed_color",
-			&"font_hover_pressed_color"
-		]:
-			button.add_theme_color_override(state_color, TEXT_SELECTED)
-		for part: StringName in styles:
-			button.add_theme_stylebox_override(part, styles[part])
+		HdBattleSkin.dress(button, styles)
+		if UiScale.mobile_layout and art != null:
+			var action := _menu.options[index].action
+			if action in [&"commit", &"pick", &"cancel", &"leave"]:
+				var primary := action in [&"commit", &"pick"]
+				HdBattleSkin.action(button, art, primary, k)
+				button.clip_text = true
+				button.add_theme_font_size_override(&"font_size", font_size)
+		if UiScale.is_compact() and not command_title.visible:
+			inset_touch_skin(button)
 		button.end_bulk_theme_override()
+
+
+## 手机只收进按钮底纹，保留整块 Control 供触摸和手柄聚焦。仅处理本轮新建的局部样式。
+static func inset_touch_skin(button: Button) -> void:
+	var inset := roundf(3 * UiScale.device_factor)
+	for part: StringName in [
+		&"normal", &"hover", &"pressed", &"hover_pressed", &"focus", &"disabled"
+	]:
+		if not button.has_theme_stylebox_override(part):
+			continue
+		var box := button.get_theme_stylebox(part)
+		if box is StyleBoxTexture:
+			var texture := box as StyleBoxTexture
+			texture.set_expand_margin(SIDE_TOP, -inset)
+			texture.set_expand_margin(SIDE_BOTTOM, -inset)
+		elif box is StyleBoxFlat:
+			var mark := box as StyleBoxFlat
+			mark.set_expand_margin(SIDE_TOP, -inset)
+			mark.set_expand_margin(SIDE_BOTTOM, -inset)
 
 
 func _rows_fit(font_size: int, k: float) -> bool:
@@ -527,24 +841,6 @@ func _rows_fit(font_size: int, k: float) -> bool:
 		if UiSkinHd.font(true).get_string_size(button.text, 0, -1, font_size).x > width:
 			return false
 	return true
-
-
-## 未选中和禁用是行底，悬停、按下和焦点是选中铭牌；各状态内容边距相同，选中时字不跳。
-func _row_styles(left: float, right: float) -> Dictionary[StringName, StyleBox]:
-	var styles: Dictionary[StringName, StyleBox] = {}
-	if _row_box == null or _select_box == null:
-		return styles
-	for part: StringName in [
-		&"normal", &"disabled", &"hover", &"pressed", &"hover_pressed", &"focus"
-	]:
-		var source: StyleBox = _row_box if part in [&"normal", &"disabled"] else _select_box
-		var box: StyleBox = source.duplicate() as StyleBox
-		box.set_content_margin(SIDE_LEFT, left)
-		box.set_content_margin(SIDE_RIGHT, right)
-		box.set_content_margin(SIDE_TOP, 0.0)
-		box.set_content_margin(SIDE_BOTTOM, 0.0)
-		styles[part] = box
-	return styles
 
 
 ## 海战指令不放图标（用户 2026-11-06：和其他地方的风格不一致），禁用靠字色区分。
@@ -571,35 +867,116 @@ func _close_held() -> void:
 		fleet_list.back()
 
 
-## RC-354：指令根层不可取消（没有上一层），右键或取消键只发拒绝音，与标题画面一致。
 func _unhandled_input(event: InputEvent) -> void:
 	_flush_pending()
-	if _refuses_cancel(event):
-		get_viewport().set_input_as_handled()
-		ui_sound.emit(&"reject")
-		return
-	super(event)
+	if not inspecting and not ship_card.open:
+		super(event)
 
 
 func _input(event: InputEvent) -> void:
-	# RC-446：先交付视图本帧待交的内容；_input 早于按钮的 GUI 输入，点击、按键处理的都是最新菜单。
 	_flush_pending()
-	# 右键落在指令面板上会被面板吞掉、到不了 _unhandled_input，所以鼠标也在这里先拦。
-	if event is InputEventMouseButton and _refuses_cancel(event):
-		get_viewport().set_input_as_handled()
-		ui_sound.emit(&"reject")
+	if paused:
 		return
-	if not event is InputEventMouse and _refuses_cancel(event):
-		ui_sound.emit(&"reject")
+	if UiScale.mobile_layout and _scroll_input(event):
+		get_viewport().set_input_as_handled()
+		return
+	if ship_card.open:
+		return
+	if _waiting and _menu != null and GameInputActions.pressed(event, &"app_cancel", false):
+		# GUI 会吞掉面板上的右键。根层只切换观察，选格、转向等子层仍交回流程。
+		get_viewport().set_input_as_handled()
+		if _menu.cancellable:
+			_emit(&"cancel", 0)
+		elif _menu.id == &"combat.command":
+			_toggle_inspection()
+		return
+	if inspecting:
+		if (
+			event is InputEventKey
+			or event is InputEventJoypadButton
+			or event is InputEventJoypadMotion
+		):
+			get_viewport().set_input_as_handled()
+		return
 	super(event)
+
+
+## 行按钮会截住模拟鼠标的拖动。只在可滚动的区域内认领原始触点，轻点仍交给按钮。
+func _scroll_input(event: InputEvent) -> bool:
+	if _finger >= 0 and not _list_active():
+		_end_drag()
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.index == _finger and (not touch.pressed or touch.canceled):
+			var consumed := _dragging
+			_end_drag()
+			return consumed
+		_begin_drag(touch)
+		return false
+	if not event is InputEventScreenDrag or _finger < 0:
+		return false
+	var drag := event as InputEventScreenDrag
+	if drag.index != _finger:
+		return false
+	var distance := _origin - drag.position
+	var amount := distance.y if items.open else distance.x
+	if not _dragging:
+		if absf(amount) <= _drag_list.scroll_deadzone:
+			return false
+		_dragging = true
+		_drag_list.propagate_notification(Control.NOTIFICATION_SCROLL_BEGIN)
+	if items.open:
+		_drag_list.scroll_vertical = _offset + roundi(amount)
+	else:
+		_drag_list.scroll_horizontal = _offset + roundi(amount)
+	return true
+
+
+func _begin_drag(touch: InputEventScreenTouch) -> void:
+	if paused or not touch.pressed or touch.canceled or _finger >= 0:
+		return
+	var list := items.scroll if items.open else fleet_list._scroll
+	if list == null or not list.is_visible_in_tree():
+		return
+	if not list.get_global_rect().has_point(touch.position):
+		return
+	var bar: ScrollBar = list.get_v_scroll_bar() if items.open else list.get_h_scroll_bar()
+	if bar.max_value > bar.page + 1:
+		_drag_list = list
+		_finger = touch.index
+		_origin = touch.position
+		_offset = roundi(bar.value)
+
+
+func _list_active() -> bool:
+	return (
+		not paused
+		and is_instance_valid(_drag_list)
+		and _drag_list.is_visible_in_tree()
+		and (
+			(items.open and _drag_list == items.scroll)
+			or (fleet_list.open and _drag_list == fleet_list._scroll)
+		)
+	)
+
+
+func _end_drag() -> void:
+	if _dragging and is_instance_valid(_drag_list):
+		_drag_list.propagate_notification(Control.NOTIFICATION_SCROLL_END)
+		if _drag_list == items.scroll:
+			items._align_rows()
+		elif _drag_list == fleet_list._scroll:
+			fleet_list._align_cards()
+	_finger = -1
+	_dragging = false
+	_drag_list = null
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_end_drag()
 
 
 func _flush_pending() -> void:
 	if flush_pending.is_valid():
 		flush_pending.call()
-
-
-func _refuses_cancel(event: InputEvent) -> bool:
-	if not _waiting or paused or _menu == null or _menu.cancellable:
-		return false
-	return GameInputActions.pressed(event, &"app_cancel", false)

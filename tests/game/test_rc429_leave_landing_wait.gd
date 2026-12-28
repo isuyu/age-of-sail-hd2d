@@ -64,6 +64,8 @@ func test_direction_key_leaves_landing_wait() -> void:
 		return
 	var direction: int = _open_direction(main)
 	assert_gte(direction, 0, "船旁有能开的方向")
+	# 在第一步前恢复漂航，避免等到步间已经跳过计时才重新开启。
+	main.presentation.view.set("idle_steps", true)
 	for step: int in 3:
 		await _press(SEA_KEYS[direction])
 		await _until(func() -> bool: return _moved(main))

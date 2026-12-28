@@ -14,7 +14,8 @@
 - 不带 --execute 时只做本机、无副作用的部分：校验、布置 DMG 暂存目录、生成背景图、打印 Windows 一侧的步骤。
 - Windows 安装程序：Inno Setup 7.1（ISCC）只在 Windows 服务器上跑。tar 上传 dist/windows、.iss 与图标 →
   ssh 调 ISCC → scp 取回。服务器作业遵守“每线同时 1 个”。
-- 免安装 zip：dist/windows 原样打包（含 how-to-open 与 MANIFEST），顶层一个 NewKoukai2-<版本> 文件夹；
+- 免安装 zip 和安装程序：给 dist/windows 加入存档工具并更新随包 MANIFEST，输入目录只读。
+  免安装 zip 顶层一个 NewKoukai2-<版本> 文件夹；
   art.pck、audio.pck 不压缩（压不动），其余 deflate。
 - DMG：系统自带 hdiutil；窗口版式用 osascript 控制访达。首次控制访达时系统会弹“允许”授权，要用户本人在本机点，
   所以不带 --finder-ok 时脚本在这一步之前停下（主导 12-09：到这一步先停下告诉主导）。
@@ -58,6 +59,8 @@ APPLICATIONS_LINK = "应用程序"
 APP_NAME = "大航海时代Ⅱ RE.app"
 SOURCE_APP = "NewKoukai2.app"
 WIN_FILES = ["NewKoukai2.exe", "NewKoukai2.pck", "art.pck", "audio.pck"]
+SAVE_TOOL = "大航海2RE-存档备份与还原.cmd"
+SAVE_SOURCE = HERE / "installer" / "save_tool.cmd"
 WIN_TEXTS = [
     "README.txt",
     "README.zh_hant.txt",
@@ -89,7 +92,7 @@ BACKGROUND_ART = "content/art/shared/title/1920/menu.webp"
 LINE_DRAG = "把游戏拖到“应用程序”文件夹即可安装"
 
 # Windows 服务器（ssh 别名 win，与 rgut 相同）。
-REMOTE_ROOT = "D:/nk2-run/installer"
+REMOTE_ROOT = "installer"
 ISCC_CANDIDATES = [
     "C:/Program Files/Inno Setup 7/ISCC.exe",
     "C:/Program Files (x86)/Inno Setup 7/ISCC.exe",
@@ -192,11 +195,35 @@ def versions_from(dist: Path) -> tuple[str, str]:
     return pairs.pop()
 
 
-# ---------- 免安装 zip ----------
+# ---------- Windows 随包工具与免安装 zip ----------
+
+
+def windows_extras(plan: Plan) -> dict[str, Path]:
+    """两种分发件共用同一份 CRLF 脚本和清单。上传路径只用 ASCII，中文名在出包时指定。"""
+    stage = plan.work / "windows"
+    stage.mkdir(parents=True, exist_ok=True)
+    tool = stage / SAVE_SOURCE.name
+    tool.write_bytes(
+        SAVE_SOURCE.read_text(encoding="utf-8").replace("\n", "\r\n").encode()
+    )
+    head, rows = read_manifest(plan.dist / "windows")
+    rows = [row for row in rows if row[2] != SAVE_TOOL]
+    rows.append((tool.stat().st_size, sha256_file(tool), SAVE_TOOL))
+    lines = [
+        *(f"{key}: {value}" for key, value in head.items()),
+        "",
+        "大小（字节）  SHA256  路径",
+        *(f"{size:>12}  {digest}  {name}" for size, digest, name in rows),
+        f"合计 {len(rows)} 个文件，{sum(row[0] for row in rows)} 字节",
+    ]
+    manifest = stage / "MANIFEST.txt"
+    manifest.write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8-sig"))
+    return {SAVE_TOOL: tool, manifest.name: manifest}
 
 
 def build_zip(plan: Plan) -> Path:
     source = plan.dist / "windows"
+    extras = windows_extras(plan)
     target = plan.target("zip")
     top = f"NewKoukai2-{plan.version}"
     partial = target.with_suffix(".zip.part")
@@ -205,6 +232,8 @@ def build_zip(plan: Plan) -> Path:
             if path.is_dir() or path.name.startswith("._") or path.name == ".DS_Store":
                 continue
             relative = path.relative_to(source).as_posix()
+            if relative in extras:
+                continue
             method = (
                 zipfile.ZIP_STORED
                 if path.name in ZIP_STORED_NAMES
@@ -213,6 +242,8 @@ def build_zip(plan: Plan) -> Path:
             archive.write(
                 path, f"{top}/{relative}", compress_type=method, compresslevel=6
             )
+        for name, path in extras.items():
+            archive.write(path, f"{top}/{name}", compress_type=zipfile.ZIP_DEFLATED)
     partial.replace(target)
     write_sha(target)
     print(f"ZIP_OK {target}")
@@ -697,6 +728,8 @@ def windows_commands(plan: Plan, iscc: str) -> list[list[str]]:
         [
             "scp",
             str(ISS),
+            str(plan.work / "windows" / SAVE_SOURCE.name),
+            str(plan.work / "windows" / "MANIFEST.txt"),
             str(plan.repo / "game/ui/icon/app_icon.ico"),
             f"win:{remote}/",
         ],
@@ -718,6 +751,7 @@ def find_iscc() -> str | None:
 
 
 def build_setup(plan: Plan, iscc: str | None) -> Path:
+    windows_extras(plan)
     iscc = iscc or find_iscc()
     if iscc is None:
         sys.exit("服务器上没有 Inno Setup 7（C:/Program Files/Inno Setup 7/ISCC.exe）")

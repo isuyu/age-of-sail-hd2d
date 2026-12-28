@@ -21,12 +21,24 @@ func test_sea_entry_shows_loading_before_stage_then_hides() -> void:
 	)
 	var view: Hd2dSeaView = main.interaction.sea_view as Hd2dSeaView
 	assert_not_null(view)
+	assert_true(view.controls.paused, "舞台加载当帧已锁海面输入")
+	var warm_frames: int = 0
 	for frame: int in GameMain.LOADING_FRAME_CAP:
 		await get_tree().process_frame
+		if Hd2dSeaPipelinePrewarm.pending(view):
+			warm_frames += 1
+			assert_true(main._curtain.visible)
+			assert_true(view.cover.visible)
 		if not main.presentation.loading.visible:
 			break
+	if Hd2dStage.is_mobile_renderer() and DisplayServer.get_name() != "headless":
+		assert_gt(warm_frames, 0)
+		assert_true(view.ground.shoal.is_warmed(true))
+	assert_false(view.stage.camera().has_node("SeaWarmRig"))
+	assert_false(view.has_meta(Hd2dSeaPipelinePrewarm.META))
 	assert_false(main._curtain.visible, "舞台就绪后收起")
 	assert_false(main.presentation.loading.visible)
+	assert_false(view.controls.paused, "双层遮罩撤下才放开输入")
 	assert_false(view.is_building(), "收起时海面载入遮罩已揭")
 
 
@@ -128,3 +140,43 @@ func test_sea_entry_draws_several_frames_and_stops() -> void:
 	session.ctx.events.emit(&"app.phase_changed", {"phase": GameFlow.Phase.SEA})
 	assert_gt(LoadingPulse.frames, 2, "搭舞台期间补画了几帧")
 	assert_false(LoadingPulse.active(), "搭完就停")
+
+
+func test_quick_ring_freezes_time_until_closed() -> void:
+	if not ready_to_walk():
+		return
+	var clock := ManualSeaClock.new()
+	var port: PortDef = data.port(0)
+	var fleet: Fleet = session.ctx.state.player_fleet()
+	fleet.world_x = port.world_x
+	fleet.world_y = port.world_y
+	session.ctx.state.world.current_port_id = -1
+	session.ctx.state.settings.sea_delay = 5
+	main.switch_stage(GameFlow.Phase.SEA)
+	var view: Hd2dSeaView = main.presentation.view as Hd2dSeaView
+	view.clock = clock
+	while view.is_building():
+		await get_tree().process_frame
+	var ring: HdQuickRing = main.sea_quick.ring
+	var probe: Array[SeaCommand] = []
+	var wait: Callable = func() -> void: probe.append(await view.request_input())
+	wait.call()
+	view.on_menu_toggled(true)
+	view.on_menu_toggled(false)
+	assert_gt(clock.pending(), 0)
+	ring.show()
+	assert_true(view.controls.movement_blocked)
+	assert_false(view.fleets.can_process())
+	clock.advance(120.0)
+	await wait_process_frames(4)
+	assert_true(ring.visible)
+	assert_true(probe.is_empty(), "开环即使超时也不走一步")
+	ring.close()
+	assert_false(view.controls.movement_blocked)
+	assert_true(view.fleets.can_process())
+	await wait_process_frames(5)
+	assert_eq(probe.size(), 1, "收环恢复航行")
+	for reason: String in ["far", "night", "docked"]:
+		assert_true(main.sea_quick.toast(TextRef.ui("sea.quick." + reason)))
+		assert_true(main.sea_quick._toast.visible, "失效指令显示短讯 " + reason)
+		await get_tree().process_frame

@@ -6,8 +6,6 @@ signal step_input_changed(kind: StringName)
 ## 每句正文与确认题在显示前发出（只读）；界面据此画附带的画面，如酒馆赌桌（CITY-8）。
 signal presenting(ref: TextRef)
 
-## 对白等居中卡收起的上限（卡停 1.8 秒，加弹入）。
-const HOLD_TEXT_MS: int = 2500
 ## 被袭三选期间像章的缩放（A2 海上帧 12）。
 const ECHO_MEDAL: float = 0.8
 
@@ -37,10 +35,9 @@ var settings_panel: PreferencesPanel
 var portraits: DialogPortraits
 ## func(ref: TextRef) -> bool：这句由界面就地提示（海上“从那无法登陆。”纸签），返回 true 就不进对白框。
 var toast: Callable
-## func() -> bool：为真时对白先等（道具店买卖居中卡还在，卖空后店主那句排在卡后，RC-401）。
-var hold_text: Callable
 ## func(id: StringName)：海上选格开始（MapPickSpec.id）与结束（空串），HUD 底边提示条用。
 var pick_cue: Callable
+var _number_cancellable: bool = true
 var _map_warned: bool = false
 ## RCW-0039：齿轮菜单确认“返回标题”后待交的逐步命令（return_title）。下一次城市、海上逐步输入
 ## 直接取走，不靠那一刻输入门正好开着（海上自动航行两步之间门是关着的）。
@@ -98,6 +95,9 @@ func choose(menu: MenuSpec) -> Choice:
 		_clear_page()
 	else:
 		echoed = _echo(menu)
+		if is_instance_valid(text_box) and text_box.speaking() and _story_dock():
+			ui.facility_view.fit_text(text_box)
+			await GameTextBox.Cells.until_last_sentence(text_box)
 		_linger_page()
 	_set_step_input(&"")
 	await _drain_combat()
@@ -154,6 +154,26 @@ func open_settings() -> Choice:
 	return _stamp_polled(Choice.cancel(), start)
 
 
+func _facility_decision(card: ConfirmCardSpec) -> bool:
+	return (
+		is_instance_valid(ui.facility_view)
+		and ui.facility_view.visible
+		and HdMenuLayout.art != null
+		and is_instance_valid(text_box)
+		and ui.facility_view.dialogue.can_pair(ui, card)
+	)
+
+
+func _prepare_decision(card: ConfirmCardSpec, question: TextRef) -> void:
+	var parts := GameTextBox.Cells.sentences(ui.label(card.ask if card.ask else question))
+	for i in parts.size() - 1:
+		_story_dock()
+		var preceding := FormattedText.new()
+		preceding.text = parts[i]
+		await text_box.present(preceding)
+	card.context["decision"] = parts[-1]
+
+
 func confirm(question: TextRef) -> Choice:
 	var relayed: Choice = await _relay(&"confirm", question)
 	if relayed != null:
@@ -179,7 +199,13 @@ func confirm(question: TextRef) -> Choice:
 	var card: ConfirmCardSpec = _take_card()
 	if card == null:
 		card = HdConfirmLayout.business_card(ui, question)
-	if card != null and card.layout == ConfirmCardSpec.LAYOUT_DEAL:
+	if _facility_decision(card):
+		_clear_page()
+		if card == null:
+			card = ConfirmCardSpec.question(question)
+			card.yes_blocked = not HdConfirmLayout.answer_allowed(question)
+		await _prepare_decision(card, question)
+	elif card != null and card.layout == ConfirmCardSpec.LAYOUT_DEAL:
 		# A3 船-05（定稿帧 23）：议价卡上不写问句，工匠的报价句（194/256）留在对白框里，作答后收起。
 		await append_text(question)
 	if card != null:
@@ -291,7 +317,13 @@ func set_prompt_panel(panel: InfoPanelSpec) -> void:
 	PromptPanel.open(ui, panel)
 
 
+func set_number_cancellable(value: bool) -> void:
+	_number_cancellable = value
+
+
 func input_number(prompt: TextRef, min_v: int, max_v: int) -> Choice:
+	var cancellable := _number_cancellable
+	_number_cancellable = true
 	var relayed: Choice = await _relay(&"number", prompt)
 	if relayed != null:
 		return relayed
@@ -311,7 +343,9 @@ func input_number(prompt: TextRef, min_v: int, max_v: int) -> Choice:
 		panel.spoken = ui.label(_appended).strip_edges() if _lingering and _appended != null else ""
 		_clear_page()
 	var result: Choice = (
-		await ui.choose(panel) if panel != null else await ui.input_number(prompt, min_v, max_v)
+		await ui.choose(panel)
+		if panel != null
+		else await ui.input_number(prompt, min_v, max_v, cancellable)
 	)
 	_close_lingering()
 	return _stamp(result, start)
@@ -334,22 +368,20 @@ func show_text(ref: TextRef) -> Choice:
 	_set_step_input(&"")
 	await _drain_combat()
 	_stop_travel()
-	# 等待放在计时之前：不计入原版菜单轮询的等待单位；最多等 HOLD_TEXT_MS，卡出不来也不卡住对白。
-	var until: int = Time.get_ticks_msec() + HOLD_TEXT_MS
-	while hold_text.is_valid() and hold_text.call() and ui.is_inside_tree():
-		if Time.get_ticks_msec() > until:
-			break
-		await ui.get_tree().process_frame
+	_story_dock()
 	var start: int = clock.call()
 	presenting.emit(ref)
 	_narrate(ref)
 	var card: ConfirmCardSpec = _take_card()
 	# 卡片只有 HD 皮肤画得出；经典皮肤照旧走对白框整页文字。
 	if card != null and HdMenuLayout.art != null:
+		# 无法出航时原流程走 show_text，仍有配给和快速补给两种有效作答。
+		if card.layout == ConfirmCardSpec.LAYOUT_CHECKLIST and _facility_decision(card):
+			await _prepare_decision(card, ref)
 		var picked: Choice = await ui.choose(card)
 		# A3 码-03：卡上的文字钮（粮食分配）照答回去，流程据此另开面板；其余照旧当“看过了”。
 		return _stamp(picked if card.accepts_link(picked) else Choice.answer(), start)
-	if toast.is_valid() and toast.call(ref):
+	if toast.is_valid() and not _story_dock() and toast.call(ref):
 		return _stamp(Choice.answer(), start)
 	var formatted: FormattedText = ui.format_text(ref)
 	await text_box.present(formatted)
@@ -427,8 +459,16 @@ func show_portrait(kind: DialogPortrait.Kind, id: int, slot: DialogPortrait.Slot
 	portraits.show_portrait(slot, key, display_name, present)
 
 
+func _story_dock() -> bool:
+	if is_instance_valid(ui.facility_view) and ui.facility_view.visible:
+		ui.facility_view.dialogue.story()
+		return true
+	return false
+
+
 ## CONTRACT 18：剧情 C8。有导演组件时由它承接版式、A 级改写与逐拍演出（#204）。
 func append_text(ref: TextRef) -> void:
+	_story_dock()
 	_set_step_input(&"")
 	await _drain_combat()
 	_stop_travel()
@@ -442,6 +482,7 @@ func append_text(ref: TextRef) -> void:
 
 
 func wait_continue(_page: Array[TextRef]) -> Choice:
+	_story_dock()
 	_set_step_input(&"")
 	await _drain_combat()
 	_stop_travel()

@@ -1,7 +1,6 @@
 # gdlint: disable=max-public-methods
 # hd2d.md §11.4 V0/V1：HD-2D 城市视图。几何由图块组映射表（content/hd2d/tileset_<n>.json）生成，
-# 门旁挂设施挂牌（content/hd2d/city_signs.json）；主角用 hero_sprite，NPC 按港口文化区
-# 请求 hd2d:npc:*（缺图时为剪影占位）；通行与门只读 core（CityMapRules、CityMapDef.doors），不复制规则。
+# 设施挂牌见 city_signs.json；NPC 按文化区取图，缺图用剪影。通行与门只读 CityMapRules、CityMapDef.doors。
 class_name Hd2dCityView
 extends CityViewBase
 signal animation_finished
@@ -113,7 +112,7 @@ func configure(owner: GameSession, art: ArtResolver, speed: float = 1.0) -> void
 
 
 func _ready() -> void:
-	stage = Hd2dStage.new()
+	stage = Hd2dStage.new(true)
 	stage.name = "Stage"
 	stage.art = resolver
 	add_child(stage)
@@ -155,6 +154,7 @@ func _ready() -> void:
 	var layer: CanvasLayer = CanvasLayer.new()
 	add_child(layer)
 	_title = Label.new()
+	_title.add_theme_font_override(&"font", UiSkinHd.font())
 	_title.position = Vector2(8, 4)
 	_title.text = _title_text
 	layer.add_child(_title)
@@ -339,7 +339,7 @@ func _process(delta: float) -> void:
 	_stroll_frame(delta)
 	if wayfinding != null:
 		var idle: bool = _active and controls != null and not controls.paused
-		wayfinding.update(get_viewport().get_mouse_position(), idle, idle and controls.waiting)
+		wayfinding.update(HoverPointer.position(get_viewport()), idle, idle and controls.waiting)
 	if zoom.advance(delta, self):
 		_refocus()
 	if harbor != null and geometry != null:
@@ -450,8 +450,7 @@ func _setup_hero() -> void:
 		walker.facing_side_bias = hero.facing_side_bias()
 
 
-## 人物节点按槽号复用，只更新位置与朝向；core 判定的人物表就是画面上的人物表，
-## 只有跟着占位门站在地图左上角的人不画（_placeholder_actor）。
+## 夜间保留核心站位，仅显示尚未撤回的敌港守卫。常规 6 号槽是地图外占位。
 func _build_actors() -> void:
 	var present: Dictionary = {}
 	for actor: CityActor in walk.actors:
@@ -475,6 +474,7 @@ func _build_actors() -> void:
 		# 站位人物只有朝下 idle（hd2d-city.md 第 4.6 节）；路人按 core 的朝向。
 		sprite.time_scale = animation_speed
 		var walker: bool = actor.slot < WALKER_SLOTS
+		sprite.visible = (walk.daylight or (actor.type == 2 and actor.position.x != 255))
 		var facing: StringName = (
 			Hd2dSpriteAnimator.direction_name(actor.direction) if walker else &"down"
 		)
@@ -814,9 +814,7 @@ func _blocked(cell: Vector2i) -> bool:
 	return CityActorRules.occupied(walk, cell) != 0
 
 
-## 空闲帧（#783，中文 1fea:BAC6）：城市流程在等输入、主角站着、没有方向输入也没有点选路径时，
-## 每 CityActorRules.IDLE_FRAME_MODERN_MSEC 毫秒交一次 idle，由 CityActorRules 更新路人。走步、开面板（暂停）、
-## 不在等输入（进出设施、对话、菜单）时不计时，计时清零。
+## 空闲帧（#783，中文 1fea:BAC6）：只在站着等输入时交 idle 更新路人，中断即清零。
 func _idle_frame(delta: float) -> void:
 	if not _idle_ready():
 		_idle_msec = -1.0
@@ -857,8 +855,7 @@ func request_sidebar(action: StringName) -> void:
 		controls.action_pressed(action)
 
 
-## 左键点地面、门、挂牌、房子或人物（Hd2dCityClick 换成目标格），寻路走过去；去不了时在点处打红叉。
-## 点地不可达：A2 开着时放 C10 红叉切图，否则照旧（Hd2dCityClick.refuse）。
+## 点地不可达：A2 放 C10 红叉切图，否则照旧。
 func _refuse(point: Vector2) -> void:
 	if wayfinding != null:
 		wayfinding.mark_blocked(point)
@@ -867,10 +864,12 @@ func _refuse(point: Vector2) -> void:
 
 
 func _target(point: Vector2) -> void:
-	if not controls.waiting or walk == null or session == null:
-		return
-	var cell: Vector2i = Hd2dCityWayfinding.click_goal(self, point)
-	if cell == walk.position():
+	walk_to_cell(Hd2dCityWayfinding.click_goal(self, point), point, controls.target_run)
+
+
+## 海港图已知门格，跳过街景拾取，沿用点地的避障和路点。
+func walk_to_cell(cell: Vector2i, point: Vector2, run: bool = false) -> void:
+	if not controls.waiting or walk == null or session == null or cell == walk.position():
 		return
 	_goal = cell
 	if cell.x < 0 or not controls.set_destination(walk.position(), cell, _passable):
@@ -888,7 +887,8 @@ func _target(point: Vector2) -> void:
 			stop_path()
 			_refuse(point)
 			return
-		walker.path_run = controls.target_run
+		controls.target_accepted.emit(point)
+		walker.path_run = run
 		walker.follower.set_points(
 			PathSmoother.smooth(walker.body.position, cells, walker.body.radius, _not_passable)
 		)
@@ -965,6 +965,7 @@ func on_event(event: GameEvent) -> void:
 func leave() -> void:
 	_active = false
 	_drop_pending_build()
+	Hd2dCityHouseModels.leave_port(resolver)
 	stop_path()
 	Hd2dCityStroll.reset_all(_strolls)
 	if controls != null:

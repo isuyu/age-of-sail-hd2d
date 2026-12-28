@@ -105,7 +105,8 @@ Source: "{#Src}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Src}\README.zh_hant.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Src}\known-issues.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Src}\known-issues.zh_hant.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Src}\MANIFEST.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "save_tool.cmd"; DestDir: "{app}"; DestName: "大航海2RE-存档备份与还原.cmd"; Flags: ignoreversion
+Source: "MANIFEST.txt"; DestDir: "{app}"; Flags: ignoreversion
 ; README 的未签名放行一节写着“见 how-to-open.txt”，显卡与存档位置也在里面，安装版同样带上（主导 12-09）。
 Source: "{#Src}\how-to-open.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Src}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs

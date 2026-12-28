@@ -62,8 +62,8 @@ func has_pack_initial(identifier: String) -> bool:
 
 
 ## 正式入口仅启用随构建交付的官方包。旧数据和无包测试仍可单独运行。
-static func load_installed(directory: String) -> GameData:
-	return load_from(directory, [], null, true)
+static func load_installed(directory: String, compact_cities: bool = false) -> GameData:
+	return load_from(directory, [], null, true, compact_cities)
 
 
 func pack_texts() -> Dictionary:
@@ -74,7 +74,8 @@ static func load_from(
 	directory: String,
 	enabled_packs: PackedStringArray = [],
 	profile: DataLoadProfile = null,
-	include_bundled: bool = false
+	include_bundled: bool = false,
+	compact_cities: bool = false
 ) -> GameData:
 	if profile == null:
 		profile = DataLoadProfile.new()
@@ -161,6 +162,9 @@ static func load_from(
 				if city == null or result._city_maps.has(city.id):
 					Diagnostics.error(&"data.city_map_invalid", {"path": relative})
 					return null
+				# CITY_MAP 校验后每格均为 0～255。移动端仅保留字节，释放 130 份 JSON 图块数组。
+				if compact_cities:
+					city_document["tiles"] = PackedByteArray(city.tiles)
 				result._city_maps[city.id] = city_document
 				profile.mark("city_validation")
 			continue
@@ -633,7 +637,11 @@ func city_map(port_id: int) -> CityMapDef:
 			and candidate["tileset_id"] == definition.tileset_id
 		):
 			# 产品差异的覆盖补丁（CityMapPatches，补给港码头楼与民居对调）；原版导入数据本体不改。
-			var result: CityMapDef = CityMapDef.from_dict(candidate.duplicate(true))
+			var document: Dictionary = candidate.duplicate(true)
+			if document["tiles"] is PackedByteArray:
+				var tiles: PackedByteArray = document["tiles"]
+				document["tiles"] = Array(tiles)
+			var result: CityMapDef = CityMapDef.from_dict(document)
 			CityMapPatches.apply(result)
 			return result
 	Diagnostics.warn(&"data.city_map_missing", {"id": port_id, "map_id": definition.map_id})

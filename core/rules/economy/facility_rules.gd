@@ -1,9 +1,13 @@
 # EC7中文算术；常量来自MAIN5854c3fc，见facility数值oracle。
 class_name FacilityRules
 extends RefCounted
-const RANK_THRESHOLDS: Array[int] = [
-	500, 2000, 4500, 8000, 12500, 18000, 24500, 32000, 40000, 54400
-]
+## 道具店 02:00 开门至 03:00 前，开门、问候、加售共用同一时段。
+const SECRET_FROM_TICK: int = 6
+const SECRET_UNTIL_TICK: int = 9
+
+
+static func shop_secret_hours(tick: int) -> bool:
+	return tick >= SECRET_FROM_TICK and tick < SECRET_UNTIL_TICK
 
 
 ## 中文20D84/3244B：低16位差，等级只在此阈值函数min18。
@@ -12,12 +16,10 @@ static func experience_gap(level: int, experience: int) -> int:
 	return IntOps.u16(30 * value * value - IntOps.u16(experience))
 
 
-## 中文487EA，rank9是紧邻回调IP D480；越界不猜内存。
+## 按王命资格 B16 的实际门槛提示，满爵没有下一阶。原占卜表末项偏低，表后是回调地址。
 static func rank_threshold(rank: int) -> int:
-	if rank >= 0 and rank < RANK_THRESHOLDS.size():
-		return RANK_THRESHOLDS[rank]
-	# TODO(needs-research): 更高爵位消费者越表，没有可复用的正常合同。
-	Diagnostics.warn(&"fortune.rank_outside_evidence", {"rank": rank})
+	if rank >= 0 and rank < TaskRules.MAX_RANK:
+		return 500 * (rank + 1) * (rank + 1)
 	return -1
 
 

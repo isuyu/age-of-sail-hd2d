@@ -5,12 +5,21 @@ extends RefCounted
 
 ## gift：宴请一次扣首船粮食的内部单位数（中文版 gift 合同，不跨船凑数）。
 const GIFT_FOOD: int = 20
+const GIFT_FRIENDSHIP: int = 5
+const MAX_FRIENDSHIP: int = 255
+## FB2：单船一次备齐整档宴请所需的食物。
+const GIFT_BATCHES: Array[int] = [1, 5, 10, 20]
 
 
+## 预告与结算共用同一上限，满值后仍可按原档位宴请。
+static func friendship_after_gift(friendship: int, batch: int) -> int:
+	return mini(MAX_FRIENDSHIP, friendship + GIFT_FRIENDSHIP * batch)
+
+
+## 保留原版分项截断，友好度和总分均封顶，避免多次宴请后搜索分数回绕。
 static func search_score(intuition: int, luck: int, friendship: int) -> int:
-	return IntOps.u8(
-		IntOps.div_trunc(7 * intuition, 20) + IntOps.div_trunc(3 * luck, 20) + IntOps.u8(friendship)
-	)
+	var base: int = IntOps.div_trunc(7 * intuition, 20) + IntOps.div_trunc(3 * luck, 20)
+	return clampi(base + clampi(friendship, 0, MAX_FRIENDSHIP), 0, 255)
 
 
 static func casualty_percent(swordsmanship: int, battle_level: int) -> int:

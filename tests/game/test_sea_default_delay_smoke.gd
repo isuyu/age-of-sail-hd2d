@@ -1,7 +1,7 @@
 # 需求：REQ-M13-INPUT   验收：ACC-M13-INPUT
 # 出处：RC-403 同源补强（C2 根源治理）。RC-403 的崩溃只在航海速度 0（设置里最快一档）下出现，
 # 而存量整机海上用例为了少等都把航海速度调成 1，0 这条路没人走。这里新开局默认设置（数据 initial_state）
-# 与最快一档（0）各出港一次，在海上用真实点击与按键走一遍常用操作：Tab 航海菜单、F1 情报、齿轮设置、
+# 与最快一档（0）各出港一次，在海上用真实点击与按键走一遍常用操作：Tab 舰队详情、F1 情报、齿轮设置、
 # F12 设置、关窗退出确认答“否”。每一步之后核对时间照走、仍在接海上输入、没有引擎错误。
 # 发布配置（UiWalkTest：HD 皮肤加 art_release 特性），跑真实的航海阶段流程（SeaPhaseFlow）。
 extends UiWalkTest
@@ -52,8 +52,8 @@ func _voyage(delay: int) -> void:
 	assert_true(await _sea_ready(), "巴伦西亚外海进入逐步输入")
 	var errors: int = get_errors().size()
 	var coordinator: GameUiCoordinator = main.presentation
-	# ① Tab 打开航海菜单、F1 打开情报，各用 Esc 收起（还没开过任何面板）。
-	await _menu_round("开局 Tab 航海菜单", KEY_TAB)
+	# ① Tab 打开舰队详情、F1 打开情报，各用 Esc 收起（还没开过任何面板）。
+	await _drawer_round("开局", true)
 	await _menu_round("开局 F1 情报", KEY_F1)
 	# ② 齿轮（真实点击）打开设置，Esc 关掉。
 	await RealInput.press(self, coordinator.preference_button)
@@ -62,8 +62,8 @@ func _voyage(delay: int) -> void:
 	await _paused_frames("齿轮设置")
 	_key(KEY_ESCAPE)
 	await _after("齿轮设置", func() -> bool: return not coordinator.preferences_panel.visible)
-	# ③ 关过设置之后再开航海菜单（RC-408：鼠标点开齿轮再关设置后焦点不再留在齿轮上）。
-	await _menu_round("关设置后 Tab 航海菜单", KEY_TAB)
+	# ③ 关过设置之后再开舰队详情（RC-408：鼠标点开齿轮再关设置后焦点不再留在齿轮上）。
+	await _drawer_round("关设置后")
 	# ④ F12 打开设置，再按 F12 关掉。
 	_key(KEY_F12)
 	await _seconds(0.3)
@@ -80,6 +80,24 @@ func _voyage(delay: int) -> void:
 	await RealInput.press(self, prompt.no_button())
 	await _after("退出确认", func() -> bool: return not prompt.visible)
 	assert_eq(get_errors().size(), errors, "整轮没有引擎错误")
+
+
+## 仅读取仪表详情，不进入流程菜单。
+func _drawer_round(label: String, departure: bool = false) -> void:
+	var bar := main.presentation.hud.fleet_bar
+	_key(KEY_TAB)
+	assert_true(await _until(func() -> bool: return not bar.collapsed), label + " Tab 打开舰队详情")
+	assert_false(main.ui.active)
+	_key(KEY_ESCAPE)
+	assert_true(await _until(func() -> bool: return bar.collapsed), label + " Esc 收起")
+	assert_true(await _sea_ready())
+	# 刚出港时仍在等待首个航行指令。只读抽屉不提交指令，首次开关流程菜单后由 _after 核对时钟。
+	if departure:
+		assert_eq(session.ctx.state.player_fleet().heading, 8)
+		assert_false(_view().controls.paused)
+		return
+	var before := _clock()
+	assert_true(await _until(func() -> bool: return _clock() != before, 4.), label + " 航海时钟继续")
 
 
 ## 按键打开海上菜单（流程菜单），Esc 收起；打不开时记下焦点、输入门与指令列状态。
@@ -195,7 +213,11 @@ func _view() -> Hd2dSeaView:
 func _sea_ready() -> bool:
 	var elapsed: float = 0.0
 	while elapsed < READY_SECONDS:
-		if _view() != null and main.interaction.is_waiting_step_input():
+		if (
+			_view() != null
+			and not _view().is_building()
+			and main.interaction.is_waiting_step_input()
+		):
 			return true
 		await get_tree().process_frame
 		elapsed += get_process_delta_time()

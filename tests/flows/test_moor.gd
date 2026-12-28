@@ -157,12 +157,17 @@ func test_each_moor_command_commits_through_interaction_without_fee() -> void:
 		if action == 2:
 			answers.append({"expect": "harbor.moor.ship", "choose": 2001})
 		answers.append({"expect": "confirm:ui:harbor.confirm", "choose": 1})
-		answers.append({"expect": "show_text:ui:harbor.message"})
+		var shown: String = "harbor.message_reason" if action == 1 else "harbor.message"
+		answers.append({"expect": "show_text:ui:" + shown})
 		var ctx: FlowContext = context(answers)
 		ship(ctx, 2001, 1 if action == 0 else 10, 1 if action == 0 else -1)
 		await HarborMoorFlow.command(ctx, HarborDialog.new(ctx), 0, action)
 		var inv: ShipInventory = ShipRules.inventory(ctx.state, 2001)
 		assert_eq(inv.slot, 10 if action == 0 else (1 if action == 1 else 0))
+		if action == 1:
+			var hint: TextRef = scripted.texts[-1].args[1]
+			assert_eq(hint.id, &"ui:harbor.restore_empty")
+			assert_eq(ShipRules.descriptor(ctx.state, 2001).crew, 0)
 		assert_eq(ctx.state.player.money, 10000)
 		assert_eq(scripted.remaining(), 0)
 		# A3 码-05：换槽成功后出船坞短讯（action 与动的船名）。
@@ -178,15 +183,43 @@ func test_each_moor_command_commits_through_interaction_without_fee() -> void:
 
 
 ## ACC-M06-SHIPYARD-C24
-func test_full_five_berths_refuse_store_before_selection() -> void:
+func test_full_ten_berths_refuse_store_before_selection() -> void:
 	var ctx: FlowContext = context([{"expect": "show_text:ui:harbor.message"}])
 	ship(ctx, 2001, 1, 1)
-	for index: int in 5:
+	for index: int in 10:
 		ship(ctx, 2010 + index, 10 + index, -1)
 	var before: Dictionary = ctx.state.to_dict()
 	await HarborMoorFlow.command(ctx, HarborDialog.new(ctx), 0, 0)
 	assert_eq(ctx.state.to_dict(), before)
 	assert_eq(scripted.remaining(), 0)
+
+
+func test_tenth_ship_fits_and_eleventh_stays_active() -> void:
+	var ctx: FlowContext = context()
+	for index: int in 9:
+		ship(ctx, 2010 + index, 10 + index, -1)
+	ship(ctx, 2001, 1, 1)
+	assert_true(ctx.services.fleet.moor_store(2001, 0))
+	var parked: Array = MoorRules.cache(ctx.state, 0).parked
+	assert_eq(parked.size(), 10)
+	ship(ctx, 2002, 1, 1)
+	var before: Dictionary = ctx.state.to_dict()
+	assert_false(ctx.services.fleet.moor_store(2002, 0))
+	assert_eq(ctx.state.to_dict(), before)
+
+
+func test_shared_reserve_exhaustion_leaves_no_berth_at_empty_port() -> void:
+	var ctx: FlowContext = context()
+	ship(ctx, 2001, 1, 1)
+	for slot: int in range(10, 40):
+		ship(ctx, 2000 + slot, slot, -1)
+		ShipRules.inventory(ctx.state, 2000 + slot).delivery_port_id = IntOps.div_trunc(slot, 10)
+	var cache: Dictionary = MoorRules.cache(ctx.state, 0)
+	var parked: Array = cache.parked
+	assert_eq(parked.size(), 0)
+	var slots: Array = cache.slots
+	assert_eq(slots.size(), 0)
+	assert_false(ctx.services.fleet.moor_store(2001, 0))
 
 
 ## A3 码-05：店员两句（现有几条 276/277、最多保管几条 278）并成一页；选船是名单＋船况卡。

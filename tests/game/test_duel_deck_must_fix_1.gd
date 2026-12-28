@@ -58,7 +58,9 @@ func test_status_sits_on_tray_corner() -> void:
 	var board: HdDuelDeckBoard = await _board(_spec())
 	var status: Control = board.get(&"_status")
 	var rect: Rect2 = status.get_global_rect()
-	assert_almost_eq(rect.end.y, HdDuelDeckBoard.STATUS_BOTTOM, 2.0, "下沿贴托盘左上（B/05）")
+	assert_almost_eq(
+		rect.get_center().y, board.hand.tactics.get_global_rect().get_center().y, 1.0, "战术条与状态带水平对称"
+	)
 	assert_almost_eq(rect.position.x, HdDuelDeckBoard.STATUS_LEFT, 2.0)
 	assert_false(board.rail_glow.visible, "没靠船舷不闪红")
 
@@ -72,7 +74,9 @@ func test_rail_glows_and_says_why() -> void:
 	assert_true(hint.is_visible_in_tree(), "状态条第二行写原因")
 	assert_eq(hint.text, board.catalog.say("ui", "cant_back"))
 	var status: Control = board.get(&"_status")
-	assert_almost_eq(status.get_global_rect().end.y, HdDuelDeckBoard.STATUS_BOTTOM, 2.0, "多一行往上长")
+	assert_lte(
+		status.get_global_rect().end.y, board.frame.tray.get_global_rect().position.y, "两行均在托盘上方"
+	)
 
 
 func test_end_retracts_hand_and_centers_result() -> void:
@@ -131,7 +135,7 @@ func test_status_yields_whole_to_lifted_left_cards() -> void:
 		await get_tree().process_frame
 		var lifted: Rect2 = board.hand.goal_rect(card)
 		if at == 0:
-			assert_true(lifted.intersects(ribbon), "最左一张升起会压到状态条")
+			assert_false(lifted.intersects(ribbon), "最左一张悬停仍给状态带留出空间")
 		# 升起的牌压到就整条让开，压不到就照常显示：不半压半露（主导 11-20）。
 		var want: float = 0.0 if lifted.intersects(ribbon) else 1.0
 		assert_eq(status.modulate.a, want, "悬停左数第 %d 张" % (at + 1))

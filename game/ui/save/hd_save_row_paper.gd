@@ -1,7 +1,7 @@
 # 验收：无（A2 城市 16 定稿帧；主导 2026-11-12 评审要求照原型重排）
 # 港内羊皮纸存档列表的一行：左列“N 号档”，中间两行——上行人名＋港名，下行日期＋持金＋游玩时长，
-# 右端缩略图位（有图放图，没有时留羊皮纸空框，行高不变）；空槽只写编号与“空”。
-# 持金、缩略图取 #1260 的 SaveSlotInfo.gold / thumbnail（动态取值，旧版没有时不写、留空框）。
+# 右端缩略图位（只有缩略图有效时显示，行高不变）；空槽只写编号与“空”。
+# 持金、缩略图取 #1260 的 SaveSlotInfo.gold / thumbnail（动态取值，旧版没有时不写、不留空框）。
 class_name HdSaveRowPaper
 extends RefCounted
 
@@ -55,7 +55,8 @@ static func dress(
 	button.tooltip_text = ""
 	button.text = ""
 	# 与列表行距同一取整（SaveSlotList._pitch）：多出的小数像素会让末行算作“露出半行”被藏掉。
-	button.custom_minimum_size.y = roundi(HEIGHT * k)
+	var height := HdSaveRow.height() if UiScale.mobile_layout else HEIGHT
+	button.custom_minimum_size.y = roundi(height * k)
 	holder = Control.new()
 	holder.name = "HdRow"
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -64,17 +65,21 @@ static func dress(
 	var labels: Array[Label] = []
 	var head: Label = _label(holder, number, 26, Vector2(NUMBER_X, 0), k)
 	# 无锚定的标签宽度为 0，省略号裁切会把编号整个裁掉，所以给足编号列宽。
-	head.size = Vector2(TEXT_X - NUMBER_X - 8.0, HEIGHT) * k
+	head.size = Vector2(TEXT_X - NUMBER_X - 8.0, height) * k
 	labels.append(head)
 	for index: int in lines.size():
 		var top: float = LINE_TOP[index] if valid else (HEIGHT - 40.0) * 0.5
+		var line_height := 40.0
+		if UiScale.mobile_layout:
+			line_height = height * 0.46
+			top = height * 0.04 + index * line_height if valid else (height - line_height) * 0.5
 		var line: Label = _label(holder, lines[index], SIZES[index], Vector2(TEXT_X, top), k)
-		line.size.y = 40.0 * k
+		line.size.y = line_height * k
 		line.anchor_right = 1.0
 		line.offset_right = -(THUMB.x + RIGHT * 2.0) * k
 		labels.append(line)
 	if valid:
-		holder.add_child(_thumb(status, k))
+		holder.add_child(_thumb(status, k, height))
 	var recolor: Callable = func() -> void:
 		for index: int in labels.size():
 			var ink: Color = ParchmentSkin.INK if index < 2 and valid else ParchmentSkin.MUTED
@@ -111,20 +116,17 @@ static func _second_line(info: SaveSlotInfo, labeler: Callable) -> String:
 
 
 ## 右端缩略图位：有图放图，没有留空框（行高、列位不变）。
-static func _thumb(status: SaveSlotStatus, k: float) -> Control:
+static func _thumb(status: SaveSlotStatus, k: float, height: float = HEIGHT) -> Control:
 	var frame: Panel = Panel.new()
 	frame.name = "ThumbFrame"
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var back: StyleBoxFlat = StyleBoxFlat.new()
-	back.bg_color = FRAME_BACK
-	back.border_color = Color(ParchmentSkin.MUTED, 0.6)
-	back.set_border_width_all(maxi(1, roundi(2.0 * k)))
+	var back := HdSurface.new(FRAME_BACK, Color(ParchmentSkin.MUTED, 0.6), maxi(1, roundi(2 * k)))
 	frame.add_theme_stylebox_override(&"panel", back)
 	frame.anchor_left = 1.0
 	frame.anchor_right = 1.0
 	frame.offset_right = -RIGHT * k
 	frame.offset_left = frame.offset_right - THUMB.x * k
-	frame.offset_top = (HEIGHT - THUMB.y) * 0.5 * k
+	frame.offset_top = (height - THUMB.y) * 0.5 * k
 	frame.offset_bottom = frame.offset_top + THUMB.y * k
 	var bytes: Variant = status.info.get(&"thumbnail")
 	if bytes is PackedByteArray:
@@ -145,6 +147,7 @@ static func _thumb(status: SaveSlotStatus, k: float) -> Control:
 			picture.offset_right = -inset
 			picture.offset_bottom = -inset
 			frame.add_child(picture)
+	frame.visible = frame.has_node(^"Thumbnail")
 	return frame
 
 
@@ -156,7 +159,7 @@ static func _label(parent: Control, text: String, size: int, at: Vector2, k: flo
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.position = at * k
 	label.add_theme_font_override(&"font", UiSkinHd.font(size >= 26))
-	label.add_theme_font_size_override(&"font_size", TextFit.font_size(size, k))
+	label.add_theme_font_size_override(&"font_size", TextFit.readable(maxi(24, size), k))
 	parent.add_child(label)
 	return label
 
@@ -172,5 +175,5 @@ static func footer(ui: GameUi, k: float) -> void:
 		ui._menu_column.add_child(line)
 	ui._menu_column.move_child(line, ui._menu_column.get_child_count() - 1)
 	HdKeyHints.paper_footer(ui, line, ui.label(TextRef.ui("hud.hint.confirm")), false, "↑↓")
-	ParchmentSkin.text(line, ParchmentSkin.MUTED, TextFit.font_size(20, k))
+	ParchmentSkin.text(line, ParchmentSkin.MUTED, TextFit.readable(24, k))
 	line.show()

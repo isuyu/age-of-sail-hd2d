@@ -35,6 +35,10 @@
 
 完整正文见 [`content/music/remaster/licenses/musescore_general_license.md`](content/music/remaster/licenses/musescore_general_license.md)。
 
+### 可选配乐 / Optional soundtrack
+
+感谢 B 站 UP 主[霓虹回路](https://space.bilibili.com/232613228)授权项目在游戏中使用其 [Remix](https://www.bilibili.com/video/BV1JoQ8B7EAF/)。公开源码与资产包不含该音乐及专属索引，也不授予第三方单独使用或再分发权。Neon Circuit’s optional Remix is excluded from the public source and asset packs. No rights to reuse or redistribute the music are granted here.
+
 ## 二、不含任何原版游戏文件与原版派生音频（BYOG 原则）
 
 本开源仓库及 GitHub Releases **绝不包含**以下任何受版权限制的材料：
@@ -44,7 +48,7 @@
 - 原版旋律派生交响改编曲（`track_00.ogg` ～ `track_21.ogg`、`story_joao_opening.ogg`、`opening_music.ogg`）；
 - 原版 FM 音色派生效果音（`sfx_0.ogg` ～ `sfx_7.ogg`）。
 
-上述数据与音频均由玩家在拥有合法正版 DOS 原件的前提下，通过本仓库开源脚本 `tools/build_content.py` 及 `tools/content/remaster/pipeline.py` 在**玩家本机**离线生成到 `data/` 目录。
+除商业母带外，所需数据与可选音频由玩家在拥有合法正版 DOS 原件的前提下，通过本仓库开源脚本 `tools/build_content.py` 及 `tools/content/remaster/pipeline.py` 在**玩家本机**离线生成到 `data/` 目录。
 
 ## 三、项目自有代码与素材授权
 

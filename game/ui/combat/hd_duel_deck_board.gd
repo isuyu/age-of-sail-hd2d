@@ -1,11 +1,8 @@
-# 单挑甲板读招（docs/design/duel-deck.md §9）的出牌界面，照用户 2026-11-10 选定的 B 羊皮纸方案关键帧分区；
-# 各区版式与开局、出招、亮牌、终局的动画见 docs/art/duel-deck-ui.md。叠在单挑画面上，按 1920×1080 设计稿
-# 等比缩放（_k）。文字取内容表 text 段（原型期，正式版并入文本表交线 3 审校）。
+# 单挑甲板读招，叠在 1920×1080 设计坐标上。见 docs/art/duel-deck-ui.md。
 class_name HdDuelDeckBoard
 extends Control
 
 signal answered(command: DuelCommand)
-## 开局发牌动画放完（自己的牌翻开前）。
 signal dealt
 
 const DESIGN: Vector2 = Vector2(1920, 1080)
@@ -22,7 +19,6 @@ const RAIL: Color = Color("9e2b25")
 ## 翻牌、滑入各约 0.3 秒（主导 11-10 定）。
 const SLIDE_SECONDS: float = 0.3
 const FLIP_SECONDS: float = 0.3
-## 最小字号（720 档按 16 像素，主导 11-10 定）。
 const MIN_FONT: int = 16
 ## 桌中间两张扣牌的位置（设计稿，左上角）。
 const SLOT_YOU: Vector2 = Vector2(692, 418)
@@ -42,12 +38,10 @@ const BACK_SIZE: Vector2 = HdDuelDeckFoe.BACK
 const MINI_SIZE: Vector2 = Vector2(44, 62)
 ## 左下状态飘带的左缘（设计坐标）；说明卡靠左夹回时与它对齐。
 const STATUS_LEFT: float = 30.0
-## 状态条下沿贴在手牌托盘左上（B/05、B/06），多一行背靠船舷原因时往上长。
-const STATUS_BOTTOM: float = 786.0
 ## 终局大字字号（设计像素）；卷轴上下边距 21、91（纸面可用区再上提 11，字框上空）。
 const RESULT_TITLE_PT: float = 88.0
 const USED_AT: Vector2 = HdDuelDeckFoe.USED.position  # 已出木框（底板下、牌背右侧）
-const MOMENTUM_AT: Vector2 = Vector2(1500, 192)  # 对手气势飘带（底板内、名牌下）
+const MOMENTUM_AT: Vector2 = Vector2(988, 164)  # 对手气势与牌背齐平
 
 ## 本次运行里已经完整看过一次开局（之后的单挑摊牌停 1 秒自动继续）。
 static var _intro_seen: bool = false
@@ -110,6 +104,7 @@ var _settle_at: int = 0
 var _tell_distance: int = 3
 var _enemy_count: int = 0
 var _player_count: int = 0
+var _area: Rect2
 
 
 func _init() -> void:
@@ -173,6 +168,7 @@ func _build() -> void:
 	tutorial.ended.connect(func(value: int) -> void: _answer(DeckDuelSpec.PLAY, value))
 	add_child(tutorial)
 	resized.connect(_layout)
+	UiScale.listen(_layout)
 
 
 func _build_status() -> void:
@@ -221,40 +217,54 @@ func _build_result() -> void:
 
 ## 设计稿坐标（1920×1080）→ 屏幕：等比缩放后居中。
 func _k() -> float:
-	return minf(size.x / DESIGN.x, size.y / DESIGN.y)
+	var room: Vector2 = _area.size if _area.has_area() else size
+	return minf(room.x / DESIGN.x, room.y / DESIGN.y)
 
 
 func _origin() -> Vector2:
-	return (size - DESIGN * _k()) * 0.5
+	var area: Rect2 = _area if _area.has_area() else Rect2(Vector2.ZERO, size)
+	return area.position + (area.size - DESIGN * _k()) * 0.5
 
 
-func _at(x: float, y: float) -> Vector2:
-	return _origin() + Vector2(x, y) * _k()
+func _at_v(point: Vector2) -> Vector2:
+	return _origin() + point * _k()
 
 
 func _place(control: Control, x: float, y: float, w: float, h: float = 0.0) -> void:
-	control.position = _at(x, y)
+	control.position = frame.upper + Vector2(x, y) * _k()
 	control.size = Vector2(w, h) * _k()
 
 
 func _layout() -> void:
 	if size.x <= 0.0:
 		return
+	_area = Rect2(Vector2.ZERO, size)
+	if UiScale.mobile_layout:
+		_area = HdDuelDeckHand.board_area(size)
 	var k: float = _k()
 	_scale_fonts(self)
-	hand.set_frame(_origin(), k)
+	frame.spread = maxf(0, _origin().y - _area.position.y) if UiScale.mobile_layout else 0.0
+	if UiScale.mobile_layout:
+		frame.spread += DisplayLayout.control_safe_rect(size).size.y * 0.045
 	frame.set_frame(_origin(), k)
-	_place(_turn, 700, 26, 520, 44)
-	_tug.position = _at_v(_tug.rect().position)
+	hand.upper = frame.upper
+	hand.set_frame(frame.tray_origin(), k)
+	_place(_turn, 520, 48, 284, 52)
+	TextFit.fit_line(_turn, roundi(34 * k))
+	_tug.position = frame.upper + _tug.rect().position * k
 	_tug.size = _tug.rect().size * k
 	_tug.k = k
 	_lay_backs()
 	_lay_used()
-	HdDuelDeckFoe.dress_used(_used_title, _origin(), k)
-	HdDuelDeckFoe.layout_enemy(_enemy_momentum, self, _spec, catalog, _origin(), k)
+	HdDuelDeckFoe.dress_used(_used_title, frame.upper, k)
+	HdDuelDeckFoe.layout_enemy(_enemy_momentum, self, _spec, catalog, frame.upper, k)
 	_place(_status, STATUS_LEFT, 0, 470, 0)
 	_status.reset_size()
-	_status.position.y = _at(0, STATUS_BOTTOM).y - _status.size.y
+	_status.position = Vector2(
+		frame.lower.x + STATUS_LEFT * k - HdDuelDeckHand.tray_wing(size, k),
+		hand.tactics.get_rect().get_center().y - _status.size.y * 0.5
+	)
+	frame.frame_actors(plate, hand, size)
 	HdDuelDeckFoe.seal_status(_status, k)
 	rail_glow.place(size, k)
 	_place_detail()
@@ -263,7 +273,6 @@ func _layout() -> void:
 	_skin_parts(k)
 	_place_tell()  # 换底之后再摆：提示牌尖角位置挂在新的九宫底上（第二批 8）
 	_table.place(_origin(), k)
-	_scale_button(_result_button)
 	tutorial.set_frame(_origin(), k)
 	_place_result()
 	for index: int in 2:
@@ -273,11 +282,6 @@ func _layout() -> void:
 			slot.size = aside.size() * k
 
 
-func _at_v(point: Vector2) -> Vector2:
-	return _at(point.x, point.y)
-
-
-## 名牌：[玩家, 对手] 的名字与头像（视图从单挑面板取）。
 func set_fighters(names: Array[String], faces: Array[Texture2D]) -> void:
 	frame.set_fighters(names, faces)
 	call_deferred(&"_layout")
@@ -353,11 +357,12 @@ func start_shuffle() -> void:
 
 
 func _enemy_target(serial: int) -> Vector2:
-	return _at_v(_back_spot(serial))
+	var ready := HdDuelDeckFoe.enemy_ult_ready(_spec)
+	return frame.upper + HdDuelDeckFoe.back_spot(serial, _enemy_count, ready) * _k()
 
 
 func _player_target(serial: int) -> Vector2:
-	return _at(HdDuelDeckHand.TRAY.position.x + 60 + serial * 140, HdDuelDeckHand.TRAY.position.y)
+	return frame.lower + (HdDuelDeckHand.TRAY.position + Vector2(60 + serial * 140, 0)) * _k()
 
 
 func _on_dealt_card(to_player: bool) -> void:
@@ -532,7 +537,7 @@ func sink_hand(down: bool) -> void:
 
 ## 手牌要下沉的像素：当前摆法的手牌排布区上沿到屏幕下沿，再多 8 像素。
 func _sink_depth() -> float:
-	return get_viewport_rect().size.y - (_origin().y + hand.area.position.y * _k()) + 8.0
+	return get_viewport_rect().size.y - (frame.tray_origin().y + hand.area.position.y * _k()) + 8.0
 
 
 ## 一手结束（分镜第 11 步）：两张牌缩小飞走——对手的飞进右上“已出”列，你的落回托盘左端。
@@ -541,7 +546,10 @@ func _retire() -> void:
 		return
 	_retiring = true
 	var tween: Tween = create_tween().set_parallel(true)
-	var targets: Array[Vector2] = [_at(130, 900), _at_v(HdDuelDeckFoe.used_spot(1))]
+	var targets: Array[Vector2] = [
+		frame.tray_origin() + Vector2(130, 900) * _k(),
+		frame.upper + HdDuelDeckFoe.used_spot(1) * _k()
+	]
 	for index: int in 2:
 		var slot: HdDuelDeckCard = _slots[index]
 		slot.set_who("")
@@ -606,7 +614,7 @@ func _on_play(item: Control) -> void:
 	you.scale = Vector2.ONE
 	you.show_back()
 	you.show()
-	var from: Vector2 = _at_v(_back_spot(maxi(_enemy_count - 1, 0)))
+	var from: Vector2 = _enemy_target(maxi(_enemy_count - 1, 0))
 	enemy.size = BACK_SIZE * _k()
 	enemy.position = from
 	enemy.show_back()
@@ -623,8 +631,6 @@ func _on_play(item: Control) -> void:
 
 
 func _on_focus(item: Control) -> void:
-	# 新手引导只在讲快慢那课（第 3 课）和放手打时出说明卡，别的课不让它挡住气泡（原型第二轮）。
-	# 只在玩家自己挪焦点时出：鼠标悬停，或键盘、手柄左右移；询问开始默认停在第一张不出（必修第一批）。
 	if item == null or _spec == null or not hand.announced or not tutorial.shows_detail():
 		_hide_detail()
 		return
@@ -655,7 +661,6 @@ func _hide_detail() -> void:
 	_status.modulate.a = 1.0
 
 
-## 说明卡跟着悬停或选中的那张牌（圆钮同理）：摆在它升起后的正上方、不低于托盘上沿，靠屏幕左右边缘时夹回屏内，下沿小尖角指向那张牌（用户 11-10 定）。
 func _place_detail() -> void:
 	_detail.reset_size()
 	if _focus == null or not is_instance_valid(_focus) or not _focus.is_inside_tree():
@@ -664,22 +669,19 @@ func _place_detail() -> void:
 	var size_now: Vector2 = _detail.get_combined_minimum_size()
 	var target: Rect2 = hand.goal_rect(_focus)
 	var center: float = target.get_center().x
-	var tray_top: float = _at(0, HdDuelDeckFrame.TRAY.position.y).y
-	# 卡下沿到牌顶只留尖角那一截（尖角伸出卡下沿约 12）。
-	var bottom: float = minf(target.position.y, tray_top) - 12 * k
+	var tray_top: float = frame.lower.y + HdDuelDeckFrame.TRAY.position.y * k
+	var bottom: float = minf(hand.detail_top(target, tray_top), hand.tactics.position.y) - 12 * k
 	var view: Vector2 = get_viewport_rect().size
-	# 夹回屏内时左缘与左下状态飘带的左缘对齐（右边对称留同样的边）。
-	var margin: float = _at(STATUS_LEFT, 0).x
+	var margin: float = _at_v(Vector2(STATUS_LEFT, 0)).x
 	var left: float = clampf(
 		center - size_now.x * 0.5, margin, maxf(margin, view.x - margin - size_now.x)
 	)
-	# 说明卡或升起的牌会压到状态飘带时，飘带整条藏起来（悬停离开再露出），不半压半露（主导 11-20）；说明卡压到时左缘对齐飘带左缘。
 	var ribbon: Rect2 = _status.get_global_rect()
-	var over: bool = bottom > ribbon.position.y and left < ribbon.end.x
-	if over:
-		left = margin
-	_status.modulate.a = 0.0 if over or target.intersects(ribbon) else 1.0
+	var over := target.intersects(ribbon)
 	_detail.position = _detail.clear_of(Vector2(left, bottom - size_now.y), margin)
+	_status.modulate.a = (
+		0.0 if over or _detail.get_rect().intersects(ribbon) or hand.selected >= 0 else 1.0
+	)
 	_detail.point_at(center - _detail.position.x)
 
 
@@ -732,14 +734,10 @@ func _fill_top(spec: DeckDuelSpec) -> void:
 	var enemy_dots: String = _dots(spec.momentum[1], spec.ultimate_need[1])
 	_gem(_enemy_gems, HdDuelDeckFoe.enemy_momentum_text(spec, catalog, enemy_dots))
 	_enemy_momentum.show()
-	HdDuelDeckFoe.layout_enemy(_enemy_momentum, self, spec, catalog, _origin(), _k())
+	HdDuelDeckFoe.layout_enemy(_enemy_momentum, self, spec, catalog, frame.upper, _k())
 
 
-## 对手牌背扇形与已出木框见 HdDuelDeckFoe（第二批 1，主导 11-21）。
-func _back_spot(index: int) -> Vector2:
-	return HdDuelDeckFoe.back_spot(index, _enemy_count)
-
-
+## 亮牌和留牌位置仍以牌桌中央为准。
 func _lay_backs() -> void:
 	var k: float = _k()
 	while _enemy_backs.get_child_count() > _enemy_count:
@@ -754,7 +752,7 @@ func _lay_backs() -> void:
 		var back: Control = _enemy_backs.get_child(index)
 		back.size = BACK_SIZE * k
 		back.pivot_offset = Vector2(back.size.x * 0.5, back.size.y)
-		back.position = _at_v(_back_spot(index))
+		back.position = _enemy_target(index)
 		back.rotation = HdDuelDeckFoe.back_tilt(index, _enemy_count)
 
 
@@ -763,7 +761,7 @@ func _lay_used() -> void:
 	for index: int in _enemy_used.get_child_count():
 		var small: Control = _enemy_used.get_child(index)
 		small.size = MINI_SIZE * k
-		small.position = _at_v(HdDuelDeckFoe.used_spot(index))
+		small.position = frame.upper + HdDuelDeckFoe.used_spot(index) * k
 
 
 func _fill_status(spec: DeckDuelSpec) -> void:
@@ -774,7 +772,8 @@ func _fill_status(spec: DeckDuelSpec) -> void:
 		parts.append(str(names[clampi(spec.distance - 1, 0, names.size() - 1)]))
 	parts.append(catalog.say("ui", "momentum", [_dots(spec.momentum[0], spec.ultimate_need[0])]))
 	parts.append(catalog.say("ui", HdDuelDeckFoe.lead_key(spec.advantage)))
-	_gem(_status_line, catalog.say("ui", "status_gap").join(parts))
+	var joiner := "  " if UiScale.mobile_layout else catalog.say("ui", "status_gap")
+	_gem(_status_line, joiner.join(parts))
 	_status_hint.text = catalog.say_place(ashore, "ui", "cant_back") if _stuck(spec) else ""
 	_status_hint.visible = not _status_hint.text.is_empty()
 	_status.show()
@@ -783,7 +782,10 @@ func _fill_status(spec: DeckDuelSpec) -> void:
 
 ## 气势圆点换成宝石切图，字号随界面缩放。
 func _gem(target: RichTextLabel, text: String) -> void:
-	var points: int = maxi(MIN_FONT, roundi(22 * _k()))
+	var points: int = TextFit.readable(22, _k())
+	if UiScale.mobile_layout:
+		var ready := target == _enemy_gems and HdDuelDeckFoe.enemy_ult_ready(_spec)
+		points = mini(points, roundi((28 if ready else 36) * _k()))
 	target.set_meta(&"line", text)
 	target.add_theme_font_size_override(&"normal_font_size", points)
 	var on: String = catalog.say("ui", "dot_on")
@@ -797,7 +799,7 @@ func _dots(have: int, need: int) -> String:
 	return on.repeat(mini(have, need)) + off.repeat(maxi(need - have, 0))
 
 
-## 手牌：同名叠成一张标 ×N，进步、退步、奥义、特技做成圆钮（HdDuelDeckHandFill）。
+## 同名叠成一张标 ×N，步法与特技另入战术条。
 func _fill_hand(spec: DeckDuelSpec) -> void:
 	var parts: Array = HdDuelDeckHandFill.build(spec, catalog, tutorial, _stuck(spec))
 	var cards: Array[HdDuelDeckCard] = parts[0]
@@ -826,7 +828,10 @@ func _fill_tell(spec: DeckDuelSpec) -> void:
 func _place_tell() -> void:
 	var x: float = TELL_X[clampi(_tell_distance - 1, 0, TELL_X.size() - 1)]
 	_tell.size = Vector2(maxf(_tell.get_combined_minimum_size().x, 260 * _k()), 0)
-	HdDuelDeckFrame.aim_tell(_tell, plate.bodies(), _at(x, TELL_Y), _origin(), _k())
+	var spot := frame.upper + Vector2(x, TELL_Y) * _k()
+	HdDuelDeckFrame.aim_tell(_tell, plate.bodies(), spot, frame.upper, _k(), _status)
+	if hand.tactics.visible:
+		_tell.position = _enemy_momentum.position - Vector2(_tell.size.x + 28 * _k(), 0)
 
 
 func _show_result(spec: DeckDuelSpec) -> void:
@@ -844,9 +849,11 @@ func _show_result(spec: DeckDuelSpec) -> void:
 ## 结果卷轴：大小照旧版不收紧；大字放大，与继续钮成组在纸面可用区居中（用户 11-20）；让开倒地者（11-21）。
 func _place_result() -> void:
 	var bottom: float = HdDuelDeckEndArt.dress(_result, _result_title, _result_button, _k())
-	HdDuelDeckFrame.center(_result, _result.custom_minimum_size.x, size, _at(0, bottom).y)
+	HdDuelDeckFrame.center(
+		_result, _result.custom_minimum_size.x, size, _at_v(Vector2(0, bottom)).y
+	)
 	if HdDuelDeckEndArt.ready():
-		_result.position.x = _at(HdDuelDeckEndArt.GROUP.position.x, 0).x
+		_result.position.x = _at_v(HdDuelDeckEndArt.GROUP.position).x
 	_result.position = plate.end_spot(_result.get_rect(), _origin(), _k())
 
 
@@ -886,7 +893,7 @@ func _skin_parts(k: float) -> void:
 		"result_banner", k, [60, 4, 60, 6], HdDuelDeckFrame.flat_paper(6), 0.0, 0.4
 	)
 	_status.add_theme_stylebox_override(&"panel", ribbon)
-	_enemy_momentum.add_theme_stylebox_override(&"panel", ribbon)
+	_enemy_momentum.add_theme_stylebox_override(&"panel", HdDuelDeckFoe.ribbon(k))
 	for line: RichTextLabel in [_status_line, _enemy_gems]:
 		if line.has_meta(&"line"):
 			_gem(line, str(line.get_meta(&"line")))
@@ -941,13 +948,6 @@ func _answer(action: StringName, value: int) -> void:
 	answered.emit(command)
 
 
-func _scale_button(button: Button) -> void:
-	var k: float = _k()
-	var points: float = button.get_meta(&"pt", 26.0)
-	button.add_theme_font_size_override(&"font_size", maxi(MIN_FONT, roundi(points * k)))
-	button.custom_minimum_size = Vector2(240, 64) * k
-
-
 func _scale_fonts(node: Node) -> void:
 	var k: float = _k()
 	for child: Node in node.get_children():
@@ -956,7 +956,7 @@ func _scale_fonts(node: Node) -> void:
 		var label: Label = child as Label
 		if label != null and label.has_meta(&"pt"):
 			var points: float = label.get_meta(&"pt")
-			label.add_theme_font_size_override(&"font_size", maxi(MIN_FONT, roundi(points * k)))
+			label.add_theme_font_size_override(&"font_size", TextFit.readable(points, k))
 		_scale_fonts(child)
 
 

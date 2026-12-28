@@ -47,6 +47,18 @@ var _menu: CombatHudMenu
 var _waiting: bool = false
 
 
+## 战斗文字按钮的移动端下限。先确定高度，再按最终高度给文字留横向空间。
+static func touch_action_size(height: float = 0.0) -> Vector2:
+	var h := ceilf(maxf(height, maxf(UiScale.target(), 48 * UiScale.device_factor)))
+	return Vector2(ceilf(2.2 * h), h)
+
+
+## 数字跨过亮色填充和暗色空槽时保持同样的对比度。
+static func outline_reading(field: Label) -> void:
+	field.add_theme_color_override(&"font_outline_color", Color("22170f"))
+	field.add_theme_constant_override(&"outline_size", ceili(UiScale.device_factor))
+
+
 func _init() -> void:
 	root = Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -250,6 +262,11 @@ func _input(event: InputEvent) -> void:
 		):
 			delta = 1
 		if delta != 0:
+			# 移动端八项指令换列后，上下仍走同列。地图选格已由上面的 grid 分支处理。
+			if UiScale.mobile_layout and buttons.size() == 8:
+				var panel := buttons[0].get_parent() as GridContainer
+				if panel != null and (event.is_action(&"app_down") or event.is_action(&"app_up")):
+					delta *= panel.columns
 			_move_focus(delta)
 
 

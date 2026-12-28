@@ -89,10 +89,19 @@ def test_actual_windows_export_contains_every_manifest_payload():
     assert manifest["verified"] and not manifest.get("synthetic", False)
     count = verify_manifest(entries)
     music = json.loads(entries["data/music/index.json"])
-    assert music["tracks"] and music["requests"]
+    # BYOG 的 22 个请求目标可以没有原曲文件，实际配乐由原创索引提供。
+    assert len(music["tracks"]) == 22 and len(music["requests"]) == 24
     for track in music["tracks"]:
-        assert track["file"].startswith("music/")
-        assert "data/" + track["file"] in entries
+        if track["file"]:
+            assert track["file"].startswith("music/")
+            assert "data/" + track["file"] in entries
+    remaster = json.loads(entries["data/music/remaster/index.json"])
+    originals = [row for row in remaster["tracks"] if row["id"].startswith("ORIG:")]
+    assert len(originals) == len({row["file"] for row in originals}) == 11
+    for row in originals:
+        audio = entries["data/music/remaster/" + row["file"]]
+        assert audio.startswith(b"OggS")
+        assert hashlib.sha256(audio).hexdigest() == row["sha256"]
     ending = json.loads(entries["data/tables/ending_sequences.json"])
     assert set(ending["routes"]) == {str(i) for i in range(6)}
     assert len(ending["history"]) == 17 and len(ending["extra_175d"]) == 5

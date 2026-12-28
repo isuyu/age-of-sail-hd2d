@@ -51,8 +51,25 @@ func _sea_save(data: GameData, backend: SaveBackend) -> void:
 	var state: GameState = session.ctx.state
 	var port: PortDef = data.port(state.world.current_port_id)
 	var fleet: Fleet = state.player_fleet()
-	fleet.world_x = port.world_x
-	fleet.world_y = port.world_y
+	# 有船、有水手、停在可走的港外水域，出第一步时才确实能进入补间。
+	var map: WorldMapDef = data.world_map()
+	for offset: Vector2i in NpcLocalRoute.PORT_OFFSETS:
+		var berth := Vector2i(port.world_x, port.world_y) + offset
+		if MoveRules.passable(map, berth):
+			fleet.world_x = berth.x
+			fleet.world_y = berth.y
+			break
+	assert_true(MoveRules.passable(map, NpcRules.position(fleet)))
+	if fleet.ships.is_empty():
+		var type_id: int = data.table(&"ship_types")[0]["id"]
+		var uid: int = session.ctx.services.fleet.acquire_ship_at(type_id, 0)
+		ShipRules.inventory(state, uid).captain_id = hero_id
+	for member: FleetShip in fleet.ships:
+		member.activity = 1
+		member.crew = state.ship(member.ship_uid).crew_capacity
+		var inv: ShipInventory = ShipRules.inventory(state, member.ship_uid)
+		inv.food = 100
+		inv.water = 100
 	state.world.current_port_id = -1
 	var store: SaveStore = SaveStore.new(backend, data)
 	assert_eq(store.save("slot_01", SaveData.capture(state, 1, &"manual", &"sea")), OK)
@@ -106,11 +123,21 @@ func _test_views(early: bool = false) -> void:
 	assert_not_null(controls)
 	if controls == null:
 		return
+	for frame: int in 600:
+		if controls.waiting:
+			break
+		await get_tree().process_frame
+	assert_true(controls.waiting, "加载遮罩已撤，读档后可以交第一条指令")
 	# 海上自动航行两步之间：输入门关着、逐步输入种类为空。此时确认返回标题，不能补发取消
 	# （会被记下、补交成“打开功能菜单”，菜单开了又被取消关掉，来回转圈交不上）。
 	var recorder: CancelRecorder = CancelRecorder.new()
 	add_child_autofree(recorder)
-	controls.waiting = false
+	if early:
+		# 用真实航步关门，不能在等待输入时硬把门置假，否则空拍到期也交不回流程。
+		controls.submit(&"move", 2)
+		assert_false(controls.waiting, "航步已开始，补间中不收输入")
+	else:
+		controls.waiting = false
 	main.interaction._set_step_input(&"")
 	var leave: LeaveGame = main.presentation.leave_game
 	leave.ask_title()

@@ -13,6 +13,38 @@ func after_each() -> void:
 	await super.after_each()
 
 
+func test_open_fleets_fit_safe_area_and_follow_keyboard_across_scales() -> void:
+	var hud := HdBattleHud.new()
+	add_child_autofree(hud)
+	hud.setup(ArtResolver.new(), Theme.new(), Callable(), 1)
+	hud.root.show()
+	var panel := hud.fleet_list
+	var entries: Array[Dictionary] = []
+	for i: int in 5:
+		entries.append({"name": "舰队%d" % i, "count": "3 艘", "side": "敌方"})
+	panel.set_prompt("←→ 选舰队　　Enter 看详情　　Esc 关闭")
+	panel.show_list("敌舰队", entries)
+	var safe := DisplayLayout.safe_rect(Vector2(screen))
+	for percent: int in [100, 125, 150, 100]:
+		UiScale.configure(1.0, percent, Vector2(screen))
+		UiScale.announce()
+		await wait_process_frames(4)
+		var k := percent / 100.0
+		assert_eq(panel.strip.size.x, minf(safe.size.x, HdBattleFleetList.STRIP.size.x * k))
+		assert_eq(panel.cards[0].custom_minimum_size, HdBattleFleetList.CARD * k)
+		for node: Control in [panel.strip, panel.title, panel.prompt, panel.close_hint]:
+			assert_true(safe.encloses(node.get_global_rect()), str(percent, node.get_global_rect()))
+		assert_true(panel.prompt.get_global_rect().encloses(panel.close_hint.get_global_rect()))
+		if percent == 150:
+			Input.parse_input_event(_key(KEY_LEFT))
+			await wait_process_frames(3)
+			assert_eq(panel.current, 4)
+			assert_gt(panel._scroll.scroll_horizontal, 0)
+			assert_true(panel._scroll.get_global_rect().encloses(panel.cards[4].get_global_rect()))
+	assert_eq(panel.current, 4)
+	panel.close()
+
+
 func test_hover_marks_click_answers_and_prompt_follows_device() -> void:
 	var host: CombatViewHost = _combat_host()
 	var view: Hd2dBattleView = host.battle as Hd2dBattleView

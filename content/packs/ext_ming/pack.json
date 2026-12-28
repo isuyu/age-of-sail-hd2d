@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "tables/ship_types.json",
-      "sha256": "01f7b1ab8d186447102fad7e4e7139a56315b756a48ecdb2f7665630bd52fe9c"
+      "sha256": "968616d9c4b5b06265b0ef73a5cd2a21ca3af13a8e54c0782259bf8501667103"
     },
     {
       "path": "text/zh_hans.json",

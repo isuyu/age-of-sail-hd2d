@@ -107,7 +107,7 @@ func test_used_page_tells_build_wait() -> void:
 	var plain: String = view._ready_note.text.replace(String.chr(0x2060), "")
 	assert_eq(plain.replace(String.chr(0xA0), " "), "立刻到手，新造要等 36 天")
 	var note: Rect2 = view._ready_note.get_global_rect()
-	assert_almost_eq(note.end.x, ShipDetailView.READY_RIGHT, 1.0, "靠标题栏右端")
+	assert_almost_eq(note.end.x, view._title_bar.get_rect().end.x, 1.0, "靠标题栏右端")
 	spec.build_days = -1
 	view._refresh()
 	assert_eq(view._ready_note.text, "立刻到手", "本港造不了不写天数")
@@ -225,60 +225,48 @@ func test_yes_no_and_cancel_answers() -> void:
 	assert_false(view.visible, "作答后收起")
 
 
-func test_layout_matches_design_rects_at_1920() -> void:
+func test_ship_page_action_geometry() -> void:
 	var answer: Array[Choice] = []
 	_open(_spec(0, 11, 25), answer)
-	await wait_process_frames(2)
-	var origin: Vector2 = host.facility_view.design_area().position
-	var k: float = host.facility_view.layout_scale() / 1.5
-	_assert_rect(view._panel, ShipDetailView.PANEL, origin, k, "船图卡面板")
-	_assert_rect(view._picture, ShipDetailView.PICTURE, origin, k, "船图")
-	_assert_rect(view._price_box, ShipDetailView.PRICE, origin, k, "价格块")
-	_assert_rect(view._dialog, ShipDetailView.DIALOG, origin, k, "短介绍时对话框保持最小矩形")
-	_assert_apart(view)
-	assert_eq(view._name.get_theme_font_size(&"font_size"), ceili(60 * k), "船名 40（60）")
+	await wait_process_frames(3)
+	var room := DisplayLayout.control_safe_rect(view.get_viewport_rect().size)
+	var roles: Dictionary[Button,StringName] = {
+		view._yes: &"primary",
+		view._no: &"secondary",
+		view._previous: &"square",
+		view._next: &"square",
+		view._back: &"back"
+	}
+	for button: Button in roles:
+		assert_eq(UiGeometry.violations(button, roles[button], room), PackedStringArray())
+	assert_true(view._panel.get_global_rect().encloses(view._picture.get_global_rect()))
+	assert_true(view._price_box.get_global_rect().grow(1).encloses(view._price.get_global_rect()))
+	assert_false(view._dialog.get_global_rect().intersects(view._panel.get_global_rect()))
+	assert_lte(view._no.get_rect().end.x, view._yes.position.x)
 
 
-## 用户 10-31：介绍再长也不能伸到按钮区；问句单独一行在介绍下面；对话框底边不动、往上长。
-func test_long_intro_wraps_and_grows_dialog_upward() -> void:
+func test_long_intro_scrolls_without_moving_actions() -> void:
 	var answer: Array[Choice] = []
 	_open(_spec(0, 1, 2), answer)
-	await wait_process_frames(2)
-	view._intro.text = "很长的船型介绍".repeat(12)
+	await wait_process_frames(3)
+	var button := view._yes.get_global_rect()
+	view._intro.text = "很长的船型介绍".repeat(36)
 	view._layout()
-	var origin: Vector2 = host.facility_view.design_area().position
-	var k: float = host.facility_view.layout_scale() / 1.5
-	assert_gt(view._intro.get_line_count(), 1, "长介绍自动换行")
-	assert_gt(view._dialog_rect.size.y, ShipDetailView.DIALOG.size.y, "对话框按内容长高")
-	assert_almost_eq(
-		view._dialog.get_global_rect().end.y,
-		origin.y + ShipDetailView.DIALOG.end.y * k,
-		1.0,
-		"底边不动"
+	await wait_process_frames(5)
+	assert_gt(view._intro.get_line_count(), 1)
+	assert_true(view._reading.get_v_scroll_bar().visible)
+	assert_false(view._reading.get_global_rect().intersects(view._no.get_global_rect()))
+	assert_eq(
+		UiGeometry.pair_errors(view._words, view._reading.get_v_scroll_bar(), &"gutter"),
+		PackedStringArray()
 	)
-	_assert_apart(view)
-	var plate: Rect2 = view._plate.get_global_rect()
-	assert_lte(plate.end.y, view._intro.get_global_rect().position.y, "名牌不压正文")
-
-
-func _assert_apart(detail: ShipDetailView) -> void:
-	var intro: Rect2 = detail._intro.get_global_rect()
-	var question: Rect2 = detail._question.get_global_rect()
-	var yes: Rect2 = detail._yes.get_global_rect()
-	var no: Rect2 = detail._no.get_global_rect()
-	var dialog: Rect2 = detail._dialog.get_global_rect()
-	for text: Rect2 in [intro, question]:
-		assert_lt(text.end.x, yes.position.x, "文字区不伸到按钮栏")
-		assert_true(dialog.encloses(text), "文字在对话框内")
-	assert_lte(intro.end.y, question.position.y, "问句在介绍下面另起一行")
-	assert_lte(yes.end.y, no.position.y, "是在上、否在下")
-	assert_true(dialog.encloses(yes) and dialog.encloses(no), "按钮在对话框内")
-
-
-func _assert_rect(control: Control, rect: Rect2, origin: Vector2, k: float, what: String) -> void:
-	var expected: Rect2 = Rect2(origin + rect.position * k, rect.size * k)
-	assert_almost_eq(control.position, expected.position, Vector2.ONE, what + "位置")
-	assert_almost_eq(control.size, expected.size, Vector2.ONE, what + "尺寸")
+	view._reading.scroll_vertical = 100000
+	await wait_process_frames(2)
+	assert_true(view._reading.get_global_rect().grow(1).encloses(view._question.get_global_rect()))
+	assert_eq(button, view._yes.get_global_rect())
+	_press(&"app_confirm")
+	await wait_process_frames(1)
+	assert_eq(answer[0].value, ShipDetailSpec.YES)
 
 
 func _spec(stock: int, page: int, pages: int) -> ShipDetailSpec:

@@ -52,6 +52,11 @@ func set_number_heading(_title: TextRef, _status: TextRef, _result_line: Callabl
 	pass
 
 
+## 下一次数量输入能否取消，只影响表现层。
+func set_number_cancellable(_value: bool) -> void:
+	pass
+
+
 ## A3 船-05：下一次数量输入卡上方的两栏行（每项 [TextRef 标签, TextRef 数值]）。只影响表现，默认不处理。
 func set_number_rows(_rows: Array[Array]) -> void:
 	pass

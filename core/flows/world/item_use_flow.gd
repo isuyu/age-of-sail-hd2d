@@ -133,7 +133,12 @@ static func picker(ctx: FlowContext) -> ItemMenuSpec:
 					# A2 城市 14（主导 11-12）：右栏写道具说明——现代改写键 item.desc.<key> 优先（表现层判有无），
 					# 否则原版 ITEM.MES 描述（同交易柜台；原版无描述的项为 null）。
 					"desc_key": "item.desc." + definition.key,
-					"desc": original_description(definition.key),
+					"desc":
+					(
+						PermitCertificate.description(ctx, definition)
+						if definition.permit_nation_id >= 0
+						else original_description(definition.key)
+					),
 				}
 			)
 		)
@@ -170,7 +175,9 @@ static func detail_fields(
 		)
 	var key: String = String(ctx.data.key_of(&"items", item.id))
 	var description: TextRef = TextRef.ui("item.description_unverified")
-	if key.begins_with("original:item:"):
+	if definition.permit_nation_id >= 0:
+		description = PermitCertificate.description(ctx, definition)
+	elif key.begins_with("original:item:"):
 		var ordinal: int = key.trim_prefix("original:item:").to_int()
 		description = TextRef.of(StringName("dos-zh:ITEM.MES:byte:%08X" % (ordinal * 0x91)))
 	fields.append(_field("description", description))
@@ -290,6 +297,12 @@ static func _measure(ctx: FlowContext, world: WorldService, item: ItemState) -> 
 	var reading: Dictionary = ItemUseRules.measure_reading(
 		Vector2i(fleet.world_x, fleet.world_y), item.rating_or_discovery, error
 	)
+	ctx.survey = FlowContext.Survey.new()
+	if error == 0:
+		ctx.survey.rating = item.rating_or_discovery
+	else:
+		ctx.survey.estimate = reading
+	ctx.events.emit(&"world.measured", {})
 	var lat_message: int = reading["latitude_message"]
 	var lon_message: int = reading["longitude_message"]
 	await ctx.ui.show_text(

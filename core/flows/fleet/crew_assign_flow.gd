@@ -54,7 +54,8 @@ static func run(ctx: FlowContext, fleet: FleetService, ship_uid: int) -> FlowRes
 static func run_reassign(
 	ctx: FlowContext, fleet: FleetService, pool: CrewRules, side: MenuSpec = null
 ) -> FlowResult:
-	while true:
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
 		var options: Array[MenuOption] = []
 		var rows: Array[Dictionary] = []
 		for desc: FleetShip in SupplyRules.active(ctx.state):
@@ -92,12 +93,14 @@ static func run_reassign(
 			if menu.heading == null and side.options.size() > 2:
 				menu.heading = side.options[2].label
 		var choice: Choice = await ctx.ui.choose(menu)
+		if ctx.state != owner:
+			break
 		if choice.cancelled:
 			if pool.people > 0:
 				var discard: Choice = await ctx.ui.confirm(
 					TextRef.ui("fleet.dismiss_pool", [pool.people])
 				)
-				if discard.cancelled or discard.value != 1:
+				if ctx.state != owner or discard.cancelled or discard.value != 1:
 					continue
 				pool.people = 0
 				pool.health = 0
@@ -109,9 +112,9 @@ static func run_reassign(
 		var count: Choice = await ctx.ui.input_number(
 			TextRef.ui("fleet.crew.count"), 0, mini(ship.crew_capacity, desc.crew + pool.people)
 		)
-		if not count.cancelled:
+		if ctx.state == owner and not count.cancelled:
 			fleet.reassign_crew(choice.value, count.value, pool)
-	return FlowResult.make()
+	return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 
 
 static func ratio_panel(

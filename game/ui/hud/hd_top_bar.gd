@@ -9,6 +9,8 @@
 class_name HdTopBar
 extends Control
 
+signal port_map_requested
+
 const ICON: float = 24.0
 const ICON_GAP: float = 8.0
 const FIELD_GAP: float = 20.0
@@ -17,16 +19,9 @@ const CAP_PADDING: float = 20.0
 ## 竖分隔线：1 像素，高为栏高的 5/8（方案乙 40/64）。
 const SEP_COLOR: Color = Color("6e5028")
 const SEP_RATIO: float = 0.625
-## 补给告警（用户 11-24：改回定稿帧 04）：字段末尾的数字变红，背后一团柔边红光按 BREATH 秒一呼一吸，不画框。
-const ALERT_INK: Color = Color("a80f0c")
-const ALERT_GLOW: Color = Color("e8482c")
-## 红光左右伸出整格文字的宽度（字号倍数，各档字大光也大）；数字加粗的描边（1920 设计值，同色）；红光高占栏高的比例，四周淡到全透明。
-const ALERT_GLOW_PAD: float = 1.2
-const ALERT_BOLD: float = 1.5
-const ALERT_GLOW_HEIGHT: float = 1.0
-## 红光最浓处的不透明度：一呼一吸的两端。
-const ALERT_GLOW_ALPHA: Vector2 = Vector2(0.6, 0.9)
-const BREATH: float = 1.6
+## 海上告警用静态深红底，不向纸边溢出。
+const ALERT_INK := Color("fff2da")
+const ALERT_BG := Color("781e19")
 ## 内容放不下时字号最多缩到这个比例（11-02：长港名、年末日期、大额金钱）。
 const MIN_FONT_RATIO: float = 0.75
 
@@ -48,9 +43,6 @@ const FLASH_FEATHER: float = 0.45
 const FLASH_INSET: float = 0.2
 const FLASH_RIGHT: float = 0.4
 
-## 红光贴图只建一次。
-static var _glow_texture: GradientTexture2D = null
-
 ## 字号（1280 设计单位）；海上资源条用小一号（方案乙 22/25 像素 / 1920）。
 var font_design: float = UiSkinHd.TOPBAR_SIZE
 
@@ -62,6 +54,8 @@ var parchment: bool = false:
 		parchment = value
 		_restyle()
 
+var port_button: BaseButton
+var port_map_button: BaseButton
 var left_label: Label
 var right_labels: Array[Label] = []
 ## 字段图标（§4.2）：下标 0 为左侧场景字段，1 起依次为右侧字段；缺图为 null，只留空位。
@@ -74,17 +68,29 @@ var alerts: Array[int] = []
 var flash_changes: bool = false
 ## 正在闪的格（右侧序号），供用例与截图核对。
 var flashing: Array[int] = []
+var arrangements: int = 0
 ## 各格光斑强度（1 → 0）。
 var _flash_level: Dictionary[int, float] = {}
+var _crumb: String
+var _back: Button
+var _header_height: float = 0
 var _art: ArtResolver
+var _map_icon: Texture2D
+var _detail_icon: Texture2D
+var _detail_side := 0.0
+var _map_badge: Control
+var _map_frame: StyleBoxFlat
 var _icon_keys: Array[String] = []
+var _icon_scale: float = -1.0
+var _batch: int = 0
+var _dirty: bool = false
+var _widths: Dictionary = {}
 ## 上次 set_fields 的参数；没变就不重排（RC-180：协调器每个游戏事件都调一次，海上每步十几次）。
 var _fields: Array = []
 var _frame: HdPanelStyle
 ## 羊皮纸底（缓存，界面倍率变了重取）。
 var _paper: StyleBoxTexture
 var _paper_k: float = -1.0
-var _breath: float = 0.0
 
 
 func _init() -> void:
@@ -93,10 +99,151 @@ func _init() -> void:
 	set_process(false)
 
 
+## 港口与设施共用一套纸面边距，给同排齿轮留足实际热区。
+func fit_header(safe: Rect2, inset: Vector2, height: float) -> void:
+	if UiScale.mobile_layout:
+		var row := PreferenceGear.header(safe, inset, height)
+		position = row.position
+		_header_height = row.size.y
+		size = Vector2(row.size.x, _slot_height())
+	else:
+		position = safe.position + inset
+		size = Vector2(safe.size.x - inset.x * 2 - PreferenceGear.slot_width(), height)
+
+
+## 槽位由当前页面持有按钮，页面关闭后自动让还标题空间。
+func place_back(button: Button, crumb: String = "") -> void:
+	_crumb = crumb
+	if _art != null:
+		HdWidgets.dress_action(button, _art, &"wood", ParchmentSkin.type_px(15))
+		for pair: Array in ParchmentSkin.STATES:
+			var state: StringName = pair[0]
+			var surface := button.get_theme_stylebox(state) as HdSurface
+			surface.inset_skin(Vector2(0, (button.size.y - UiScale.ui_px(32)) / 2))
+	_back = button
+	if not button.visibility_changed.is_connected(_sync_slot):
+		button.visibility_changed.connect(_sync_slot)
+	if not button.tree_exited.is_connected(_sync_slot):
+		button.tree_exited.connect(_sync_slot)
+	_sync_slot()
+
+
+func _slot_height() -> float:
+	if _back_width() > 0:
+		return maxf(_header_height, ceilf(34 * UiScale.device_factor))
+	return _header_height
+
+
+func _sync_slot() -> void:
+	if UiScale.mobile_layout and _header_height > 0:
+		size.y = _slot_height()
+	_request_layout()
+
+
+func _back_width() -> float:
+	if not is_instance_valid(_back) or not _back.is_visible_in_tree():
+		return 0.0
+	return _back.size.x + UiScale.px(ICON_GAP)
+
+
+## 热区可使用安全区内顶栏上方与目标条前的空隙，剩余高度才加到纸条本身。
+static func port_height(k: float) -> float:
+	var paper: float = GameHud.TOP_BAR.size.y * k
+	return (
+		paper + maxf(0.0, ceilf(48 * UiScale.device_factor) - floorf(GoalStrip.AREA.position.y * k))
+	)
+
+
+## 只给漫步顶栏接热区，键盘、手柄继续走情报菜单，避免抢走行走焦点。
+func bind_port(open: Callable) -> void:
+	port_button = _port_action("PortButton")
+	port_button.pressed.connect(open)
+	port_button.draw.connect(_draw_port_hover)
+	port_map_button = _port_action("PortMap")
+	port_map_button.pressed.connect(port_map_requested.emit)
+	# 徽标独立于热区，展开菜单后仍留在原处，不能拦截菜单外的点击。
+	_map_badge = Control.new()
+	_map_badge.name = "PortMapBadge"
+	_map_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_badge.hide()
+	add_child(_map_badge)
+	_map_frame = StyleBoxFlat.new()
+	_map_frame.border_color = Color("916127")
+	_map_badge.draw.connect(_draw_map_icon)
+	port_map_button.draw.connect(_map_badge.queue_redraw)
+
+
+func _port_action(id: String) -> BaseButton:
+	var button := BaseButton.new()
+	button.name = id
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.hide()
+	add_child(button)
+	return button
+
+
+func show_port_actions(port: bool, busy: bool = false, menu_open: bool = false) -> void:
+	var shown := port and not busy and not menu_open
+	var available := flash_changes and _map_icon != null and port_map_button.size.x > 0
+	port_button.visible = shown
+	port_map_button.visible = shown and available
+	_map_badge.visible = port and available and (shown or menu_open)
+	if _map_badge.visible:
+		_map_badge.modulate.a = 1.0 if shown else 0.58
+
+
+## 热区借用纸条上下空白，铜框只占纸条中段。短边制约图标，避免挤到框线。
+func _fit_map_badge() -> void:
+	var hit := port_map_button.get_rect()
+	var height := minf(floorf(size.y * 0.68), floorf(hit.size.x * 0.82))
+	_map_badge.size = Vector2(minf(hit.size.x, roundf(height * 1.45)), height)
+	_map_badge.position = Vector2(hit.get_center().x, size.y * 0.5) - _map_badge.size * 0.5
+	_map_frame.set_corner_radius_all(ceili(height * 0.5))
+	_map_frame.set_border_width_all(maxi(1, roundi(height * 0.034)))
+	_map_badge.queue_redraw()
+
+
+func _draw_map_icon() -> void:
+	if _map_icon == null or _map_badge.size.x <= 0:
+		return
+	var fill := Color("f6e3b6")
+	if port_map_button.visible:
+		if port_map_button.is_pressed():
+			fill = Color("d6a75a")
+		elif port_map_button.is_hovered():
+			fill = Color("ffefc1")
+	_map_frame.bg_color = fill
+	_map_badge.draw_style_box(_map_frame, Rect2(Vector2.ZERO, _map_badge.size))
+	var icon_size := Vector2.ONE * floorf(_map_badge.size.y * 0.84)
+	var slot := Rect2((_map_badge.size - icon_size) * 0.5, icon_size)
+	_map_badge.draw_texture_rect(_map_icon, slot, false)
+
+
+func _draw_port_hover() -> void:
+	if _detail_side > 0 and _detail_icon != null:
+		var x := left_label.get_rect().end.x + UiScale.px(ICON_GAP * 0.5)
+		var y := (size.y - _detail_side) * 0.5 - port_button.position.y
+		var badge := Rect2(Vector2(x, y).round(), Vector2.ONE * _detail_side)
+		port_button.draw_texture_rect(_detail_icon, badge, false)
+	if _detail_side == 0 or port_button.is_hovered() or port_button.is_pressed():
+		var ink_color: Color = Color(ParchmentSkin.MUTED, 0.85 if port_button.is_pressed() else 0.5)
+		var y: float = size.y * 0.80 - port_button.position.y
+		port_button.draw_line(
+			Vector2(left_label.position.x, y),
+			Vector2(left_label.get_rect().end.x, y),
+			ink_color,
+			UiScale.px(1)
+		)
+
+
 func set_art(art: ArtResolver) -> void:
 	_frame = null
 	_paper = null
 	_art = art
+	_icon_scale = -1.0
+	_map_icon = null
+	_detail_icon = null
 	for meter: HdProgressBar in meters.values():
 		meter.set_art(art, "gold")
 	_restyle()
@@ -105,14 +252,20 @@ func set_art(art: ArtResolver) -> void:
 ## right 从左到右书写（如 [日期, 资金]），排版时贴右端。values：字段下标 → (当前, 上限) 的进度条。
 ## icon_keys：图标键（“组.键”，如 status.gold），场景字段在前、右侧字段依次在后；空串不配图标。
 func set_fields(
-	left: String, right: Array[String], values: Dictionary = {}, icon_keys: Array[String] = []
+	left: String,
+	right: Array[String],
+	values: Dictionary = {},
+	icon_keys: Array[String] = [],
+	owners: Array[String] = []
 ) -> void:
-	var fields: Array = [left, right, values, icon_keys]
+	var fields: Array = [left, right, values, icon_keys, owners]
 	if fields == _fields:
 		return
 	var changed: Array[int] = _changed_fields(right, icon_keys)
 	_fields = fields.duplicate(true)
-	_icon_keys = icon_keys
+	if icon_keys != _icon_keys:
+		_icon_keys = icon_keys.duplicate()
+		_icon_scale = -1.0
 	left_label.text = left
 	while right_labels.size() < right.size():
 		right_labels.append(_make_label())
@@ -134,7 +287,7 @@ func set_fields(
 		meters[index].set_value(pair.x, pair.y)
 	for index: int in meters:
 		meters[index].visible = values.has(index)
-	_arrange()
+	_request_layout()
 	for index: int in changed:
 		_flash(index)
 
@@ -209,20 +362,14 @@ func flash_area(index: int) -> Rect2:
 	return Rect2(left + line, top, right - left - line * 2.0, bottom - top)
 
 
-## 设置变红的字段；字段文字由 _draw 分两段重画（名称照旧奶油色，末尾数字变红）。
+## 原生文字层保持可见，胶囊由父层绘制在字后。
 func set_alerts(fields: Array[int]) -> void:
-	if fields == alerts:
-		return
 	alerts = fields.duplicate()
-	var labels: Array[Label] = _labels()
+	var labels := _labels()
 	for index: int in labels.size():
-		labels[index].self_modulate.a = 0.0 if alerts.has(index) else 1.0
-	set_process(not alerts.is_empty())
-	queue_redraw()
-
-
-func _process(delta: float) -> void:
-	_breath = fmod(_breath + delta, BREATH)
+		labels[index].add_theme_color_override(
+			&"font_color", ALERT_INK if index in alerts else ink()
+		)
 	queue_redraw()
 
 
@@ -232,60 +379,28 @@ func _labels() -> Array[Label]:
 	return labels
 
 
-## 变红字段：末尾数字（最后一个空格之后）红字，背后垫一团柔边红光；光先画、字后画，字段名照旧是墨色。
+static func alert_rect(label: Label) -> Rect2:
+	var rect := label.get_rect()
+	var inset := floorf(rect.size.y * .16)
+	var pad := floorf(UiScale.px(ICON_GAP) * .68)
+	return rect.grow_individual(pad, -inset, pad, -inset)
+
+
 func _draw_alert(label: Label) -> void:
-	var font: Font = label.get_theme_font(&"font")
-	var px: int = label.get_theme_font_size(&"font_size")
-	if font == null or label.text.is_empty():
-		return
-	var k: float = UiScale.factor / 1.5
-	var cut: int = _alert_cut(label.text)
-	var head: String = label.text.substr(0, cut)
-	var tail: String = label.text.substr(cut)
-	var head_width: float = font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	var tail_width: float = font.get_string_size(tail, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	var baseline: float = (size.y + font.get_ascent(px) - font.get_descent(px)) * 0.5
-	var origin: Vector2 = Vector2(label.position.x, baseline)
-	var glow: float = 0.5 - 0.5 * cos(TAU * _breath / BREATH)
-	var light: Color = ALERT_GLOW
-	light.a = lerpf(ALERT_GLOW_ALPHA.x, ALERT_GLOW_ALPHA.y, glow)
-	var box: Rect2 = alert_glow_rect(origin.x, head_width + tail_width, size.y, px)
-	draw_texture_rect(_alert_glow(), box, false, light)
-	draw_string(font, origin, head, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink())
-	var at: Vector2 = origin + Vector2(head_width, 0)
-	var bold: int = maxi(1, roundi(ALERT_BOLD * k))
-	draw_string_outline(font, at, tail, HORIZONTAL_ALIGNMENT_LEFT, -1, px, bold, ALERT_INK)
-	draw_string(font, at, tail, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ALERT_INK)
+	var box := alert_rect(label)
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = ALERT_BG
+	pill.set_corner_radius_all(roundi(box.size.y * .36))
+	draw_style_box(pill, box)
 
 
-## 红光的范围：以“字段名＋数字”整体为中心，左右各伸出 ALERT_GLOW_PAD 个字号，上下在顶栏内居中。
-static func alert_glow_rect(left: float, width: float, bar_height: float, px: int) -> Rect2:
-	var pad: float = ALERT_GLOW_PAD * px
-	var tall: float = bar_height * ALERT_GLOW_HEIGHT
-	return Rect2(left - pad, (bar_height - tall) * 0.5, width + pad * 2.0, tall)
+func _sea_mobile() -> bool:
+	return UiScale.mobile_layout and port_button != null and not flash_changes
 
 
-## 柔边圆光：中心不透明、边缘全透明的白色径向渐变，画时染色并拉成椭圆。
-static func _alert_glow() -> Texture2D:
-	if _glow_texture == null:
-		var ramp: Gradient = Gradient.new()
-		ramp.offsets = PackedFloat32Array([0.0, 0.4, 0.75, 1.0])
-		ramp.colors = PackedColorArray(
-			[Color.WHITE, Color(1, 1, 1, 0.82), Color(1, 1, 1, 0.3), Color(1, 1, 1, 0)]
-		)
-		_glow_texture = GradientTexture2D.new()
-		_glow_texture.gradient = ramp
-		_glow_texture.fill = GradientTexture2D.FILL_RADIAL
-		_glow_texture.fill_from = Vector2(0.5, 0.5)
-		_glow_texture.fill_to = Vector2(1.0, 0.5)
-		_glow_texture.width = 128
-		_glow_texture.height = 128
-	return _glow_texture
-
-
-## 字段末尾数字的起点：最后一个空格之后。数字与汉字之间的空格已被文本服务换成 U+00A0（RC-171），两种都认。
-func _alert_cut(text: String) -> int:
-	return maxi(text.rfind(" "), text.rfind(String.chr(0xA0))) + 1
+func minimum_font() -> int:
+	var smallest := floori(UiScale.font_size(font_design) * MIN_FONT_RATIO)
+	return maxi(smallest, ceili(13 * UiScale.device_factor)) if _sea_mobile() else smallest
 
 
 func _make_label() -> Label:
@@ -300,20 +415,75 @@ func _make_label() -> Label:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
+		_request_layout()
+
+
+func begin_update() -> void:
+	_batch += 1
+
+
+func end_update() -> void:
+	_batch -= 1
+	if _batch == 0 and _dirty:
+		_dirty = false
 		_arrange()
 
 
-func _arrange() -> void:
+func _request_layout() -> void:
+	if _batch > 0:
+		_dirty = true
+	else:
+		_arrange()
+
+
+func _refresh_icons() -> void:
+	if _icon_scale == UiScale.factor:
+		return
+	_icon_scale = UiScale.factor
+	_map_icon = null
+	_detail_icon = null
 	# 图标按当前倍率缩放并缓存，倍率变化时随排版重取。
 	icons.clear()
 	for key: String in _icon_keys:
-		icons.append(UiSkinHd.icon(_art, key))
+		if key.begins_with("flag.") and _art != null:
+			icons.append(UiSkinHd.texture(_art, key))
+		else:
+			icons.append(UiSkinHd.icon(_art, key))
+
+
+func _arrange() -> void:
+	arrangements += 1
+	_refresh_icons()
 	var font_size: int = UiScale.font_size(font_design)
-	if meters.is_empty():
-		var smallest: int = floori(font_size * MIN_FONT_RATIO)
-		while font_size > smallest and needed_width(font_size) > size.x:
-			font_size -= 1
-	var x: float = UiScale.px(CAP_PADDING) + _slot_width(0)
+	var port: bool = port_button != null and flash_changes
+	if port_button != null and not port:
+		show_port_actions(false)
+	if meters.is_empty() and not port:
+		var smallest := minimum_font()
+		if font_size > smallest:
+			font_size = _fit_font(font_size, smallest)
+	var reserved := _back_width()
+	if not _fields.is_empty():
+		var title: String = _fields[0]
+		left_label.text = title
+		if reserved > 0 and not _crumb.is_empty():
+			left_label.text = title + "  ›  " + _crumb
+			if needed_width(font_size) > size.x:
+				left_label.text = title
+	if reserved > 0 and is_visible_in_tree():
+		var top := DisplayLayout.control_safe_rect(get_viewport_rect().size).position.y
+		_back.global_position = (
+			Vector2(
+				global_position.x + UiScale.px(CAP_PADDING),
+				maxf(top, global_position.y + (size.y - _back.size.y) * 0.5)
+			)
+			. round()
+		)
+	var x: float = reserved + UiScale.px(CAP_PADDING) + _slot_width(0)
+	left_label.clip_text = port or reserved > 0
+	left_label.text_overrun_behavior = (
+		TextServer.OVERRUN_TRIM_ELLIPSIS if left_label.clip_text else TextServer.OVERRUN_NO_TRIMMING
+	)
 	left_label.add_theme_font_size_override(&"font_size", font_size)
 	left_label.position = Vector2(x, 0)
 	left_label.size = Vector2(_text_width(left_label, font_size), size.y)
@@ -337,20 +507,92 @@ func _arrange() -> void:
 		label.position = Vector2(right - width, 0)
 		label.size = Vector2(width, size.y)
 		right = label.position.x - _slot_width(index + 1) - UiScale.px(FIELD_GAP)
+	if reserved > 0:
+		# 日期和资金按实际字宽从右向左占位，只有过长的标题可以收缩。
+		left_label.size.x = minf(left_label.size.x, maxf(0, right - x))
+	if port:
+		# 日期、资金先排满，地图独立于原有本港资料按钮，长港名省略。
+		if _map_icon == null:
+			_map_icon = UiSkinHd.icon(_art, "info.port_map")
+		var target: float = ceilf(48 * UiScale.device_factor)
+		var width: float = maxf(target, UiScale.px(ICON + ICON_GAP * 2))
+		if _map_icon == null or right < width + target:
+			width = 0.0
+		right -= width
+		_fit_port_title(right - x, font_size)
+		# 与 PreferenceGear.header 的顶部取整一致，否则手机热区会多伸入目标条一像素。
+		var inset: float = GameHud.TOP_BAR.position.y * UiScale.factor / 1.5
+		var above: float = ceilf(inset) if UiScale.mobile_layout else floorf(inset)
+		port_button.position.y = -minf(above, maxf(0.0, target - size.y))
+		port_button.size = Vector2(
+			minf(
+				right,
+				maxf(target, left_label.get_rect().end.x + _detail_side + UiScale.px(ICON_GAP))
+			),
+			maxf(target, size.y)
+		)
+		port_button.queue_redraw()
+		port_map_button.position = Vector2(port_button.size.x, port_button.position.y)
+		port_map_button.size = Vector2(width, port_button.size.y)
+		_fit_map_badge()
 	queue_redraw()
+
+
+## 地图、日期、资金先占位，港名优先于归属。窄时以常显细线保留点击提示。
+func _fit_port_title(room: float, font_size: int) -> void:
+	_detail_side = 0.0
+	if _fields.is_empty():
+		return
+	if _detail_icon == null:
+		_detail_icon = UiSkinHd.icon(_art, "verb.port_info")
+	var side := minf(UiScale.ui_px(18), floorf(size.y * 0.55))
+	var gap := UiScale.px(ICON_GAP)
+	if _detail_icon != null and left_label.size.x + side + gap <= room:
+		_detail_side = side
+		room -= side + gap
+	# 宽屏先试完整归属，再试短国名；不让附加信息挤掉港名。
+	if not UiScale.is_compact():
+		var joiner := " · "
+		for owner: String in _fields[4]:
+			left_label.text = _fields[0] + joiner + owner
+			if _text_width(left_label, font_size) <= room:
+				break
+			left_label.text = _fields[0]
+			joiner = "·"
+	left_label.size.x = minf(_text_width(left_label, font_size), maxf(0.0, room))
 
 
 ## 宽度随内容伸缩（设施顶栏）：按标准字号排下全部字段要多宽，夹在 minimum..maximum 之间；
 ## 夹到 maximum 还放不下时，_arrange 再把字号缩小（最多到 MIN_FONT_RATIO）。
 func fit_width(minimum: float, maximum: float) -> void:
+	# 实际尺寸改变时由 NOTIFICATION_RESIZED 请求排版。
 	size.x = clampf(needed_width(UiScale.font_size(font_design)), minimum, maximum)
-	_arrange()
+
+
+## 扣除不随字号变化的间距与图标，以正文宽度估算字号。第二次测宽校正字形取整。
+func _fit_font(normal: int, smallest: int) -> int:
+	var width := needed_width(normal)
+	if width <= size.x:
+		return normal
+	var fixed := _back_width() + UiScale.px(CAP_PADDING) * 2.0 + _slot_width(0)
+	for i: int in right_labels.size():
+		if right_labels[i].visible:
+			fixed += UiScale.px(FIELD_GAP) + _slot_width(i + 1)
+	var estimate := clampi(
+		roundi(normal * (size.x - fixed) / maxf(1.0, width - fixed)), smallest, normal - 1
+	)
+	if estimate > smallest and needed_width(estimate) > size.x:
+		estimate -= 1
+	return estimate
 
 
 ## 按给定字号排下场景字段与全部右侧字段（含图标位、间距、两端饰件）需要的宽度；不含进度条。
 func needed_width(font_size: int) -> float:
 	var total: float = (
-		UiScale.px(CAP_PADDING) * 2.0 + _slot_width(0) + _text_width(left_label, font_size)
+		_back_width()
+		+ UiScale.px(CAP_PADDING) * 2.0
+		+ _slot_width(0)
+		+ _text_width(left_label, font_size)
 	)
 	for index: int in right_labels.size():
 		var label: Label = right_labels[index]
@@ -363,7 +605,14 @@ func needed_width(font_size: int) -> float:
 func _slot_width(field: int) -> float:
 	if field < _icon_keys.size() and _icon_keys[field].is_empty():
 		return 0.0
-	return UiScale.px(ICON + ICON_GAP)
+	return _icon_width(field) + UiScale.px(ICON_GAP)
+
+
+func _icon_width(field: int) -> float:
+	var flag: bool = field < _icon_keys.size() and _icon_keys[field].begins_with("flag.")
+	if _sea_mobile():
+		return ceilf(18 * UiScale.device_factor)
+	return UiScale.px(ICON * 1.5 if flag else ICON)
 
 
 ## 按字体直接量文字宽度：刚改过文字、字号时 Label 的最小尺寸要等下一帧才更新，
@@ -372,9 +621,16 @@ func _text_width(label: Label, font_size: int) -> float:
 	var font: Font = label.get_theme_font(&"font")
 	if font == null or label.text.is_empty():
 		return 0.0
-	return ceilf(
+	# 同一字段每档字号仅保留最新文本，避免航行日期无限增长。
+	var key := Vector2i(label.get_index(), font_size)
+	var cached: Array = _widths.get(key, [])
+	if not cached.is_empty() and cached[0] == font and cached[1] == label.text:
+		return cached[2]
+	var width := ceilf(
 		font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	)
+	_widths[key] = [font, label.text, width]
+	return width
 
 
 ## 图标位：每个可见字段文字左侧 ICON 见方、间隔 ICON_GAP，与栏的中线垂直居中。
@@ -399,10 +655,12 @@ func _slot_fields() -> Array[int]:
 
 func _slot(field: int) -> Rect2:
 	var label: Label = left_label if field == 0 else right_labels[field - 1]
-	var side: float = UiScale.px(ICON)
+	var side: float = _icon_width(field) if _sea_mobile() else UiScale.px(ICON)
 	return Rect2(
-		Vector2(label.position.x - UiScale.px(ICON_GAP) - side, (size.y - side) * 0.5),
-		Vector2(side, side)
+		Vector2(
+			label.position.x - UiScale.px(ICON_GAP) - _icon_width(field), (size.y - side) * 0.5
+		),
+		Vector2(_icon_width(field), side)
 	)
 
 

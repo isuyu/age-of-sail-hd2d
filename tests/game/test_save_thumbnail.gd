@@ -38,3 +38,40 @@ func test_capture_skips_when_menu_just_closed() -> void:
 		await get_tree().process_frame
 	thumb.capture(get_viewport(), host)
 	assert_eq(thumb.grabs, 2, "过了判定时长又照常抓")
+
+
+func test_port_thumbnail_excludes_title_and_covers_and_matches_port_and_hero() -> void:
+	var data := GameData.load_from(SyntheticData.write_package())
+	var session := GameSession.new(data, ScriptedInteraction.new([], fail_test), EventBus.new())
+	assert_true(session.reset_title())
+	var state: GameState = session.ctx.state
+	state.world.current_port_id = 0
+	var thumb := SaveThumbnail.new()
+	var cover := Control.new()
+	add_child_autofree(cover)
+	thumb.watch_covers([cover])
+	thumb.enter_stage(GameFlow.Phase.PORT, session)
+	thumb.capture(get_viewport())
+	assert_eq(thumb.grabs, 0, "加载遮罩可见时不抓")
+	assert_true(thumb.png().is_empty(), "首次进港没有实景，交空")
+	cover.hide()
+	if DisplayServer.get_name() != "headless":
+		thumb.capture(get_viewport())
+		assert_eq(thumb.grabs, 0, "遮罩刚收起还没重绘")
+	thumb._frame = Image.create_empty(32, 18, false, Image.FORMAT_RGB8)
+	thumb._frame.fill(Color.ORANGE)
+	var scene: PackedByteArray = thumb.png()
+	assert_false(scene.is_empty())
+	thumb.enter_stage(GameFlow.Phase.TITLE, session)
+	thumb.capture(get_viewport())
+	assert_eq(thumb.grabs, 0, "标题菜单不抓")
+	assert_true(thumb.png().is_empty())
+	thumb.enter_stage(GameFlow.Phase.PORT, session)
+	assert_eq(thumb.png(), scene, "同港同主角可复用上次干净街景")
+	state.player.hero_id += 1
+	thumb.enter_stage(GameFlow.Phase.PORT, session)
+	assert_true(thumb.png().is_empty(), "换主角不复用")
+	thumb._frame = Image.create_empty(32, 18, false, Image.FORMAT_RGB8)
+	state.world.current_port_id += 1
+	thumb.enter_stage(GameFlow.Phase.PORT, session)
+	assert_true(thumb.png().is_empty(), "换港不复用")

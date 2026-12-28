@@ -64,7 +64,8 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 			types.append(identifier)
 			stock_nos.append(0)
 	var page: int = 0
-	while true:
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
 		# RC-156：单件画面翻页取代选单 0x8F、面板 30130、介绍与 253 确认（中文 30DE8..30E38）。
 		page = await ShipyardUi.browse(ctx, types, stock_nos, port_id, true, page)
 		if page < 0:
@@ -73,7 +74,7 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 		var bought: FlowResult = await _material(ctx, port, gate, types[page])
 		if bought != null:
 			return bought
-	return FlowResult.make()
+	return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 
 
 ## 返回 null 表示玩家从选材页返回，调用方回到船型选择。
@@ -89,7 +90,8 @@ static func _material(
 	# （contracts.json new-order：material cancel repeats material），确认船型后退不出来。
 	# 现改为返回键、取消键都回到船型选择；付款前没写任何船、人物、现金、订单，丢掉这次预留即释放船位。
 	# 木材确认答“否”仍回选材页，与原版一致。
-	while true:
+	var owner: GameState = ctx.state
+	while ctx.state == owner:
 		var material: Choice = await ctx.ui.choose(menu)
 		if material.cancelled:
 			return null
@@ -114,12 +116,14 @@ static func _material(
 			port.id
 		)
 		await ShipyardCapacityFlow.configure(ctx, uid, false)
+		if ctx.state != owner:
+			return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 		var days: int = ShipyardRules.build_days(definition.base_durability, port.industry)
 		ctx.services.economy.set_order_days(port.id, days)
 		# RC-107：中文 31CF1..31D04 写入订单天数（港口记录 +23h）后以该天数发 MESSAGE262“造船完毕还需%d天。”
 		await ShipyardUi.message(ctx, 262, [port.order_days])
 		return FlowResult.make(FlowResult.Kind.OK, uid)
-	return FlowResult.make()
+	return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 
 
 ## 定稿帧 11 选材一屏的展示数据：船型、载货、船员范围、炮门，各材料报价与耐久（同 material_quotes）。

@@ -19,13 +19,16 @@ func after_each() -> void:
 	await super()
 
 
-## 海上：鼠标点齿轮开设置、Esc 关掉，焦点不留在齿轮上，Tab 照常打开航海菜单。
-func test_sea_mouse_gear_close_keeps_tab_for_sea_menu() -> void:
+## 海上：鼠标点齿轮开设置、Esc 关掉，焦点不留在齿轮上，Tab 打开舰队详情。
+func test_sea_mouse_gear_close_keeps_tab_for_fleet_details() -> void:
 	if not await _start_sea():
 		return
 	await _mouse_gear_round("海上")
 	_key(KEY_TAB)
-	assert_true(await _until(func() -> bool: return main.ui.active, 4.0), "关设置后 Tab 打开航海菜单")
+	assert_true(
+		await _until(func() -> bool: return not main.presentation.hud.fleet_bar.collapsed, 4.0),
+		"关设置后 Tab 打开舰队详情"
+	)
 
 
 ## 城市：鼠标点齿轮开设置、Esc 关掉，第一下方向键就交给行走（不被焦点导航吃掉）。

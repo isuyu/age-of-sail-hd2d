@@ -29,9 +29,14 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 		# 设施柜台显示上一次已确认的末页。其他宿主保留 RC-208 对白表。
 		var menu: MenuSpec = MenuSpec.make(LedgerSpec.MARKET, options)
 		if desk:
-			menu = page if page != null else LedgerSpec.new(LedgerSpec.MARKET, options)
+			if page == null:
+				page = LedgerSpec.new(LedgerSpec.MARKET, options)
+			page.preview = _preview.bind(economy, port, options)
+			menu = page
 		menu.title = title
 		var selected: Choice = await ctx.ui.choose(menu)
+		if desk:
+			page.preview = Callable()
 		if ctx.state != owner or ctx.services.economy != economy:
 			return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 		if selected.cancelled:
@@ -39,9 +44,7 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 		if selected.value < 0 or selected.value >= port.market_rates.size():
 			continue
 		var rows: Array[Dictionary] = economy.market_rate_rows(port_id, selected.value)
-		var said: TextRef = TextRef.of(
-			MESSAGE_151, [category_name(selected.value), port.market_rates[selected.value] + 50]
-		)
+		var said: TextRef = _statement(port, selected.value)
 		var per_screen: int = SCREEN_ROWS * COLUMNS
 		var start: int = 0
 		while true:
@@ -66,6 +69,19 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 			if ctx.state != owner or ctx.services.economy != economy:
 				return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 	return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
+
+
+static func _statement(port: PortState, category: int) -> TextRef:
+	return TextRef.of(MESSAGE_151, [category_name(category), port.market_rates[category] + 50])
+
+
+static func _preview(
+	category: int, economy: EconomyService, port: PortState, options: Array[MenuOption]
+) -> LedgerSpec:
+	var rows: Array[Dictionary] = economy.market_rate_rows(port.id, category)
+	return _ledger(
+		options, category, rows.slice(0, SCREEN_ROWS * COLUMNS), _statement(port, category)
+	)
 
 
 static func _ledger(

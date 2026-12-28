@@ -111,8 +111,11 @@ static func switches() -> Array[Array]:
 		[ConfirmHold, [&"clock", &"_until", &"_owner"]],
 		[HdDuelDeckBoard, [&"_intro_seen"]],
 		[DisplayLayout, [&"_safe_area_source"]],
-		[UiScale, [&"touch_probe", &"_held_since"]],
-		[TravelInput, [&"show_touch_panel", &"default_run"]],
+		[
+			UiScale,
+			[&"touch_probe", &"_held_since", &"mobile_layout", &"form_override", &"_safe_short"]
+		],
+		[TravelInput, [&"show_touch_panel", &"default_run", &"touch_mode"]],
 		[InputDiag, [&"enabled", &"sink"]],
 		[Hd2dCityWayfinding, [&"enabled"]],
 		[Hd2dSeaWayfinding, [&"enabled"]],

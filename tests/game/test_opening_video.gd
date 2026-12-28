@@ -122,6 +122,38 @@ func test_failed_playback_finishes() -> void:
 	assert_signal_emitted_with_parameters(opening, "finished", [0.0])
 
 
+func test_ios_no_draw_times_out_even_if_video_clock_advances() -> void:
+	var opening: OpeningVideo = OpeningVideo.new()
+	add_child(opening)
+	var start: Callable = func() -> void: await opening.play(SHORT)
+	start.call()
+	watch_signals(opening)
+	opening._awaiting_draw = true
+	opening.watch(OpeningVideo.STALL_SECONDS, true)
+	assert_false(opening._done, "暂停期间不计入等待首绘时间")
+	opening.watch(OpeningVideo.STALL_SECONDS, false)
+	assert_signal_emitted_with_parameters(opening, "finished", [0.0])
+
+
+func test_ios_draw_waits_for_visible_video_area_after_layout() -> void:
+	var opening: OpeningVideo = OpeningVideo.new()
+	add_child(opening)
+	var start: Callable = func() -> void: await opening.play(SHORT)
+	start.call()
+	opening._awaiting_draw = true
+	opening.player.size = Vector2.ZERO
+	opening._on_video_draw()
+	assert_true(opening._awaiting_draw)
+	opening.watch(OpeningVideo.STALL_SECONDS * 0.9, false)
+	opening.player.position = Vector2.ZERO
+	opening.player.size = Vector2(32, 18)
+	opening._on_video_draw()
+	assert_false(opening._awaiting_draw)
+	opening.watch(OpeningVideo.STALL_SECONDS * 0.2, false)
+	assert_false(opening._done, "重排后正常绘制，取消超时")
+	opening._finish(0.0)
+
+
 func test_resume_point_after_music_end_uses_loop() -> void:
 	assert_eq(OpeningVideo.resume_point(18.25), 18.25)
 	assert_eq(OpeningVideo.resume_point(OpeningVideo.MUSIC_END + 0.5), -1.0, "已进尾音：从循环点接上")

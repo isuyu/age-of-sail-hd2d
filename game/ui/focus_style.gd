@@ -31,3 +31,13 @@ static func make_theme() -> Theme:
 	var result: Theme = Theme.new()
 	apply(result)
 	return result
+
+
+## 焦点叠在底态上，不重画选中或按下的填充。
+static func ring(on_dark: bool) -> HdSurface:
+	var width := maxi(1, UiScale.ui_px(1))
+	var light := ParchmentSkin.CREAM
+	var dark := ParchmentSkin.HEADING
+	var outline := HdSurface.new(Color.TRANSPARENT, light if on_dark else dark, width)
+	outline.inner_line(dark if on_dark else light, maxi(1, UiScale.ui_px(2) - width))
+	return outline

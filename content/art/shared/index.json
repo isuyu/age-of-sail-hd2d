@@ -2492,6 +2492,10 @@
     "modern:clerk:palace_minister:2:face": "portraits/clerk_palace_minister_2/face_156.png",
     "ui:hd2d.icon.verb.figurehead": "ui_hd2d/icons/verb_figurehead.png",
     "ui:hd2d.icon.verb.cannon": "ui_hd2d/icons/verb_cannon.png",
-    "ui:hd2d.icon.verb.cabin": "ui_hd2d/icons/verb_cabin.png"
+    "ui:hd2d.icon.verb.cabin": "ui_hd2d/icons/verb_cabin.png",
+    "ui:hd2d.gamble.card.face": "ui_hd2d/gamble_card_face.webp",
+    "ui:hd2d.gamble.card.back": "ui_hd2d/gamble_card_back.webp",
+    "ui:hd2d.harbor_map.close_badge": "ui_hd2d/harbor_map_close_badge.webp",
+    "ui:hd2d.harbor_map.parchment_bg": "ui_hd2d/harbor_map_parchment_bg.webp"
   }
 }

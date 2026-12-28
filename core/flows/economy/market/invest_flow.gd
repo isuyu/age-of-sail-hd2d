@@ -20,20 +20,18 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 	var services: Services = ctx.services
 	var refusal: int = economy.invest_refusal(port_id, false)
 	if refusal != 0:
-		await ctx.ui.show_text(TextRef.of(REFUSED if refusal == 2 else SATURATED))
+		await ctx.ui.show_text(refusal_text(ctx.state.port(port_id), false, refusal))
 		return _result(ctx, owner, services, economy, FlowResult.Kind.CANCELLED)
 	# 无钱时原版仍提示并以上限0输入，只能输入0而回MESSAGE13。
 	var upper: int = economy.commerce_invest_limit(port_id)
 	var port: PortState = ctx.state.port(port_id)
-	var selected: Choice = await ask(
-		ctx, "commerce", port.commerce, port.commerce_investment, upper
-	)
+	var selected: Choice = await ask(ctx, port, false, upper)
 	if not _owns(ctx, owner, services, economy):
 		return FlowResult.make(FlowResult.Kind.LOAD_REQUESTED)
 	if selected.cancelled or selected.value == 0:
 		await ctx.ui.show_text(TextRef.of(REPLIES[0]))
 		return _result(ctx, owner, services, economy, FlowResult.Kind.CANCELLED)
-	var before: int = controller(ctx, port_id)
+	var before: int = PortInfoCard.controller(ctx, port_id)
 	if not economy.invest_commerce(port_id, selected.value):
 		return _result(ctx, owner, services, economy, FlowResult.Kind.CANCELLED)
 	var code: int = 1 if selected.value < 500 else 2 if selected.value < 10000 else 3
@@ -45,11 +43,48 @@ static func run(ctx: FlowContext, port_id: int) -> FlowResult:
 	return _result(ctx, owner, services, economy, FlowResult.Kind.OK)
 
 
-## RC-223 现代化改动（DEC-MODERNIZE）：数量框按账册卡排，只改显示。kind 为 commerce / industry。
-## A3 船-15（主导 11-21 终版，交易所投资同卡）：原版问句 MESSAGE8 由店主在对白框说，数量卡收成紧凑卡
-## （同酒-04、银行）；标题“工业投资”，标题下“本港工业 770”，再下“本港累计投资 ×× / ××”与进度条
-## （已投实色、拨的金额浅色预览）。prompt 仍作流程与测试标识。
-static func ask(ctx: FlowContext, kind: String, value: int, invested: int, upper: int) -> Choice:
+## 投资拒绝仍只等一次确认，原版回复与发展度放在同一页。
+static func refusal_text(port: PortState, industry: bool, refusal: int) -> TextRef:
+	var reply: TextRef = TextRef.of(REFUSED if refusal == 2 else SATURATED)
+	if port == null:
+		return reply
+	var degree: TextRef = TextRef.ui("port_info.industry" if industry else "port_info.commerce")
+	var value: int = port.industry if industry else port.commerce
+	var level: TextRef = TextRef.ui("port_info.level", [value, PortInfoCard.DEVELOPMENT_LIMIT])
+	var result: TextRef = TextRef.ui("market.invest_refused", [reply, degree, level])
+	if refusal == 7:
+		var full: int = EconomyService.INVEST_LIMIT
+		return TextRef.ui(
+			"market.invest_full", [result, TextRef.ui("market.invest_total", [full, full])]
+		)
+	return result
+
+
+## 使用数量卡已有的实时行。闭包只留快照，不持有会话，取消、改数均不写入港口。
+static func preview(ctx: FlowContext, port: PortState, development: int) -> Callable:
+	var shares: Array[int] = port.support.duplicate()
+	var home: int = NationDomain.hero_nation(ctx.state)
+	var owner: TextRef = PortInfoCard.ownership(ctx, port.id)
+	# 有些港的初始归属与支持度不一致。与实际投资提交一样，比较投前归属与投后控制者。
+	var before: int = PortInfoCard.controller(ctx, port.id)
+	return func(amount: int) -> TextRef:
+		if home < 0 or home >= shares.size() or development <= 0:
+			return TextRef.ui("market.invest_owner", [owner])
+		var after: Array[int] = InvestmentRules.support(shares, home, amount, development)
+		var crossing: bool = (
+			amount > 0 and before != home and InvestmentRules.controller(after) == home
+		)
+		return TextRef.ui(
+			"market.invest_crossing" if crossing else "market.invest_preview",
+			[owner, shares[home], after[home]]
+		)
+
+
+## A3 船-15：原版问句由店主说，数量卡保留已投与拟投进度。
+static func ask(ctx: FlowContext, port: PortState, industry: bool, upper: int) -> Choice:
+	var kind: String = "industry" if industry else "commerce"
+	var value: int = port.industry if industry else port.commerce
+	var invested: int = port.industry_investment if industry else port.commerce_investment
 	var name: TextRef = TextRef.ui("market.invest_" + kind)
 	var limit: int = EconomyService.INVEST_LIMIT
 	await ctx.ui.append_text(TextRef.of(PROMPT))
@@ -65,7 +100,7 @@ static func ask(ctx: FlowContext, kind: String, value: int, invested: int, upper
 		null,
 		TextRef.ui("market.invest_head", [name]),
 		TextRef.ui("market.invest_now", [name, value]),
-		Callable(),
+		preview(ctx, port, value),
 		rows
 	)
 
@@ -91,12 +126,6 @@ static func report(
 	await ctx.ui.show_text(
 		done(reply, amount, invested), ConfirmCardSpec.make_notice(head, reply, amount, note)
 	)
-
-
-## 投资前的港口控制国；没有港口位置时为 -1。
-static func controller(ctx: FlowContext, port_id: int) -> int:
-	var location: PortLocation = NationDomain.location(ctx.state, port_id)
-	return location.nation_id if location != null else -1
 
 
 ## B3 现代化改动（DEC-MODERNIZE，用户 11-02 批准）：投资让本港改由主角本国控制

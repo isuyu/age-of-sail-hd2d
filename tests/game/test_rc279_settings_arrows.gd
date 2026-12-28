@@ -1,6 +1,5 @@
 # 验收：无（RC-279，RCW-0160：设置页用鼠标点动画速度的 ◁，倍率反而升高）
-# 真实鼠标事件经视口分发：点 ◁ 及其旁边减一档、点 ▷ 及其旁边加一档，不被整行“按下＝加一档”接走。
-# 同页所有带 ◁ ▷ 的行都查热区宽度，音量条点击也不被吞。HD 皮肤、1280×720。
+# 分段直接设置目标档，热区边缘也不会触发行循环。音量滑轨独占整行高度。
 extends GutTest
 
 var _window_size: Vector2i
@@ -30,26 +29,23 @@ func after_each() -> void:
 	await wait_process_frames(2)
 
 
-## 点 ◁ 正中减一档，点 ▷ 正中加一档。
-func test_arrow_centres_step_down_and_up() -> void:
+func test_segments_select_directly_and_reselect_is_idempotent() -> void:
 	for key: String in ["anim_speed", "text_speed"]:
-		var row: Button = _row(key)
-		await _click(_arrow(row, "Previous").get_global_rect().get_center())
-		assert_eq(_speed(key), 1, "%s 点 ◁ 减一档" % key)
-		await _click(_arrow(row, "Next").get_global_rect().get_center())
-		assert_eq(_speed(key), 2, "%s 点 ▷ 加一档" % key)
+		var row := _row(key)
+		for index: int in [0, 3, 1, 1, 2]:
+			var option := _option(row, "Option%d" % index)
+			await _click(option.get_global_rect().get_center())
+			var expected: int = [0, 1, 2, 4][index]
+			assert_eq(_speed(key), expected)
 
 
-## 报告里的情形：点在 ◁ 字形右边一点（原热区只有 32 像素）也算 ◁，不算整行。
-func test_click_beside_the_glyph_still_counts_as_the_arrow() -> void:
-	var row: Button = _row("anim_speed")
-	var value: Control = row.get_node(^"SettingsRow/Value") as Control
-	var rect: Rect2 = value.get_global_rect()
-	var y: float = rect.get_center().y
-	await _click(Vector2(rect.position.x + 48, y))
-	assert_eq(_speed("anim_speed"), 1, "◁ 右边 48 像素仍减档")
-	await _click(Vector2(rect.end.x - 48, y))
-	assert_eq(_speed("anim_speed"), 2, "▷ 左边 48 像素仍加档")
+func test_click_beside_the_glyph_still_counts_as_the_segment() -> void:
+	var row := _row("anim_speed")
+	var rect := _option(row, "Option1").get_global_rect()
+	await _click(Vector2(rect.position.x + 2, rect.get_center().y))
+	assert_eq(_speed("anim_speed"), 1)
+	await _click(Vector2(rect.end.x + 2, rect.get_center().y))
+	assert_eq(_speed("anim_speed"), 2)
 
 
 ## 音量条也自己接鼠标：点在条的三成处就是 30，不被整行“按下＝下一档”接走。
@@ -65,25 +61,15 @@ func test_volume_track_takes_the_click() -> void:
 	assert_eq(music, 30)
 
 
-## 同页带 ◁ ▷ 的行：箭头热区各占值区的三分之一以上，且不小于 44 像素。
-func test_every_arrow_row_has_a_wide_hit_area() -> void:
-	var seen: int = 0
+func test_each_segment_has_a_wide_hit_area() -> void:
 	for page: int in PreferencesPanel.PAGES.size():
 		_panel._show_page(page, false)
-		await wait_process_frames(2)
-		for child: Node in _panel._column.get_children():
-			var row: Button = child as Button
-			if row == null or not row.visible:
-				continue
-			var value: Control = row.get_node_or_null(^"SettingsRow/Value") as Control
-			if value == null or row.get_node_or_null(^"SettingsRow/Value/Previous") == null:
-				continue
-			for side: String in ["Previous", "Next"]:
-				var arrow: Button = _arrow(row, side)
-				assert_gte(arrow.size.x, maxf(44.0, value.size.x / 3.0), "%s %s" % [row.name, side])
-				assert_eq(arrow.mouse_filter, Control.MOUSE_FILTER_STOP)
-			seen += 1
-	assert_gte(seen, 3, "至少查到语言、文字速度、动画速度三行")
+		await wait_process_frames(3)
+		for row: Control in _panel._frame_scroll.rows():
+			var value := row.get_node(^"SettingsRow/Value")
+			for part: Button in value.find_children("*", "Button", false, false):
+				assert_gte(part.size.x, 44.0, str(row.name, part.name))
+				assert_eq(part.mouse_filter, Control.MOUSE_FILTER_STOP)
 
 
 ## RC-298（RCW-0172）：点在音量条附近、却不在几像素高的条身上，以前落到整行“下一档并回绕”
@@ -114,7 +100,10 @@ func test_restore_prompt_is_modal_after_rebuild() -> void:
 	await wait_process_frames(3)
 	var prompt: QuitPrompt = _panel._restore_prompt
 	var row: Button = _panel.find_child("SfxVolume", true, false) as Button
-	var outside: Vector2 = row.get_global_rect().get_center()
+	# 居中的问句可能盖住整行中心，改点音效滑轨右端，穿透时会把 50 改为 90。
+	var track := row.get_node(^"SettingsRow/Value/Track") as Control
+	var bar := track.get_global_rect()
+	var outside := Vector2(bar.position.x + bar.size.x * 0.9, bar.get_center().y)
 	# 否：关问句，不改。
 	await _ask()
 	assert_false(prompt.get_global_rect().has_point(outside), "取的点在问句外")
@@ -150,6 +139,8 @@ func test_restore_prompt_is_modal_after_rebuild() -> void:
 	var sfx: int = fresh["sfx"]
 	assert_ne(sfx, 50, "默认音效不是 50，恢复看得出来")
 	assert_eq(_volume("SfxVolume"), sfx, "点“是”恢复默认")
+	await _click(outside)
+	assert_eq(_volume("SfxVolume"), 90, "问句关闭后同一点可调音量")
 
 
 ## #1305 复验：只用触屏点问句的“是”“否”。设置页的问句是 top_level，协调器的退出问句不是；
@@ -211,7 +202,7 @@ func _speed(key: String) -> int:
 	return value
 
 
-func _arrow(row: Button, side: String) -> Button:
+func _option(row: Button, side: String) -> Button:
 	return row.get_node(NodePath("SettingsRow/Value/" + side)) as Button
 
 
