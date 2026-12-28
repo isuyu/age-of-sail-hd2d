@@ -19,6 +19,10 @@ varying vec3 v_swell;
 #endif
 
 uniform sampler2D depth_tex : filter_linear, repeat_disable;  // R：离岸格数 / 6（0 岸边 → 1 外海）
+uniform bool survey_fog_on = false;
+uniform sampler2D survey : filter_nearest, repeat_disable;
+uniform float survey_phase = 1.0;
+uniform vec3 survey_mist : source_color = vec3(0.75, 0.87, 0.96);
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D river_tex : filter_linear, repeat_disable;  // 每格 8 像素：R 河道内，G 离岸深度（0 岸边 → 1 河心）
 uniform bool river_on = false;
@@ -229,6 +233,57 @@ vec3 current_crest(vec2 q, float fleck) {
 	return cover * vec3(lit * (.12 + crest), dark * (.48 + .64 * chop), min(1., foam));
 }
 
+// 先解码每格的揭图进度再混合，避免 R8 的未测标记 0 被滤成正在淡出的格子。
+float survey_known(vec2 cell) {
+	vec2 uv = (vec2(mod(cell.x, 90.0), clamp(cell.y, 0.0, 44.0)) + 0.5) / vec2(90.0, 45.0);
+	float mark = textureLod(survey, uv, 0.0).r;
+	return mark == 0.0 ? 0.0 : clamp((mark * 255.0 - 1.0) / 254.0 + survey_phase, 0.0, 1.0);
+}
+
+// 每六个世界格取一个二维随机偏移。只在世界经线接缝处复用格点，避免跨区块跳变。
+vec2 survey_offset(vec2 p) {
+	uvec2 q = uvec2(vec2(mod(p.x, 360.0), max(0.0, p.y)));
+	uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u);
+	h ^= h >> 15u;
+	h *= 2246822519u;
+	h ^= h >> 13u;
+	return vec2(uvec2(h >> 16u, h & 65535u)) / 32767.5 - 1.0;
+}
+
+vec2 survey_drift(vec2 p) {
+	vec2 i = floor(p);
+	vec2 t = smoothstep(vec2(0.0), vec2(1.0), p - i);
+	return mix(mix(survey_offset(i), survey_offset(i + vec2(1.0, 0.0)), t.x),
+			mix(survey_offset(i + vec2(0.0, 1.0)), survey_offset(i + vec2(1.0)), t.x), t.y);
+}
+
+// 格内一次采样，边上两次，交角四次。相邻进度相同时无需扰动。
+float survey_coverage(vec2 p) {
+	vec2 cell = floor(p / 24.0);
+	vec2 corner = floor(p / 24.0 + 0.5);
+	vec2 d = p - corner * 24.0;
+	// 五格羽化，轮廓偏移最多一格。
+	if (min(abs(d.x), abs(d.y)) >= 3.5) {
+		return survey_known(cell);
+	}
+	if (max(abs(d.x), abs(d.y)) >= 3.5) {
+		bool vertical = abs(d.x) < 3.5;
+		vec2 axis = vertical ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+		vec2 next_cell = mix(cell, corner, axis);
+		float a = survey_known(next_cell - axis);
+		float b = survey_known(next_cell);
+		if (a == b) { return a; }
+		return mix(a, b, smoothstep(-2.5, 2.5, dot(d + survey_drift(p / 6.0), axis)));
+	}
+	float nw = survey_known(corner - vec2(1.0));
+	float ne = survey_known(corner - vec2(0.0, 1.0));
+	float sw = survey_known(corner - vec2(1.0, 0.0));
+	float se = survey_known(corner);
+	if (nw == ne && nw == sw && nw == se) { return nw; }
+	vec2 t = smoothstep(vec2(-2.5), vec2(2.5), d + survey_drift(p / 6.0));
+	return mix(mix(nw, ne, t.x), mix(sw, se, t.x), t.y);
+}
+
 void fragment() {
 	vec2 q = gxz;
 	vec2 l = q - tile_off.xz;
@@ -269,6 +324,7 @@ void fragment() {
 #endif
 	// 固定在接收像素的原始岸距，严禁使用扭曲岸线或航迹采样点的岸距。
 	float sea_mask = current_strength > 0. ? smoothstep(detail == 0 ? .55 : .4, 2.5, ds) : 0.;
+	float shore_distance = ds;
 	float ds_w = ds + shore_bend(q, ds);  // 不截断：渐隐的内缘也跟着扭
 	ds = max(ds_w, 0.0);
 	shore_width *= lagoon_width;
@@ -488,6 +544,17 @@ void fragment() {
 	spark_p *= 1. - .68 * sea_mask;
 	float spark = step(1.0 - spark_p, hash(sp + tw * 13.1)) * step(0.35, rip + 0.5);
 	alb += vec3(0.05, 0.07, 0.08) * glare * glare;
+	// 复用平滑岸距（格）。轻雾随水体受光，避免在夜间叠加自发光。
+	if (survey_fog_on) {
+		float coast = smoothstep(0.3, 2.28, shore_distance);
+		float pole = smoothstep(0.0, 5.0, min(q.y, 1080.0 - q.y));
+		if (coast > 0.001 && pole > 0.001) {
+			float mist_amount = 1.0 - survey_coverage(q);
+			if (mist_amount > 0.0) {
+				alb = mix(alb, survey_mist, coast * pole * mist_amount * 0.13);
+			}
+		}
+	}
 	ALBEDO = alb;
 	EMISSION = vec3(1.0, 0.95, 0.85) * spark * 0.7 * (1.0 - storm);
 	float gd = length((SCREEN_UV - vec2(0.12, -0.15)) * vec2(1.0, 1.4));

@@ -439,7 +439,10 @@ static func tag_anchor(owner: Hd2dCityView, door: Vector2i) -> Vector3:
 	var front: float = (door.y + 2.0) * owner.cell_size
 	var building: int = CityMapRules.door_at(owner.walk.map, door) if owner.walk != null else -1
 	var sign: Node3D = _sign_node(owner, building)
-	if sign != null:
+	var place := Hd2dCitySigns._street_at(door, owner.geometry)
+	if place != null:
+		front = place.wall_z
+	elif sign != null:
 		front = sign.position.z
 	# 名签浮在拱顶之上（主导 2026-11-21：定稿第 3 帧木牌与拱顶留空隙，不压拱顶与阳台）：石拱门按实际外框高抬。
 	var height: float = TAG_HEIGHT_M

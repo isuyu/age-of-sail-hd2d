@@ -291,3 +291,39 @@ func test_port_overlay_ownership() -> void:
 	_host.cancel()
 	assert_eq(_hud.overlay_title, "")
 	assert_true(_hud.goal_strip.is_visible_in_tree())
+
+
+func test_candidate_three_digits_keep_the_requested_font() -> void:
+	var locale := UiSkinHd.locale
+	_setup_host()
+	var menu := _roster(6, _roster(3))
+	for code: StringName in [&"zh_Hans", &"zh_Hant"]:
+		UiSkinHd.set_locale(code)
+		_host.text_service.set_locale(code)
+		for size: Vector3 in [
+			Vector3(1920, 1080, 1),
+			Vector3(1280, 720, 1),
+			Vector3(2400, 1080, 3),
+			Vector3(1280, 720, 2.25)
+		]:
+			UiScale.mobile_layout = size.z > 1
+			await use_size(Vector2i(size.x, size.y))
+			for percent: int in [80, 100, 125, 150]:
+				UiScale.configure(size.z, percent, Vector2(screen))
+				var open := func() -> void: await _host.choose(menu)
+				open.call()
+				await wait_process_frames(4)
+				var row := A3Screens.of(_host).roster.rows()[0]
+				var count := 0
+				for label: Label in row.find_children("Value", "Label", true, false):
+					if label.text != "100":
+						continue
+					count += 1
+					assert_eq(label.get_theme_font_size(&"font_size"), ParchmentSkin.type_px(17))
+					assert_eq(label.get_theme_font(&"font"), UiSkinHd.font(true))
+					assert_eq(label.horizontal_alignment, HORIZONTAL_ALIGNMENT_RIGHT)
+					assert_false(TextFit.overflows(label))
+					assert_true(row.get_global_rect().grow(1).encloses(label.get_global_rect()))
+				assert_eq(count, 1)
+				_host.cancel()
+	UiSkinHd.set_locale(locale)

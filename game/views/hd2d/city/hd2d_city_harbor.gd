@@ -122,9 +122,10 @@ func build(geometry: Hd2dCityGeometry) -> MeshInstance3D:
 		var color: Color = palette[key]
 		var pixel: Image = _sea_color(key, color, Vector2i(map.width, map.height))
 		material.set_shader_parameter(StringName(key), ImageTexture.create_from_image(pixel))
-	if not tuning.is_empty() and Hd2dSceneDesc.flag(tuning, "surf_map", true):
+	var use_surf: bool = not tuning.is_empty() and Hd2dSceneDesc.flag(tuning, "surf_map", true)
+	if use_surf or not geometry.bridges.deck.is_empty():
 		var shore: Color = palette["pw_shore"]
-		var surf: Image = _surf_map(geometry, water, tuning, shore)
+		var surf: Image = _surf_map(geometry, water, tuning if use_surf else {"calm": false}, shore)
 		var margin := Vector2i.ONE * FADE_CELLS
 		var size := surf.get_size() + margin * 2
 		var padded := Image.create(size.x, size.y, false, surf.get_format())
@@ -236,6 +237,8 @@ static func water_cells(geometry: Hd2dCityGeometry) -> PackedByteArray:
 				and not Hd2dCitySlipways.covers(geometry, cell)
 			):
 				result[y * map.width + x] = 1
+	for cell: Vector2i in geometry.bridges.water:
+		result[cell.y * map.width + cell.x] = 1
 	return result
 
 
@@ -269,6 +272,9 @@ static func fine_cells(geometry: Hd2dCityGeometry, smooth: bool = true) -> Packe
 	var radius: int = smooth_radius(geometry)
 	if smooth and radius > 0:
 		result = smooth_fine(geometry, result, radius)
+	for cell: Vector2i in geometry.bridges.water:
+		for i: int in FINE * FINE:
+			result[(cell.y * FINE + i / FINE) * stride + cell.x * FINE + i % FINE] = 1
 	return result
 
 
@@ -353,6 +359,12 @@ static func _hard_edges(
 	var map: CityMapDef = geometry.map
 	var result: PackedByteArray = PackedByteArray()
 	result.resize(water.size())
+	for cell: Vector2i in geometry.bridges.deck:
+		result[cell.y * map.width + cell.x] = 1
+		for step: Vector2i in BANK_STEPS:
+			var near: Vector2i = cell + step
+			if Rect2i(0, 0, map.width, map.height).has_point(near):
+				result[near.y * map.width + near.x] = 1
 	if not Hd2dSceneDesc.flag(tuning, "hard_calm", false):
 		return result
 	var stone: bool = Hd2dSceneDesc.flag(tuning, "guard_stone", false)

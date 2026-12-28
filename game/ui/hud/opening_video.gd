@@ -1,25 +1,18 @@
 # 现代片头「一张未完成的世界地图」（用户 11-30 定稿 v10b，local/opening-v2/故事框架方案.md；12-09 定为首个正式版必须项）。
 # 启动读完数据、进标题菜单之前满屏放一次（首次启动也一样）；鼠标、键盘、手柄任一键按下即跳过（滚轮不算）。
 # 人物名字幕与片尾标志已烧进画面（简体）；片长 65.2 秒。
-# 声音分两轨，各跟设置里的音量：视频自带环境声与音效（走 Sfx 总线）；配乐是同时起播的独立分轨（走 Music 总线），
-# 就是标题曲 track_17 的 0–60.36 秒加淡出尾音（由成片混音脚本按同一增益包络拆出，两轨相加即成片音轨）。
-# 放完或跳过后由 MusicPlayer.resume_after_opening 让标题曲从停下的地方接着放。
+# 视频自带环境声与音效走 Sfx 总线；片头曲 track_20 跟随配乐偏好，独立走 Music 总线。
 # 文件缺失、解码失败或画面卡住不动时直接进标题，不卡死。
 class_name OpeningVideo
 extends CanvasLayer
 
-## 放完或跳过时发出；position 为停下时配乐对应的标题曲秒数，放到配乐尾音或结尾时为 -1（标题曲从循环点接上），
-## 没放起来（文件缺失、解码失败、卡住）为 0（标题曲从头放）。
+## 供启动日志记录：自然结束为 -1，跳过时为视频秒数，播放失败为 0。
 signal finished(position: float)
 
 const PATH: String = "res://content/art/shared/title/opening.ogv"
-const MUSIC_PATH: String = "res://content/art/shared/title/opening_music.ogg"
-## 开源版片头配乐分轨由本地构建脚本从 D2.MML 合成 track_17 时切出到 data/ 下。
-const DATA_MUSIC_RELATIVE: String = "music/remaster/opening_music.ogg"
-## 片头配乐取自标题曲这一文件的开头（music/index.json 的 remaster.file）。
-const MUSIC_FILE: String = "music/remaster/track_17.ogg"
-## 配乐分轨在这一秒之后换成拉长的尾音；此后跳过，标题曲从循环点接上。
-const MUSIC_END: float = 60.36
+## 按 opening.ogv 成片时长淡出，不能取完整曲目的长度。
+const VIDEO_SECONDS: float = 65.2
+const MUSIC_FADE_SECONDS: float = 2.5
 ## 配乐分轨与画面差超过这么多秒就把配乐对到画面位置（画面卡顿时视频时钟会落后于真实时间，
 ## 独立的配乐不跟着慢；12-09 实测窗口改尺寸时 10 秒差出约 0.18 秒，渲染很慢时差得更多）。
 const MUSIC_SYNC: float = 0.15
@@ -74,9 +67,7 @@ func _ready() -> void:
 
 
 ## 开始播放并等到放完、被跳过或放不起来，返回停下的位置（同 finished）。
-func play(
-	path: String = PATH, music_path: String = MUSIC_PATH, data_root: String = "res://data"
-) -> float:
+func play(path: String = PATH, soundtrack: AudioStream = null) -> float:
 	LoadTrace.stage("boot.opening_begin")  # RC-480/482：片头前后各一行，启动耗时与片头分得开
 	if not PackFiles.exists(path):
 		_finish.call_deferred(0.0)
@@ -84,7 +75,7 @@ func play(
 		var stream: VideoStreamTheora = VideoStreamTheora.new()
 		stream.file = path
 		player.stream = stream
-		music_player.stream = _load_music_stream(music_path, data_root)
+		music_player.stream = soundtrack
 		if OS.get_name() == "iOS":
 			_awaiting_draw = true
 			player.draw.connect(_on_video_draw)
@@ -97,23 +88,6 @@ func play(
 	var position: float = await finished
 	LoadTrace.stage("boot.opening_end position=%.1f" % position)
 	return position
-
-
-static func _load_music_stream(music_path: String, data_root: String) -> AudioStream:
-	if not music_path.is_empty():
-		if ResourceLoader.exists(music_path):
-			return load(music_path) as AudioStream
-		if PackFiles.exists(music_path):
-			var direct: PackedByteArray = PackFiles.read_bytes(music_path)
-			if not direct.is_empty():
-				return AudioStreamOggVorbis.load_from_buffer(direct)
-	if not data_root.is_empty():
-		var built_path: String = data_root.path_join(DATA_MUSIC_RELATIVE)
-		if PackFiles.exists(built_path):
-			var raw: PackedByteArray = PackFiles.read_bytes(built_path)
-			if not raw.is_empty():
-				return AudioStreamOggVorbis.load_from_buffer(raw)
-	return null
 
 
 func _process(delta: float) -> void:
@@ -182,6 +156,7 @@ func sync_music() -> bool:
 	if _done or not _started or music_player.stream == null:
 		return false
 	var video: float = player.stream_position
+	_update_music_fade(video)
 	if video >= music_player.stream.get_length() - MUSIC_SYNC:
 		return false
 	if not music_player.playing:
@@ -192,6 +167,13 @@ func sync_music() -> bool:
 		return false
 	music_player.seek(video)
 	return true
+
+
+## 按视频时钟线性衰减振幅；暂停时冻结，跳过时无需取消定时器，也不改变总线音量。
+func _update_music_fade(seconds: float) -> void:
+	var remaining: float = VIDEO_SECONDS - seconds
+	if remaining < MUSIC_FADE_SECONDS:
+		music_player.volume_db = linear_to_db(maxf(remaining / MUSIC_FADE_SECONDS, 0.0001))
 
 
 ## Theora 的时钟可独立前进，空纹理也会提前分配。首个有效绘制请求只能证明布局和纹理就绪，
@@ -247,12 +229,7 @@ func _input(event: InputEvent) -> void:
 	if _done or _held() or not skip_event(event):
 		return
 	get_viewport().set_input_as_handled()
-	_finish(resume_point(player.stream_position))
-
-
-## 跳过时标题曲的接续点：配乐还在标题曲本体里就从同一秒接上，已进尾音就从循环点接上。
-static func resume_point(position: float) -> float:
-	return position if position < MUSIC_END else -1.0
+	_finish(player.stream_position)
 
 
 ## 跳过键：任意键盘键、手柄键、鼠标键或触屏按下（不含按住重复、松开与滚轮）。

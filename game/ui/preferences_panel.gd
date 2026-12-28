@@ -341,6 +341,13 @@ func _rows() -> void:
 	_cycle("quality_tier", [null, "low", "medium", "high"], 2).name = "QualityTier"
 	# DEC-HD2D-DETAILS 第 5 条：暴风镜头摇晃默认关，只影响 HD-2D 海上视图。
 	_cycle("storm_shake", [false, true], 2).name = "StormShake"
+	# 沿用总海图开关及其说明，在设置页补上作用范围。
+	var fog := _label("bindings.group.sea") + _label("sea_chart.survey.sea_fog")
+	var grid := _label("hud.chart") + _label("sea_chart.survey.grid")
+	var cells := "%d × %d" % [SeaChartRules.COLUMNS, SeaChartRules.ROWS]
+	var uncharted := _label("chart.legend.uncharted")
+	_cycle("sea_survey_fog", [false, true], 2, fog, uncharted).name = "SeaSurveyFog"
+	_cycle("sea_chart_grid", [false, true], 2, grid, cells).name = "SeaChartGrid"
 	if UiScale.mobile_layout:
 		_cycle("touch_mode", ["both", "tap", "stick"], 3).name = "TouchMode"
 	else:
@@ -439,8 +446,10 @@ func _close() -> void:
 
 
 ## 一行设置：按下进下一档，左右键前后调，分段按钮直达。
-func _cycle(key: String, choices: Array, on_page: int) -> Button:
-	var button: Button = _row(key, on_page, &"cycle")
+func _cycle(
+	key: String, choices: Array, on_page: int, caption: String = "", detail: String = ""
+) -> Button:
+	var button: Button = _row(key, on_page, &"cycle", caption, detail)
 	var labels: Array[String] = []
 	for option: Variant in choices:
 		var text := _display_value(key, option)
@@ -448,7 +457,9 @@ func _cycle(key: String, choices: Array, on_page: int) -> Button:
 	SettingsRows.segments(button, labels)
 	var refresh: Callable = func() -> void:
 		var shown: String = _display_value(key, values[key])
-		button.text = _label("preferences." + key, [shown])
+		button.text = (
+			_label("preferences." + key, [shown]) if caption.is_empty() else caption + "：" + shown
+		)
 		SettingsRows.select(button, choices.find(values[key]), _value_text(key, shown))
 	var adjust: Callable = func(delta: int, _wrap: bool) -> void:
 		ui_sound.emit(&"confirm")
@@ -563,15 +574,18 @@ func _entry(node: String, key: String, note: String, action: Callable) -> Button
 	return button
 
 
-func _row(note: String, on_page: int, kind: StringName, title: String = "") -> Button:
+func _row(
+	note: String, on_page: int, kind: StringName, title: String = "", detail: String = ""
+) -> Button:
 	var button: Button = Button.new()
 	button.set_meta(&"page", on_page)
 	var description: String = "preferences.desc." + note
 	if UiScale.mobile_layout and note == "sea_steering":
 		description += ".touch"
-	button.set_meta(&"note", description)
+	button.set_meta(&"note", description if detail.is_empty() else note)
 	var caption := title if not title.is_empty() else _label("preferences.name." + note)
-	var detail := _label(description).trim_prefix(caption + "：")
+	if detail.is_empty():
+		detail = _label(description).trim_prefix(caption + "：")
 	if note == "music_volume" and save_settings == null:
 		detail = detail.get_slice("，", 0)
 	SettingsRows.dress(button, caption, detail, kind, _art)

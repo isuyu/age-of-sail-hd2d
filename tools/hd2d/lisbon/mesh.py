@@ -1,15 +1,19 @@
-"""里斯本街景烘焙。米制，+Z 朝街。整件一个材质，石缝和瓦垄按米展开。"""
+"""里斯本街景烘焙。米制，+Z 朝街。主体、窗面分槽，石缝和瓦垄按米展开。"""
 
 from math import pi, cos, sin, sqrt, hypot
 import json
 import struct
 import io
 import random
+import sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from wood_grain import grain  # noqa: E402
+
 ART = ROOT / "content/art/hd2d/city"
 DEST = ART / "lisbon/model"
 rng = random.Random(1522)
@@ -84,8 +88,7 @@ def atlas():
             )
             a += rand.normal(0, 0.08, (18, 52))[np.int32(v), np.int32(u)]
         if m in ("oak", "timber"):
-            u = x * 18 + 0.09 * np.cos(17 * y)
-            a += 0.1 * np.cos(u * 16) + np.where(u % 1 < 0.1, -0.36, 0)
+            a = grain()
         if m in ("lit", "leaf", "dark", "tree", "grass", "olive", "green"):
             a += rand.normal(0, 0.13, (64, 64)).repeat(4, 0).repeat(4, 1)
         tile = np.clip(np.array(list(bytes.fromhex(c))) * (1 + a[:, :, None]), 0, 255)
@@ -137,11 +140,151 @@ def face(mat, points, axis=None, uv=None):
             )
         )
     for i in range(1, len(points) - 1):
+        # 曲面旗帜和拱券有非共面四边形。按各三角面朝向定绕序。
+        x, y, z = (points[i][j] - a[j] for j in range(3))
+        u, v, w = (points[i + 1][j] - a[j] for j in range(3))
+        sign = (y * w - z * v) * nx + (z * u - x * w) * ny + (x * v - y * u) * nz
+        if abs(sign) < 1e-8:
+            continue
         indices.extend(
             [base, base + i, base + i + 1]
             if sign > 0
             else [base, base + i + 1, base + i]
         )
+
+
+panes = []
+walls = []
+
+
+def pane(x, z, y, w, h, wood="timber", arch=False):
+    """正面木框、洞壁和退后 5 cm 的整窗。窗棂由各地生成器布置。"""
+    panes.append((x, z, y, w, h, arch))
+    for s in S:
+        box(wood, x + s * (w / 2 + 0.033), z, y, 0.068, 0.134, h)
+    box(wood, x, z + 0.024, y - 0.075, w + 0.22, 0.21, 0.078)
+    if not arch:
+        box(wood, x, z, y + h, w + 0.135, 0.134, 0.074)
+
+
+def openings():
+    # 同一个正立面可能包含多排窗。逐矩形求差，保留窗间墙和窗下墙。
+    for m, left, r, b, t, z in walls:
+        spans = [(left, r, b, t)]
+        for x, front, y, w, h, arched in panes:
+            if not front - 0.05 < z < front + 0.09:
+                continue
+            result = []
+            for a, c, u, v in spans:
+                west, east = max(a, x - w / 2), min(c, x + w / 2)
+                low, high = max(u, y), min(v, y + h)
+                if east <= west or high <= low:
+                    result.append((a, c, u, v))
+                    continue
+                result.extend(
+                    [
+                        (a, west, u, v),
+                        (east, c, u, v),
+                        (west, east, u, low),
+                        (west, east, high, v),
+                    ]
+                )
+            spans = result
+        for a, c, u, v in spans:
+            if c - a > 0.0001 and v - u > 0.0001:
+                face(m, [(a, u, z), (c, u, z), (c, v, z), (a, v, z)], (0, 0, 1))
+    walls.clear()
+
+
+def glazing(data, buf):
+    if not panes:
+        return
+    verts2 = []
+    tris = []
+    for number, (x, z, y, w, h, arched) in enumerate(
+        sorted(panes, key=lambda p: (p[2], p[0], -p[1])), 1
+    ):
+        base = len(verts2)
+        pts = [(-w / 2, 0), (w / 2, 0)]
+        if arched:
+            pts.extend(
+                (w / 2 * cos(i * pi / 8), h - w / 2 + w / 2 * sin(i * pi / 8))
+                for i in range(9)
+            )
+        else:
+            pts.extend([(w / 2, h), (-w / 2, h)])
+        for dx, dy in pts:
+            verts2.append(
+                (x + dx, y + dy, z - 0.05, 0, 0, 1, 0.5 + dx / w, 1 - dy / h, number, 0)
+            )
+        for i in range(1, len(pts) - 1):
+            tris.extend([base, base + i, base + i + 1])
+    panes.clear()
+
+    def add(raw):
+        data["bufferViews"].append(
+            dict(buffer=0, byteOffset=len(buf), byteLength=len(raw))
+        )
+        buf.extend(raw)
+        buf.extend(bytes(-len(buf) % 4))
+        return len(data["bufferViews"]) - 1
+
+    a = np.asarray(verts2, dtype="<f4")
+    attrs = {}
+    for name, arr in zip(
+        ("POSITION", "NORMAL", "TEXCOORD_0", "TEXCOORD_1"),
+        (a[:, :3], a[:, 3:6], a[:, 6:8], a[:, 8:]),
+    ):
+        attrs[name] = len(data["accessors"])
+        data["accessors"].append(
+            dict(
+                bufferView=add(arr.tobytes()),
+                componentType=5126,
+                count=len(arr),
+                type="VEC" + str(arr.shape[1]),
+                min=arr.min(0).tolist(),
+                max=arr.max(0).tolist(),
+            )
+        )
+    data["meshes"][0]["primitives"].append(
+        dict(attributes=attrs, indices=len(data["accessors"]), material=1)
+    )
+    data["accessors"].append(
+        dict(
+            bufferView=add(np.asarray(tris, dtype="<u2").tobytes()),
+            componentType=5123,
+            count=len(tris),
+            type="SCALAR",
+        )
+    )
+    data["materials"].append(
+        dict(
+            name="mat_window",
+            pbrMetallicRoughness=dict(
+                baseColorTexture=dict(index=1), roughnessFactor=0.24, metallicFactor=0
+            ),
+        )
+    )
+    # 蓝灰天光、暖暗内景和木框投影。纸窗保留米色纤维底。
+    y, x = np.mgrid[:128, :128] / 127
+    sky = np.clip((0.72 - y) * 1.6, 0, 1)[:, :, None]
+    paper = data["nodes"][0]["name"].startswith(
+        ("changan", "quanzhou", "corner_china", "sakai")
+    )
+    rgb = (1 - sky) * [74, 52, 35] + sky * (
+        [216, 194, 141] if paper else [114, 165, 191]
+    )
+    rgb += (10 if paper else 52) * np.exp(-(((y + 0.4 * x - 0.55) / 0.07) ** 2))[
+        :, :, None
+    ]
+    rgb *= (1 - 0.62 * np.exp(-16 * np.minimum.reduce([y, x, 1 - y, 1 - x])))[
+        :, :, None
+    ]
+    out = io.BytesIO()
+    Image.fromarray(rgb.clip(0, 255).astype("uint8")).save(out, "JPEG", quality=89)
+    data["images"].append(dict(bufferView=add(out.getvalue()), mimeType="image/jpeg"))
+    data["textures"].append(dict(source=1))
+    data["buffers"][0]["byteLength"] = len(buf)
 
 
 def box(m, x, z, y, w, d, h, taper=0):
@@ -158,7 +301,10 @@ def box(m, x, z, y, w, d, h, taper=0):
         face(m, lo[::-1])
     for i in range(4):
         j = (i + 1) % 4
-        face(m, [lo[i], lo[j], hi[j], hi[i]])
+        if i == 1 and taper == 0 and w > 0.23 and h > 0.36 and d > 0.095:
+            walls.append((m, x - w / 2, x + w / 2, y, y + h, z + d / 2))
+        else:
+            face(m, [lo[i], lo[j], hi[j], hi[i]])
 
 
 def rod(m, a, b, r, rt=None, n=7):
@@ -199,6 +345,7 @@ def ensure_dest(dest=None):
 
 
 def export(name, write_file=True):
+    openings()
     a = np.asarray(verts, dtype="<f4")
     size = a[:, :3].max(0) - a[:, :3].min(0)
     parts = [a[:, :3], a[:, 3:6], a[:, 6:8], np.asarray(indices, dtype="<u4")]
@@ -252,6 +399,7 @@ def export(name, write_file=True):
         bufferViews=views,
         buffers=[dict(byteLength=len(buf))],
     )
+    glazing(data, buf)
     js = json.dumps(data, separators=(",", ":")).encode()
     js += b" " * (-len(js) % 4)
     if write_file:

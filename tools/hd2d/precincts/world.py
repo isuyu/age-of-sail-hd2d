@@ -22,6 +22,10 @@ HEIGHT = {}
 
 
 def facade(region, n, k, idx):
+    if region in ("south_europe", "north_europe") and k == 3:
+        return HARBOR + ("harbor_se" if region == "south_europe" else "harbor_ne")
+    if region == "india" and n == 85 and k == 6:
+        return HARBOR + "corner_india"
     choices = REGIONS[region][str(n)]
     if region == "china":
         return (
@@ -81,8 +85,6 @@ def facade(region, n, k, idx):
             return HARBOR + monument[region]
     if k == 7 and region == "south_europe":
         return PILOT + "sevilla_casa"
-    if k == 3 and region in ("north_europe", "south_europe"):
-        return HARBOR + ("weigh" if region == "north_europe" else "ribeira")
     if not choices:
         assert region == "islamic", region
         choices = (
@@ -93,6 +95,154 @@ def facade(region, n, k, idx):
     if k == 7:
         return HARBOR + choices[0]
     return HARBOR + choices[(idx + n) % len(choices)]
+
+
+def select_lot(region, kind, model, left, right, depth, sight, assets):
+    """按实测街面选型。先保留设施身份，再量短侧、进深和门前视线。"""
+    import math
+
+    short = min(left, right)
+    name = model.split(":")[-1]
+    if short == 1:
+        key = {
+            "india": "india",
+            "north_europe": "north_europe",
+            "china": "china",
+            "sea_native": "sea",
+            "americas_outpost": "americas",
+            "americas_native": "americas",
+        }[region]
+        return (
+            PILOT if key in ("sea", "china") else HARBOR
+        ) + "corner_" + key, right < left
+    if kind == 3 and region in ("south_europe", "north_europe"):
+        return HARBOR + (
+            "harbor_se" if region == "south_europe" else "harbor_ne"
+        ), False
+    if name in ("mercado", "sevilla_posada"):
+        return model, False
+
+    def bounds(key):
+        with (ART / assets[key]["file"]).open("rb") as f:
+            f.seek(12)
+            size = int.from_bytes(f.read(4), "little")
+            f.read(4)
+            return json.loads(f.read(size))["accessors"][0]
+
+    box = bounds(model)
+    x, y, z = box["min"]
+    u, v, w = box["max"]
+    slope = math.tan(math.radians(44))
+    scale = min(
+        (left - 0.025) / -x,
+        (right - 0.025) / u,
+        (depth - 0.04) / (w - z),
+        (sight + (depth - 0.04) * slope) / (v - y + (w - z) * slope),
+    )
+    if short > 2 and scale >= 0.72 or name.startswith("changan_"):
+        return model, False
+    if name in ("belfry", "igreja", "chapel_compact"):
+        key = "chapel"
+    elif name in ("masjid", "cami", "masjid_compact"):
+        key = "masjid"
+    elif region.startswith("sea_"):
+        key = "melaka"
+    elif region.startswith("americas"):
+        key = "caney" if name in ("caney", "taino", "caney_compact") else "factory"
+    elif region in ("africa_native", "sahel"):
+        key = "mudwall"
+    else:
+        key = {
+            "north_europe": "north",
+            "south_europe": "med",
+            "china": "quanzhou",
+            "japan": "sakai",
+            "swahili": "swahili",
+            "ottoman": "islamic",
+            "islamic": "islamic",
+            "india": "india",
+            "africa_outpost": "factory",
+            "africa_colonial": "factory",
+        }[region]
+    return (
+        PILOT if key in ("melaka", "quanzhou", "sakai") else HARBOR
+    ) + key + "_compact", False
+
+
+def refit(rows):
+    """读取 city_lots.gd 的实景清单。只换立面，保留地图补丁和地面配置。"""
+    doc = json.loads(FRONT.read_text())
+    assets = json.loads(INDEX.read_text())["assets"]
+    groups = defaultdict(dict)
+    for culture, n, x, z, u, v, axis, kind, model, sight in rows:
+        if n == 100:
+            region = {
+                "americas": "americas_outpost",
+                "africa": "africa_native",
+                "southeast_asia": "sea_native",
+            }.get(culture, culture)
+        else:
+            region = next(r for r, ports in doc["regions"].items() if str(n) in ports)
+        selected = select_lot(
+            region, kind, model, axis - x, u - axis, v - z, sight, assets
+        )
+        groups[region, str(n)][x, z, u, v] = selected
+    for (region, port), lots in groups.items():
+        cfg = doc["regions"][region][port]["models"]
+        overrides = defaultdict(list)
+        entries = []
+        for e in cfg["entries"]:
+            if e["fit"] != "street":
+                entries.append(e)
+                continue
+            if "cells" not in e:
+                entries.append(e)
+                continue
+            cells = defaultdict(list)
+            for cell in e["cells"]:
+                a, b = map(int, cell.split(","))
+                chosen = next(
+                    (
+                        lots[rect]
+                        for rect in lots
+                        if rect[0] <= a < rect[2] and rect[1] <= b < rect[3]
+                    ),
+                    None,
+                )
+                if chosen is not None:
+                    cells[chosen].append(cell)
+            for (aid, mirrored), values in cells.items():
+                row = dict(e, model=aid, cells=values)
+                if aid != e["model"]:
+                    row.pop("height", None)
+                if mirrored:
+                    row["mirror_x"] = True
+                entries.append(row)
+        for (x, z, u, v), choice in lots.items():
+            if not any(
+                x <= int(c.split(",")[0]) < u and z <= int(c.split(",")[1]) < v
+                for e in entries
+                for c in e.get("cells", [])
+            ):
+                overrides[choice].append(f"{x},{z}")
+        extra = [
+            dict(
+                model=k,
+                fit="street",
+                cells=cells,
+                kinds=["house"],
+                ambient=0.82,
+                **({"mirror_x": True} if mirror else {}),
+            )
+            for (k, mirror), cells in overrides.items()
+        ]
+        cfg["entries"] = extra + entries
+        deps = [k for k in cfg["requires"] if ":model:" not in k]
+        for row in cfg["entries"]:
+            value = row["model"]
+            deps.extend(value if isinstance(value, list) else [value])
+        cfg["requires"] = list(dict.fromkeys(deps))
+    FRONT.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
 
 
 def fill_rows(base, t):
@@ -277,4 +427,8 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    if len(sys.argv) == 3 and sys.argv[1] == "--refit":
+        with open(sys.argv[2], encoding="utf-8") as stream:
+            refit(json.load(stream))
+    else:
+        build()

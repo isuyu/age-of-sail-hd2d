@@ -67,3 +67,21 @@ func test_diagnostics_levels_payload_and_clear() -> void:
 	assert_eq(Diagnostics.history().size(), 2)
 	Diagnostics.clear()
 	assert_eq(Diagnostics.history().size(), 0)
+
+
+func test_diagnostics_ring_preserves_order_and_nested_snapshots() -> void:
+	Diagnostics.clear()
+	var count: int = Diagnostics.HISTORY_LIMIT * 2 + 17
+	for index: int in count:
+		Diagnostics.warn(&"test.sequence", {"ids": [index]})
+	var rows := Diagnostics.history()
+	assert_eq(rows.size(), Diagnostics.HISTORY_LIMIT)
+	for index: int in rows.size():
+		var ids: Array = rows[index].data.ids
+		assert_eq(ids, [count - rows.size() + index])
+	rows[0].data.ids[0] = -1
+	var first: int = Diagnostics.history()[0].data.ids[0]
+	assert_eq(first, count - rows.size())
+	Diagnostics.clear()
+	Diagnostics.error(&"test.reset")
+	assert_eq(Diagnostics.history().size(), 1)

@@ -50,13 +50,14 @@ var tilt: ColorRect
 var art: ArtResolver
 ## configure 定下的镜头基准距离（米）；不受预热概览或区域缩放等临时改动污染。
 var base_distance: float = 0.0
+var _city: bool
 var _holder: WorldEnvironment
-## LUT 稳定 ID → 转好的 3D 贴图（解析不到为 null）；混合档位的 ID 为“甲|乙|档”。
+## LUT 稳定 ID → 转好的 3D 贴图（解析不到为 null）。
 var _luts: Dictionary = {}
 var _strips: Dictionary[StringName, Image] = {}
 var _pending_pairs: Dictionary[String, BlendJob] = {}
 var _accept_jobs: bool = false
-## “甲|乙” → 两张 LUT 之间各档的展开图（_lut_mixed 用）
+## “甲|乙” → 各档 3D 贴图。只存最终结果，不保留混合展开图或切片。
 var _lut_blends: Dictionary = {}
 ## configure 定下的整体对比与雾浓（apply_local 在它们之上按比例调）。
 var _base_contrast: float = 1.0
@@ -68,6 +69,8 @@ var _tilt_scale: float = 1.0
 
 
 func _init(city: bool = false) -> void:
+	_city = city
+	set_process(false)
 	environment = Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -286,13 +289,16 @@ func _apply_light_body(preset: Hd2dLightPreset) -> void:
 		set_lut(_lut_mixed(preset) if preset.lut_to != &"" else _lut_of(preset.lut_id()))
 
 
-## 每个任务只处理两张独立像素副本。主线程在首次使用该组合或舞台退出时回收。
+## 后台只处理独立的像素副本和新纹理，不访问舞台；收回句柄后才读取结果。
 class BlendJob:
 	var task: int
-	var strips: Array[Image] = []
+	var textures: Array[Texture3D] = []
 
-	func run(a: Image, b: Image) -> void:
-		strips = Hd2dStage.lut_blend_strips(a, b, LUT_BLEND_STEPS)
+	func run(a: Image, b: Image, upload: bool) -> void:
+		for strip: Image in Hd2dStage.lut_blend_strips(a, b, LUT_BLEND_STEPS):
+			# 空渲染器的 RID 表不支持并行写入；无头只跑像素混合，不提交纹理。
+			if upload:
+				textures.append(Hd2dStage._volume(Hd2dStage.lut_image_slices(strip)))
 
 
 func _strip(id: StringName) -> Image:
@@ -303,7 +309,23 @@ func _strip(id: StringName) -> Image:
 			tex = art.resolve(id, &"hd2d") as Texture2D
 			pixels = tex.get_image() if tex != null else null
 		_strips[id] = pixels.duplicate() as Image if pixels != null else null
+		if _city and id == &"hd2d:light:night" and pixels != null:
+			_warm_highlights(_strips[id])
 	return _strips[id]
+
+
+## 夜色表连纯白也压到 0.43 以下。仅在城市私有副本保留高亮暖色，暗部、冷色和海图不动。
+static func _warm_highlights(strip: Image) -> void:
+	var n := strip.get_height()
+	if n < 2 or strip.get_width() != n * n:
+		return
+	for red: int in range(floori(n * 0.72), n):
+		for green: int in n:
+			for blue: int in red:
+				var c := Color(float(red) / (n - 1), float(green) / (n - 1), float(blue) / (n - 1))
+				var weight := smoothstep(0.72, 0.98, c.r) * smoothstep(0.12, 0.34, c.r - c.b)
+				var x := blue * n + red
+				strip.set_pixel(x, green, strip.get_pixel(x, green).lerp(c, weight))
 
 
 func prepare_pair(a: StringName, b: StringName) -> void:
@@ -320,9 +342,25 @@ func prepare_pair(a: StringName, b: StringName) -> void:
 	var right := _strip(b)
 	if left == null or right == null:
 		return
+	# 载入时每个端点只建一次。任务未完成时可直接用最近端点。
+	_lut_of(a)
+	_lut_of(b)
+	set_process(true)
 	var job := BlendJob.new()
 	_pending_pairs[pair] = job
-	job.task = WorkerThreadPool.add_task(job.run.bind(left.duplicate(), right.duplicate()))
+	var upload := DisplayServer.get_name() != "headless"
+	job.task = WorkerThreadPool.add_task(job.run.bind(left.duplicate(), right.duplicate(), upload))
+
+
+func _process(_delta: float) -> void:
+	for pair: String in _pending_pairs.keys():
+		if WorkerThreadPool.is_task_completed(_pending_pairs[pair].task):
+			_collect_pair(pair)
+			# 暂停航行时昼夜可能不再推进，也要把回退端点换回准确档位。
+			if light.lut_to != &"" and pair == "%s|%s" % [light.lut_from, light.lut_to]:
+				set_lut(_lut_mixed(light))
+	if _pending_pairs.is_empty():
+		set_process(false)
 
 
 func _drain_pending_pairs() -> void:
@@ -331,11 +369,11 @@ func _drain_pending_pairs() -> void:
 
 
 func _collect_pair(pair: String) -> void:
-	if _pending_pairs.has(pair):
-		var job: BlendJob = _pending_pairs[pair]
-		WorkerThreadPool.wait_for_task_completion(job.task)
-		_lut_blends[pair] = job.strips
-		_pending_pairs.erase(pair)
+	var job: BlendJob = _pending_pairs[pair]
+	_pending_pairs.erase(pair)
+	# 只有退场可能遇到未完成的上传，须泵渲染队列；超时由公共回收器持有任务。
+	if Hd2dTaskWait.join(job.task, "光照色表", Callable(), [job]):
+		_lut_blends[pair] = job.textures
 
 
 func _lut_of(id: StringName) -> Texture3D:
@@ -345,7 +383,7 @@ func _lut_of(id: StringName) -> Texture3D:
 
 
 ## 混合预设的 LUT：两张展开图之间取 LUT_BLEND_STEPS 档里最近的一档（第 k 档比重 (k + 0.5) / 档数），
-## 两端直接用原图；每对 LUT 第一次用到时一次算出全部档位并缓存。
+## 两端直接用原图；每对 LUT 由建图时的任务算出全部档位并缓存。
 func _lut_mixed(preset: Hd2dLightPreset) -> Texture3D:
 	var weight: float = preset.lut_weight
 	var half: float = 0.5 / LUT_BLEND_STEPS
@@ -354,24 +392,14 @@ func _lut_mixed(preset: Hd2dLightPreset) -> Texture3D:
 	if weight >= 1.0 - half:
 		return _lut_of(preset.lut_to)
 	var step: int = clampi(floori(weight * LUT_BLEND_STEPS), 0, LUT_BLEND_STEPS - 1)
-	var id: StringName = StringName("%s|%s|%d" % [preset.lut_from, preset.lut_to, step])
-	if _luts.has(id):
-		return _luts[id]
 	var pair: String = "%s|%s" % [preset.lut_from, preset.lut_to]
-	_collect_pair(pair)
 	if not _lut_blends.has(pair):
-		var from: Image = _strip(preset.lut_from)
-		var to: Image = _strip(preset.lut_to)
-		var strips: Array[Image] = []
-		if from != null and to != null:
-			strips = lut_blend_strips(from, to, LUT_BLEND_STEPS)
-		_lut_blends[pair] = strips
-	var blended: Array[Image] = _lut_blends[pair]
-	if blended.is_empty():
+		prepare_pair(preset.lut_from, preset.lut_to)
 		return _lut_of(preset.lut_main())
-	# 混合结果就在 CPU 上，直接切片。避免创建临时显存贴图再同步读回。
-	_luts[id] = _volume(lut_image_slices(blended[step]))
-	return _luts[id]
+	var blended: Array[Texture3D] = _lut_blends[pair]
+	if blended.is_empty() or blended[step] == null:
+		return _lut_of(preset.lut_main())
+	return blended[step]
 
 
 ## 两张同尺寸展开图之间的 steps 档混合（第 k 档比重 (k + 0.5) / steps）：把两张图各压成一行叠成两行，

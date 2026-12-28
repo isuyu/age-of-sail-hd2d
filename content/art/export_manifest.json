@@ -931,26 +931,6 @@
       "size": 21841
     },
     {
-      "path": "hd2d/city/africa/model/dock_house.glb",
-      "sha256": "5b3038161b094edca7a946028340502366fbc99c56cf1e955e3c1b50ca8d80d7",
-      "size": 1743176
-    },
-    {
-      "path": "hd2d/city/africa/model/house_round.glb",
-      "sha256": "2e0cb0df2fc96ee5d3af1aa8c381b789606fc1976201785cf4cbdafd97c3e351",
-      "size": 1659576
-    },
-    {
-      "path": "hd2d/city/africa/model/hut_a.glb",
-      "sha256": "0128b55a02093021e61e61b8cd768a9900719edc695085820b81600e81cccba2",
-      "size": 1478864
-    },
-    {
-      "path": "hd2d/city/africa/model/hut_b.glb",
-      "sha256": "882ba3ab8c02171b7f01b13cde586a3490e631de15bd1acb356f8329cf0418bc",
-      "size": 1664892
-    },
-    {
       "path": "hd2d/city/africa/prop/grave_cross.png",
       "sha256": "5c6b04b0089d365b9f3f589706aa1a4f3e546161e4438795688eb6fa1879ad28",
       "size": 2524
@@ -1164,26 +1144,6 @@
       "path": "hd2d/city/americas/mat/wall_wattle.png",
       "sha256": "4f5efb97d686c0a347b736236bbdeb1aff57054c677a6246e051e0f03aa3bd34",
       "size": 26109
-    },
-    {
-      "path": "hd2d/city/americas/model/dock_house.glb",
-      "sha256": "f0dfa5654b28cfbb4bfe7ed316f44a15ba38d4c41a8d3e4662c1be334beee5ab",
-      "size": 1961324
-    },
-    {
-      "path": "hd2d/city/americas/model/house_a.glb",
-      "sha256": "6f3edc2db120f7c98ccdc8da2289626dea5b55b517040928a449cdd70d2aa7d3",
-      "size": 1803340
-    },
-    {
-      "path": "hd2d/city/americas/model/house_b.glb",
-      "sha256": "854485b605ef4e0dbfcfd029ea417defb1c9c8cbfd4c75474622d4cbbce38c21",
-      "size": 1750808
-    },
-    {
-      "path": "hd2d/city/americas/model/house_wing.glb",
-      "sha256": "2c16a412833a292bd6028950812007aec61acd9fb9cc2c30b415ac6318682937",
-      "size": 1682320
     },
     {
       "path": "hd2d/city/americas/prop/campfire.png",
@@ -1424,21 +1384,6 @@
       "path": "hd2d/city/china/model/cart.glb",
       "sha256": "623985031921c7669b20759c55c776b05e3cc78a29ba42d81c7e43b859fa5fad",
       "size": 1717696
-    },
-    {
-      "path": "hd2d/city/china/model/dock_house.glb",
-      "sha256": "a5aa123ea2892fdeb67ad42f895982555904063b3c335dc72e711b318bd37395",
-      "size": 1672352
-    },
-    {
-      "path": "hd2d/city/china/model/house_thatch.glb",
-      "sha256": "1cd0d3d32e36ebe1261604f7af82bcfffe9e54fcbfc39ee8254df59c566dffbf",
-      "size": 1512116
-    },
-    {
-      "path": "hd2d/city/china/model/house_tile.glb",
-      "sha256": "0f14981f6f5c5f35b0bf04b77d29ec30109bec69c876f5a89b522b486db8adc2",
-      "size": 1604236
     },
     {
       "path": "hd2d/city/china/model/jn_court.glb",
@@ -2542,253 +2487,328 @@
     },
     {
       "path": "hd2d/city/harbor16/model/adobe.glb",
-      "sha256": "7eda8f04c06a1c3092393f23eb0faab0f70ac04a54646b34ca74137dce24b042",
-      "size": 121532
+      "sha256": "470b5d7dcefa6561b36decac3384882a3c30ad2ce4b373ec33ba09ea302966ed",
+      "size": 145940
     },
     {
       "path": "hd2d/city/harbor16/model/alcazar.glb",
-      "sha256": "4c37e38125508d5b783bd0306ff6f0e4aa61310a16ac5448f31f39f41dac0fbe",
-      "size": 593024
+      "sha256": "159356bb172d3ec9c32dd37c8efa5086c0b6c311dc077edc224bdf9a411f946d",
+      "size": 1028848
     },
     {
       "path": "hd2d/city/harbor16/model/alfama.glb",
-      "sha256": "d7d95a12f33813ba68d596f9bc400446a56839a3500efb5b69a3ac5500d16794",
-      "size": 204440
+      "sha256": "3d369b3a2d0af64f9c4c50a498aed1c4059f478f4c4b3ca544a2de44694519b0",
+      "size": 269560
     },
     {
       "path": "hd2d/city/harbor16/model/andalus.glb",
-      "sha256": "f0d8266175f08cd9b67e0e8a5a68db7e8d45ce7d09b0edd2eb1850ee44365bac",
-      "size": 305120
+      "sha256": "e539a8e2fcbc9d129778501543f812921e862a0f8697423c16cc5d3a8233d45f",
+      "size": 504432
     },
     {
       "path": "hd2d/city/harbor16/model/bahia.glb",
-      "sha256": "5aab33667ac21229767af66c53d91f758a42602170a902088ddd4403d57a30f8",
-      "size": 308684
+      "sha256": "819075e9d3df3e5b65f26d67e513c33dbba73ba48c0bcb0376f27602d3731a35",
+      "size": 476128
     },
     {
       "path": "hd2d/city/harbor16/model/belfry.glb",
-      "sha256": "b67f42e08863512dceb2d42776bd6aae51522c49dda828e432f45f3332c5dc57",
-      "size": 329536
+      "sha256": "b0fc9e21f90b41ffc7b358853d41b47c3b76ac5d1dbcfd391bcf6a07ce18d949",
+      "size": 454212
     },
     {
       "path": "hd2d/city/harbor16/model/bergen.glb",
-      "sha256": "2634aa472108edcb328b70b790bb469b1ccbf0ce82dbeedd9e68884cd068449e",
-      "size": 188000
+      "sha256": "179b89f41a01916f5afd66e7f94b9dec18b71e8e0da22459c4e2d073548dd15b",
+      "size": 227556
     },
     {
       "path": "hd2d/city/harbor16/model/bursa.glb",
-      "sha256": "f94f8b0873441e562577f6c0f118efeeccac4500ab2a80f38d8cac3b2de10a24",
-      "size": 266896
+      "sha256": "f1cd844f92096a0aae4f133893c129590c012949f476113e1c12d60a37210a45",
+      "size": 325928
     },
     {
       "path": "hd2d/city/harbor16/model/cairo.glb",
-      "sha256": "8b462d3f532adbe0c0c6eedeaf1ba3a3e41a25d587108c0276b82e0c5331a5f5",
-      "size": 421668
+      "sha256": "bd6d686639333038e5baddda5e3914dfae069992443b91a8cae98132c339f745",
+      "size": 534948
     },
     {
       "path": "hd2d/city/harbor16/model/cami.glb",
-      "sha256": "ef35a9cf7e05bf7f70ae7423e162685c0bd55e8492c13a9fe4eed8a6e2745dbe",
-      "size": 456428
+      "sha256": "a3513edc65a6a8ae177c8140012e612a19cee64b4a136afb6a1d47156e9eec49",
+      "size": 580752
     },
     {
       "path": "hd2d/city/harbor16/model/caney.glb",
-      "sha256": "b570ad055ebfb46d4696ad99208b24e2490306dfc1bb87037d47620b008b826f",
-      "size": 96336
+      "sha256": "c309045b8385883735a6ffc0a29dd16f931e410db876385089bc5b692c2f9123",
+      "size": 366996
+    },
+    {
+      "path": "hd2d/city/harbor16/model/caney_compact.glb",
+      "sha256": "ae0e4abdf48dac316789ef5027db9621f3905a0468c60bd7fbf8cf7f51154564",
+      "size": 296880
     },
     {
       "path": "hd2d/city/harbor16/model/catalan.glb",
-      "sha256": "43c2e6f0135a7faad3aae5711c83cb2ff3856518bb837cee0f60548a96a9369a",
-      "size": 367320
+      "sha256": "7530e6d7da05598251b5ab90486eea29b25a97043168fc1497b3c133bb473429",
+      "size": 504892
+    },
+    {
+      "path": "hd2d/city/harbor16/model/chapel_compact.glb",
+      "sha256": "54149681e43428707c94c32b59f2654444886e3c9c5922b0279a3af9f25aa5d2",
+      "size": 330232
     },
     {
       "path": "hd2d/city/harbor16/model/cochin.glb",
-      "sha256": "e4197449c366f0ad470d3604e21dd3ca3c9ffdd2a741b2d4c71d95f8544367b5",
-      "size": 158368
+      "sha256": "d67532abcfb84656b2fae994c4e45d6bee04a1dc342c2bb6554d60a1ec769f4a",
+      "size": 312608
     },
     {
       "path": "hd2d/city/harbor16/model/coral.glb",
-      "sha256": "c2831e50e6527075469f558c56e642bdb101e7ca5c1d7ad92d1b3e7661eab57a",
-      "size": 133924
+      "sha256": "2336a152012cde344324119966a4a22d3049d1554f17f3559ee75c169bf9050e",
+      "size": 152844
+    },
+    {
+      "path": "hd2d/city/harbor16/model/corner_americas.glb",
+      "sha256": "3ce799ddbab83274ee89f76a5304af0c3ecde9a7d2c49ab2b3a9d4cd9a534836",
+      "size": 295476
+    },
+    {
+      "path": "hd2d/city/harbor16/model/corner_india.glb",
+      "sha256": "7e65e589da8d29391f3f050a37b585e9e43d7fc86ea8f33aab7dd14b100da45b",
+      "size": 353124
+    },
+    {
+      "path": "hd2d/city/harbor16/model/corner_north_europe.glb",
+      "sha256": "e5786f3c8f17ac5cc52d11987a46192aadf6402dd2123f99eb1a94dd38084951",
+      "size": 376864
     },
     {
       "path": "hd2d/city/harbor16/model/courtyard.glb",
-      "sha256": "c96ad14d49f3d1319ef8147aeba8b18df9d8c97e319630298c2c95899dd2a0f7",
-      "size": 115308
+      "sha256": "30c62f60d275b3d68e702ca80ee7c3057ac8701588cc0371f4f8e48422493063",
+      "size": 138300
     },
     {
       "path": "hd2d/city/harbor16/model/croft.glb",
-      "sha256": "a81f2f5cadafda08eedadad065e7ca562bd439a7ae14aa28a730f7f1dc97ca7e",
-      "size": 128744
+      "sha256": "acc5ea5a2b5459fb143aeea41b1a265ee2c57d28e7bbecc921d56f426b2552e1",
+      "size": 157628
     },
     {
       "path": "hd2d/city/harbor16/model/dalmatia.glb",
-      "sha256": "6e60d88b9b10f152956fcd81cc5c13d4b8d8eef90d33dcc57882713b1cd3a7ce",
-      "size": 209828
+      "sha256": "9ef231abfc6eaa233558c4c1552b4a372b4a7971bea508b6fc4c2bbfe8b39495",
+      "size": 360984
     },
     {
       "path": "hd2d/city/harbor16/model/ducale.glb",
-      "sha256": "17f4111ea0c06473f06163e3748f8de6b664e0b900d61435c6167ba678561050",
-      "size": 774496
+      "sha256": "2940b27d8a641fa827c462c5b4f0683a301f4cdbbddc196c2806f5ca21ede655",
+      "size": 1356844
     },
     {
       "path": "hd2d/city/harbor16/model/dutch.glb",
-      "sha256": "cf5e7ce631004d9a60a7ea59d78d2646e563fa3d32c08caff70ad0df4ef46acb",
-      "size": 242412
+      "sha256": "18c64e85402ed41433b300c4389f291c73f528b3275e2491fe60f3ed13dec0d0",
+      "size": 358828
     },
     {
       "path": "hd2d/city/harbor16/model/factory.glb",
-      "sha256": "b462465cda775242dae7b8f1c2dce76a8431553e20a6c8c9e2404271559d76a4",
-      "size": 168276
+      "sha256": "b537fa9edbf6040e1acd08d722804c2af5d2e803b5648a6a814bdce4831f50a9",
+      "size": 177364
+    },
+    {
+      "path": "hd2d/city/harbor16/model/factory_compact.glb",
+      "sha256": "6a913dd4d9cf358314842f77bf0b7087f991f1ba05992bdbd321a9c97ff81ae1",
+      "size": 267140
     },
     {
       "path": "hd2d/city/harbor16/model/flanders.glb",
-      "sha256": "d4641b4c82fe489ecb11c137f6f293ab0a2feccdac1e24a21be987b99c7321ec",
-      "size": 261932
+      "sha256": "b44015a731697fd94cae730f28b0503fc645dbabfc7e344bc8f59b05c55fb75d",
+      "size": 443452
     },
     {
       "path": "hd2d/city/harbor16/model/guinea.glb",
-      "sha256": "9a98b2317a36a9d1edb6f1c4d2e1e59f5626ac0d10c0ee4ac5058cd0e52c9f8e",
-      "size": 92300
+      "sha256": "5c44c545bb4d4a79aa1acad5082ab9bad6ba75d7cffb75053a1dba88f44905d2",
+      "size": 278504
     },
     {
       "path": "hd2d/city/harbor16/model/gujarat.glb",
-      "sha256": "5e3b800be3b513090d4c09093e0092daa75030a43fc2c89be7660421bb7ad00e",
-      "size": 333616
+      "sha256": "3eda454311fef5ec27932425d547db2f278d4a97601c44a7770fa3d332cfd7b9",
+      "size": 496936
     },
     {
       "path": "hd2d/city/harbor16/model/hanse.glb",
-      "sha256": "93a7e539e679f204fd9d94dc9da6acd055290b02fa9ee57658d688cd22cf954b",
-      "size": 278652
+      "sha256": "9d5760f7792ba956465762efc91bc2b6911e9900c55edf6af300626fe6c47dcd",
+      "size": 395232
+    },
+    {
+      "path": "hd2d/city/harbor16/model/harbor_ne.glb",
+      "sha256": "70942f2190fafbb62a0e2bb3ca57c52f09592ad0e06e1f8c694da587dbea8180",
+      "size": 435212
+    },
+    {
+      "path": "hd2d/city/harbor16/model/harbor_se.glb",
+      "sha256": "76d53ea0e4d36241deec55caf4b44d4589adc3b9fab940e87a826322316d25ce",
+      "size": 352124
     },
     {
       "path": "hd2d/city/harbor16/model/havana.glb",
-      "sha256": "af7c809b33310b216a0972866250e5347eae7a5c16b3f072ad89f5da4114153e",
-      "size": 311064
+      "sha256": "f6bbe90517ec1a81a19dac62923c76220088a5ce89b7bbcdd20344721e51d676",
+      "size": 477188
     },
     {
       "path": "hd2d/city/harbor16/model/igreja.glb",
-      "sha256": "6e15c4d7160a78747b31b29dabc82c8928c7c5cb4fcbcb99e2609f50ff2e86be",
-      "size": 359924
+      "sha256": "f2fc7a7f5cab5d237aec17fd2860fe2d2a70e99fbfb1a93ac5ea0b8b8799d442",
+      "size": 492332
+    },
+    {
+      "path": "hd2d/city/harbor16/model/india_compact.glb",
+      "sha256": "4d38abb40f1643dd7a68a1a62566b86d449d6c0f5de281846704172911aa85b7",
+      "size": 312852
     },
     {
       "path": "hd2d/city/harbor16/model/inn.glb",
-      "sha256": "53d4d6ec9be908eccfbf008290384aaf1740c94f71cb95943b88ac5bb579cf9c",
-      "size": 284596
+      "sha256": "48977931c2affe0e59c0ce20e664d7d0862caafa7d742b6736167d957eb73bb7",
+      "size": 394384
+    },
+    {
+      "path": "hd2d/city/harbor16/model/islamic_compact.glb",
+      "sha256": "70f795513456012728a40fa8c65833c1d2631638c373663c074022bc4a751b61",
+      "size": 382120
     },
     {
       "path": "hd2d/city/harbor16/model/lamu.glb",
-      "sha256": "75d8e4ad1d841a639e69cd95a0bb87c65015d9611794943f44e0112f25ac9ddc",
-      "size": 249168
+      "sha256": "ed8b36991efbb963e09c80bdcaa46e09d54318dc6615a90eb73e6634226f8729",
+      "size": 353108
     },
     {
       "path": "hd2d/city/harbor16/model/liguria.glb",
-      "sha256": "e3a82bea54b8e3cb01991100f8da8bf12e327740564d8cc9b334be8bde495284",
-      "size": 348848
+      "sha256": "c31f2e7e43ef28a50168b8d5064f69b4a9ad35d5c5215375219e8e8a73f9e309",
+      "size": 610112
     },
     {
       "path": "hd2d/city/harbor16/model/lisboa.glb",
-      "sha256": "4b6dbb504321a2abab4a9a16b964b3b51a36a0d14991e58ae506040e4f4afa52",
-      "size": 221352
+      "sha256": "825ed80d14a2977e1215dbdecd7dd72e0be1cf14921de637d88f20f0b3c065c1",
+      "size": 370824
     },
     {
       "path": "hd2d/city/harbor16/model/loire.glb",
-      "sha256": "5cc39c8b5c9b59969c9a701324b4eb11a58de2a2a57c89f240e904a8a0024bf7",
-      "size": 288608
+      "sha256": "104e57c6fb4f9da2798c0703ffbd3cce7976de70a000795294ed09f1d3ce41c3",
+      "size": 427900
     },
     {
       "path": "hd2d/city/harbor16/model/maghreb.glb",
-      "sha256": "d3c17ee0e014b2865face367fa0020945617fe7602653950ee97617f6536aede",
-      "size": 213044
+      "sha256": "dec5ab940c621f676ead4422a1c70c5bf21f428b37f5138d127006172c258fae",
+      "size": 284940
     },
     {
       "path": "hd2d/city/harbor16/model/malabar.glb",
-      "sha256": "6d8e49eee9de7ff62032576ec4f12b4662a33aee3b4080078542f45407124247",
-      "size": 152156
+      "sha256": "fcc9e98759cd67b609c72fc792735540b291a12fc29a64370773afd7ca75b966",
+      "size": 161456
     },
     {
       "path": "hd2d/city/harbor16/model/masjid.glb",
-      "sha256": "09fffa2f57b28a67fa5e9722a4203f519385537d13ac0d58d76c1cb6ee6e0761",
-      "size": 295592
+      "sha256": "134f20f8ebbe85f62721837d94fb9600745ae6144dc5828de969b6084214d337",
+      "size": 405432
+    },
+    {
+      "path": "hd2d/city/harbor16/model/masjid_compact.glb",
+      "sha256": "45c30440e93695fb269afd0741788378177a4de37976f5f1ad81487fdb4782e9",
+      "size": 404636
+    },
+    {
+      "path": "hd2d/city/harbor16/model/med_compact.glb",
+      "sha256": "807a31f3679e2fac68cbc1a3601e3db54acfb9db38344a5f48a2dfaee94e0f65",
+      "size": 304000
     },
     {
       "path": "hd2d/city/harbor16/model/mudwall.glb",
-      "sha256": "d30fd5f4a8d54ec1ae9063e56f90d22ef1f994dc8c76c733d48ad0f31ac16e1f",
-      "size": 102528
+      "sha256": "ac03395a94f2c8f63fee3f5c36b77275f69ee0d81ec0948678c8b051753c3fb7",
+      "size": 371156
+    },
+    {
+      "path": "hd2d/city/harbor16/model/mudwall_compact.glb",
+      "sha256": "066dfa2f1681db3abfe2865af0f2e31cdeab75cd673e70d158eafeb7bfe55c02",
+      "size": 295412
     },
     {
       "path": "hd2d/city/harbor16/model/muiden.glb",
-      "sha256": "7f76c9b1aa296a9acd86cc20c352e5c36f05e313f555a4b768db2cfdfd7db718",
-      "size": 490072
+      "sha256": "91b3beca181e188521f0aafae2189ea85a2fb59f7484a127f8a104854640468f",
+      "size": 606800
     },
     {
       "path": "hd2d/city/harbor16/model/norman.glb",
-      "sha256": "9c41c0509e89df7bf1d4b63622c79cac90cb4097134f6d8d8fcbbe7a5b1b2222",
-      "size": 234844
+      "sha256": "e2ae9d9454085a110573287bb282e0c379d1a2053e1543ddaa135b5c1fa430ed",
+      "size": 379360
+    },
+    {
+      "path": "hd2d/city/harbor16/model/north_compact.glb",
+      "sha256": "df81a5f542acc6e736ebc8ccfea3715f825ae4dd44b2f1cfdd2be744a793f163",
+      "size": 376824
     },
     {
       "path": "hd2d/city/harbor16/model/provence.glb",
-      "sha256": "cfc476f50a534e3cb377bc329786b50698873a443014ea7d59241d72a6b620ce",
-      "size": 248924
+      "sha256": "2027c9031343fb0e02f9495073bc0df97be04aa5729699b199d5cfdde239a838",
+      "size": 399956
     },
     {
       "path": "hd2d/city/harbor16/model/ribeira.glb",
-      "sha256": "33139de06865fb7a1776d8b83341fbbe9feb45be7befd92cb3e1c87ca9b290fb",
-      "size": 711196
+      "sha256": "7aa693f0c9bd3196340c91000b2f2023037679c107b99309d9998a7f7a7af336",
+      "size": 1263968
     },
     {
       "path": "hd2d/city/harbor16/model/sahel.glb",
-      "sha256": "1ca874988da6be0983a7ea269f6385cf8ebcfb49211f507050019a0946af36cd",
-      "size": 129392
+      "sha256": "9783fda1fc8099743b3e67332172541cf9e90ad8af0b972962b06bcfddf739f2",
+      "size": 157528
     },
     {
       "path": "hd2d/city/harbor16/model/sahel_hall.glb",
-      "sha256": "2305d1c1c6bc615473728203efb831c2896577ea13a05c753586d2aecbd2a647",
-      "size": 172540
+      "sha256": "ce33dde3629a16a08d3646321c5dd41910e03a88b3228410d32b43f6c67785f3",
+      "size": 203308
     },
     {
       "path": "hd2d/city/harbor16/model/shed.glb",
-      "sha256": "4df36c872ead16b968ded6c2908238ff28d13911bfde94c12481d976bea0541f",
-      "size": 141224
+      "sha256": "46c0c5aee506df1502386160054f592af354e927f8dad7d0351820750d7e3bdd",
+      "size": 158740
     },
     {
       "path": "hd2d/city/harbor16/model/store.glb",
-      "sha256": "cca60858fb28206aa29de98840cdaac16105c771e5092284e1a1c2e2bf49c834",
-      "size": 129416
+      "sha256": "0c5d755d58e5a6206a368386d13324a55a4a4a2cbdb8a5e1288b832c007307f4",
+      "size": 151208
     },
     {
       "path": "hd2d/city/harbor16/model/sun.glb",
-      "sha256": "6544006b99201da13a7c40f8c8b83c0ce7d37e06f373d70b73102da17ba56a28",
-      "size": 154880
+      "sha256": "c43b059298690b33c1daa64e5a0d531ca009a4569d25a6e8f868f3f74abf5e5d",
+      "size": 166716
+    },
+    {
+      "path": "hd2d/city/harbor16/model/swahili_compact.glb",
+      "sha256": "aa281c43119fbd627fa7fb68e655983118a1d6e0bcba8fc85ebf200007714858",
+      "size": 334620
     },
     {
       "path": "hd2d/city/harbor16/model/taino.glb",
-      "sha256": "320c62f95b38ad23743b689e9630627c1b0702ecb1391a5dcb01b903b306f6ef",
-      "size": 97144
+      "sha256": "30ce07c6b074b56291f3e4463e9e34d498fb1f009fa8e19c24fe777475e9e091",
+      "size": 278464
     },
     {
       "path": "hd2d/city/harbor16/model/topkapi.glb",
-      "sha256": "0148cf34b452c8ac7e3e88ab3bc62db55a65af80045992223786d57753a8b2e2",
-      "size": 425132
+      "sha256": "42c7be61ced4623b13f284358f5e591b5822911913badd78bb6140218b9c282b",
+      "size": 531540
     },
     {
       "path": "hd2d/city/harbor16/model/tudor.glb",
-      "sha256": "13418f5589697feb9e5b9f045f0479ec0711203b871b010718ab329c62db3d51",
-      "size": 254808
+      "sha256": "5586514e3f8b9ca1bd248ed3ada854248947f83d7dc8271c334082c2b901ce23",
+      "size": 402680
     },
     {
       "path": "hd2d/city/harbor16/model/venice.glb",
-      "sha256": "afe34251643c93325a10f5ec9f88e7be29fb9c7bb38125429de5fdb97601232a",
-      "size": 388540
+      "sha256": "7c70245d9481b0bee7bc4765303bf0ac5302f1e5276164fdc2bd9902725c65ac",
+      "size": 755484
     },
     {
       "path": "hd2d/city/harbor16/model/weigh.glb",
-      "sha256": "116409ca48d38d4829aa6dd6ea234deb0aa8f6452887ed563eb8afc7bd496873",
-      "size": 409460
+      "sha256": "3045cf47f9e2d54daf6e68b80ca77bad9f139c2eb6dccae1ff41a5e9d6256293",
+      "size": 590384
     },
     {
       "path": "hd2d/city/harbor16/model/white_tower.glb",
-      "sha256": "bf055d7e263ad9afb612e065d6905d7f7269ae6c3a7a98e09f66ee20ad50049f",
-      "size": 673472
+      "sha256": "705d0ad138b4103b5458c6185bb19e4859b41f6d727d8464a8d8e72a9d63f0c0",
+      "size": 997812
     },
     {
       "path": "hd2d/city/india/decal/arch.png",
@@ -3451,16 +3471,6 @@
       "size": 15933
     },
     {
-      "path": "hd2d/city/japan/model/house_machiya.glb",
-      "sha256": "09699b3dd8eb5d56e59bafe2e8ee53fbb2290facca73afc1874b198bef69137d",
-      "size": 1566984
-    },
-    {
-      "path": "hd2d/city/japan/model/house_small.glb",
-      "sha256": "cfd4beb978f113aa0a2b5b82d96842cd7b1399e50646123c49de91277689e1b0",
-      "size": 1310880
-    },
-    {
       "path": "hd2d/city/japan/model/jp_dock.glb",
       "sha256": "ab57ad903a5209581c350329728186a943932112d1d1d1707840e23f05a797bd",
       "size": 754012
@@ -3532,8 +3542,8 @@
     },
     {
       "path": "hd2d/city/lisbon/model/alcacova.glb",
-      "sha256": "9ae66220a8ed26635efc25a821c35080a4d3afe8102c59ed683d043c97245c27",
-      "size": 5191632
+      "sha256": "21302a5184d36f83e243f6e857a9f92c4c1ee5477da194a917612ebe4b399dc1",
+      "size": 5056380
     },
     {
       "path": "hd2d/city/lisbon/model/alpendre.glb",
@@ -3542,8 +3552,8 @@
     },
     {
       "path": "hd2d/city/lisbon/model/estalagem.glb",
-      "sha256": "9fa54b55b44d71fca0a60f84c85e29e1344e92efbfa02592bab62cbab7c6e4b3",
-      "size": 858740
+      "sha256": "1b3e1c30e7de2350a4f9b50cecbeb52887c8af6d4de3e10640cacbafc0c2a7dd",
+      "size": 821828
     },
     {
       "path": "hd2d/city/lisbon/model/jardins.glb",
@@ -3552,28 +3562,28 @@
     },
     {
       "path": "hd2d/city/lisbon/model/loja.glb",
-      "sha256": "cd540d5448e5e8cc327f7a5cada35d0d8edc40d973af3545c80379e042e463aa",
-      "size": 907772
+      "sha256": "7e225355fc89978ba026d0c6cccfbefd5bb0cdd40ad9f62bf5fda9014a40b55d",
+      "size": 870992
     },
     {
       "path": "hd2d/city/lisbon/model/mercado.glb",
-      "sha256": "25c25b965a38a4a23d99b0ddc006c23a3d891dd589ebe1b255cfa51aa39ba810",
-      "size": 894160
+      "sha256": "ee27d076cc493d1d0915f8d90f599d68ccacbfb89b2ebc37af4fad0a1ba3ca49",
+      "size": 857220
     },
     {
       "path": "hd2d/city/lisbon/model/oficios.glb",
-      "sha256": "e08b711a916351b95c1a0d2f2dcafcaae98625102d65bdce11cb0fb13dbd3c24",
-      "size": 907776
+      "sha256": "5618e1836f87686da9ddd10344f3092cde371364a60698e8903a12279f9db477",
+      "size": 870996
     },
     {
       "path": "hd2d/city/lisbon/model/solar.glb",
-      "sha256": "b384b87065416fe23f80320e924c549ea25c90490f16a105d600b94a189b8b81",
-      "size": 1684656
+      "sha256": "5b1f65f2ef94661ecf8c96b00a1902869619c9077003a66365a7bb292293ad0d",
+      "size": 1627828
     },
     {
       "path": "hd2d/city/manifest.json",
-      "sha256": "8d7f748152cebc894c9f6494d7fdcb4c7b0e69c4c873a4995654c1556cadec88",
-      "size": 716848
+      "sha256": "f8167b1077361227c742e9db4458f7540086a6c3362e57b79446eea8046bd581",
+      "size": 709768
     },
     {
       "path": "hd2d/city/mat/sign_iron.png",
@@ -3832,48 +3842,48 @@
     },
     {
       "path": "hd2d/city/precincts/model/changan_bank.glb",
-      "sha256": "34438a1a3e32620ece1324ccde575ffd1e4a4f239579d15a0566c6c6aee09da8",
-      "size": 1109456
+      "sha256": "42bc47d936d13497ed636fb77f7bd2e80f61d24c397d846502ec42203ef1a2d9",
+      "size": 1067036
     },
     {
       "path": "hd2d/city/precincts/model/changan_bazaar.glb",
-      "sha256": "50f12e2a6e1ac7bd9a7f746024dbc18f1d24a11946cc1352c21a15d63a84712d",
-      "size": 1586196
+      "sha256": "a0517b8210da1eabe05e3f7e83957bf76e05c1a49073f7b008824f95f54b2b8f",
+      "size": 1595948
     },
     {
       "path": "hd2d/city/precincts/model/changan_guild.glb",
-      "sha256": "e394479c86e490ffb3b53d52bc6b94b3e8d361fbc5c12edcd86497767698adc5",
-      "size": 914056
+      "sha256": "951289d0feea500b6d3b5508e1feb99b2e2af0299fa047e80707a5634514a70d",
+      "size": 896824
     },
     {
       "path": "hd2d/city/precincts/model/changan_inn.glb",
-      "sha256": "d16bddfd39c07d119002c2a173104ab5bef720b24feb026834dee91bfc76162e",
-      "size": 1386464
+      "sha256": "0e7dc558f9fddf6ca77425532dd0ba0564a794233b9d0e2f7fe63dcf325b71ca",
+      "size": 1394072
     },
     {
       "path": "hd2d/city/precincts/model/changan_lodge.glb",
-      "sha256": "4882c55f435a27bcb32783942bdae5d52257b88591940380fbd10aed2badb143",
-      "size": 929992
+      "sha256": "a6e04f6ab0dedad479d81fc22c00058515e1d7a55e65505039e52898700aa300",
+      "size": 917672
     },
     {
       "path": "hd2d/city/precincts/model/changan_manor.glb",
-      "sha256": "34c5eaba9cddb9c29d32b5a73a45686ac0eaf3562bf34c34c03947a0d30063ab",
-      "size": 1560384
+      "sha256": "916e4f9e76dfc8d1942671dc000c68d08b7a9010f0bd838153c993b99c96ec5c",
+      "size": 1560328
     },
     {
       "path": "hd2d/city/precincts/model/changan_oracle.glb",
-      "sha256": "bfc9dab2122cf9bac41d5352d07edbd79b681ba19b52e1c9b43716e89c0ccbb1",
-      "size": 826600
+      "sha256": "148cc8de7eafb53a083faf3b7d7eb9e6b94cd275573ca5ec93178a91ea53f30f",
+      "size": 804664
     },
     {
       "path": "hd2d/city/precincts/model/changan_quay.glb",
-      "sha256": "390f199ca6d0c65c5a2c85f810b00a469c705697272a59d4260d14017f53340e",
-      "size": 929992
+      "sha256": "bd106110f5c527b06a2626396d2cec88be1b37acbb8cfb0264c7f4b0330ecf58",
+      "size": 850264
     },
     {
       "path": "hd2d/city/precincts/model/changan_store.glb",
-      "sha256": "03defcda13b7715e580a2cbb624dcf64f0a87f98b5bea2a691413cc1af981c9f",
-      "size": 1140944
+      "sha256": "c6b6a06332434769136dd638ab0ce7f6737f892a326c76529d52ea87e2bb46d5",
+      "size": 1131080
     },
     {
       "path": "hd2d/city/precincts/model/changan_street.glb",
@@ -3882,43 +3892,58 @@
     },
     {
       "path": "hd2d/city/precincts/model/changan_yard.glb",
-      "sha256": "fc5a1e6127ae4cb4a120c8f850f41979c447f6dc47777698697b0ef286b82c4d",
-      "size": 889864
+      "sha256": "141b78493e8b16910dc0779980112f1602ba88f63611b7716f826041e542083c",
+      "size": 872632
+    },
+    {
+      "path": "hd2d/city/precincts/model/corner_china.glb",
+      "sha256": "648319f48a87cc5f6957f35ab970dbb5bdb09473a937edc5d5c9c8ec9b2af7f3",
+      "size": 1096672
+    },
+    {
+      "path": "hd2d/city/precincts/model/corner_sea.glb",
+      "sha256": "033b3bbb49528d0479eb60e57454958728b1f9349720bab9109c653b77878b9f",
+      "size": 888632
+    },
+    {
+      "path": "hd2d/city/precincts/model/melaka_compact.glb",
+      "sha256": "e645bc20d99f824d9cfa161086c17892e8277821923a65ebaf22ab9f93e53a1c",
+      "size": 888220
     },
     {
       "path": "hd2d/city/precincts/model/melaka_hall.glb",
-      "sha256": "96e646efb81d623e208e50fbbc1c0c02e9b0ac984f788bc1130e15645ca9f481",
-      "size": 920460
+      "sha256": "332a4ba2ddce2c86aeb9cf1b03d6d9d512f12925ceff6075d46342a66c3db71d",
+      "size": 887804
     },
     {
       "path": "hd2d/city/precincts/model/melaka_hut.glb",
-      "sha256": "66647c5a7c692646d78d38f9d03764d68e5056b34437ed01af1913834f7577a0",
-      "size": 974176
+      "sha256": "f508a8f6d4d5ef40191159e8ed283eb56d58c4db2274faa6bed3fee9e91c1859",
+      "size": 941500
     },
     {
       "path": "hd2d/city/precincts/model/melaka_jetty.glb",
-      "sha256": "716498e9ff31d215c8388a2cb8c916fe6407438789885e023a86c5ab31431f55",
-      "size": 937400
+      "sha256": "f08541f71328f6838964b66b658e0b3d7e4f1a4857487bcfd280b422d451c074",
+      "size": 870376
     },
     {
       "path": "hd2d/city/precincts/model/melaka_kopi.glb",
-      "sha256": "31a43d458504d6c36ffaef8597471cc796e5d8a3abdc155351f81928f286f37b",
-      "size": 1142552
+      "sha256": "db2b9b4be0760269d5c383f1fe6cae44da98a48a242dc5df8f508f31ceed15e3",
+      "size": 1039392
     },
     {
       "path": "hd2d/city/precincts/model/melaka_longhouse.glb",
-      "sha256": "3ba49858a6fefef0371968245269e7de1d34d6a4f6a0f788f9e6ef96368dc3e4",
-      "size": 1040316
+      "sha256": "1c0a98c1345ca8446f61f376d1f2c46ae03d77589bc99b75f2f0f030922a32c5",
+      "size": 961436
     },
     {
       "path": "hd2d/city/precincts/model/melaka_slip.glb",
-      "sha256": "9332ef7dc1ce08e0a4eb54887b06a5e3d4f42f97add04b938c7c9fc6a3b309a0",
-      "size": 1020444
+      "sha256": "0148e8c7aae361fa93c2ec8c060092a1598d8bb43a12943312cc3456c7c74a99",
+      "size": 941132
     },
     {
       "path": "hd2d/city/precincts/model/melaka_spice.glb",
-      "sha256": "8b74ff03a4e28fa9debc2e87b96b743056c5a7c34f41c04a4d08b2993874fcb4",
-      "size": 1138216
+      "sha256": "3f1490e35c09a889e81593d2c3b65fa83cbf432ab5fe95972ba2d0a866bd87aa",
+      "size": 1059324
     },
     {
       "path": "hd2d/city/precincts/model/melaka_street.glb",
@@ -3927,38 +3952,43 @@
     },
     {
       "path": "hd2d/city/precincts/model/quanzhou_bank.glb",
-      "sha256": "34fe37a317bbc112740e030230bce1ef5d5da12b45151ccb5cfa387a1ee77893",
-      "size": 1800760
+      "sha256": "0569db1019e3fc758381b1168eff92e22de5a271203a8385703a274f749f921a",
+      "size": 1778976
+    },
+    {
+      "path": "hd2d/city/precincts/model/quanzhou_compact.glb",
+      "sha256": "c8952c10c45c4d8d48f9387d64f1466d16dd31681eb05183804c4febf6869cda",
+      "size": 1095004
     },
     {
       "path": "hd2d/city/precincts/model/quanzhou_docks.glb",
-      "sha256": "d5be85f6bb1b23a8ed35d81426524a7e9b83ed5f2464c42f3c604a7bdb7ea1ad",
-      "size": 1347344
+      "sha256": "e9d3e987c10e4e0a34519c5fbb99d2c2d64195e333b12a0328c8b1911db8aac3",
+      "size": 1331348
     },
     {
       "path": "hd2d/city/precincts/model/quanzhou_guild.glb",
-      "sha256": "bcd57f697b22648dc2ce5669beccf31d78e7ab3d9e912f30bbdab6e18108b2fd",
-      "size": 1655980
+      "sha256": "b38dafa443af3585d556c7af21ee96a30008bdb822034cc43ee853bac057bbc1",
+      "size": 1654572
     },
     {
       "path": "hd2d/city/precincts/model/quanzhou_inn.glb",
-      "sha256": "da0f034689cd41cb0c1ca730208ae86b2d5bf8194bacde88a346ee5253864bbe",
-      "size": 1804408
+      "sha256": "d64c05b0ab273ae62b652c0eb669b9290482c7b46713c9244eaf2c29d8051cb5",
+      "size": 1785076
     },
     {
       "path": "hd2d/city/precincts/model/quanzhou_lacquer.glb",
-      "sha256": "379a4ec83c611634ee2ceb8d655518e4b02c62ffbc7b03aa9b6083e8f5b78398",
-      "size": 1368620
+      "sha256": "7e03c3c58d5c18fce79e088843357ea05d82667811932485301952e6333b3828",
+      "size": 1357536
     },
     {
       "path": "hd2d/city/precincts/model/quanzhou_market.glb",
-      "sha256": "98395f70ce1a101c7bfe379280fd77fa28442912f97ff2a5dff2fccff1976b98",
-      "size": 1553036
+      "sha256": "59809e858ac07f67e45fc1a1ae65e85ebcd63c9867d8037bc57d6bc275d7a983",
+      "size": 1546848
     },
     {
       "path": "hd2d/city/precincts/model/quanzhou_salon.glb",
-      "sha256": "1afe4bc68f4c32989cf26a7f4f62bb28b94bdd2ce68dbb610814921c4b3abf59",
-      "size": 1220072
+      "sha256": "e4751ff00b634ae575e46c28d0eb42fbd186d1a2213e96bfe0596a98f7fd0b49",
+      "size": 1211440
     },
     {
       "path": "hd2d/city/precincts/model/quanzhou_street.glb",
@@ -3967,58 +3997,63 @@
     },
     {
       "path": "hd2d/city/precincts/model/quanzhou_temple.glb",
-      "sha256": "2ee57f65b49a6e850c515174c6e34b7eb0a757903a3fc910187ca5c0124e06fd",
-      "size": 1655980
+      "sha256": "2cdc8d25e57c541f37c59d610234d5b39a48d77a8eada2f48f5996cc8fd84d9c",
+      "size": 1654572
     },
     {
       "path": "hd2d/city/precincts/model/quanzhou_wines.glb",
-      "sha256": "ca4b44e4aef245e24ffa2b4c32bce2019137d05bb23551269ea02dfbe42be81b",
-      "size": 1800764
+      "sha256": "c038063d045ea77e859aac0abb8dd2d4f513c78f20232a06d1b0c1fc71c2662e",
+      "size": 1778976
     },
     {
       "path": "hd2d/city/precincts/model/quanzhou_yard.glb",
-      "sha256": "cf021c7fcffd57007b72c670cbcbd04c4428645271e534ff410085ef8859494b",
-      "size": 1292520
+      "sha256": "2b00c6e95a73067f5297fd919ada6bf50af0ef8e6da275eb0fa976a0cbe013e4",
+      "size": 1281436
     },
     {
       "path": "hd2d/city/precincts/model/sakai_boat.glb",
-      "sha256": "8703e55bcf78e5eea485a2fbd069c921d439a536a5e709b69f0da0629f6cb9b3",
-      "size": 844580
+      "sha256": "9a8fcf7e2197456a3da3690c1d28b4acdd6de184c1e327bb1b827eabf2003e32",
+      "size": 892748
+    },
+    {
+      "path": "hd2d/city/precincts/model/sakai_compact.glb",
+      "sha256": "12c6765ebf94d220cd32258b899f12cfb182d0b42470432175d7d81e5e90f3fa",
+      "size": 786008
     },
     {
       "path": "hd2d/city/precincts/model/sakai_ichiba.glb",
-      "sha256": "6e343f9dd67e8c275c23b4ed9304c182e0fd66efd05188d5c2239b1a30200e93",
-      "size": 854008
+      "sha256": "0f5356c8a45f83f73eb7649f99c130cd4f6251d9e7a2af4088da456cc9e25af2",
+      "size": 896248
     },
     {
       "path": "hd2d/city/precincts/model/sakai_kin.glb",
-      "sha256": "af1ba77cdf1226205b5bd782e2c0cf9630599d3ed18b6b9bad97c8fa16173567",
-      "size": 875508
+      "sha256": "80ca305315d39ebe66e3ceb815a3cc6041526bb53f2eb90b87e8b76a1886a448",
+      "size": 920584
     },
     {
       "path": "hd2d/city/precincts/model/sakai_low.glb",
-      "sha256": "a94060576f26008d1ffadbc306aae8058f37fc0dd2b2817f22423a849113cace",
-      "size": 798228
+      "sha256": "e990e5c012db164fc8ea01d5c66e73d098e9b11e5b6981157f0dab46f27fcbee",
+      "size": 772396
     },
     {
       "path": "hd2d/city/precincts/model/sakai_mise.glb",
-      "sha256": "6ed983fe311c68c60f89e3d3175b46e995a5221363c108e831dc9d60b39605e2",
-      "size": 872776
+      "sha256": "d7a630b6c6b7a9706358653c0e77be4b1073330ee14ec179c2f3d992cc0d444b",
+      "size": 978632
     },
     {
       "path": "hd2d/city/precincts/model/sakai_nagaya.glb",
-      "sha256": "d2e833ff1a62f4b1e5fca0f9a936c7b842ec0c592c35b150094dea965f1c0c34",
-      "size": 1092884
+      "sha256": "f00041845733c13011cfa94edea56aeb1da43906a1576c3ae1885914d8e3e216",
+      "size": 1410308
     },
     {
       "path": "hd2d/city/precincts/model/sakai_row.glb",
-      "sha256": "c8f212e041be3286c371089d8fc13068c0631a068d17aef40f13eb8339a35c80",
-      "size": 861604
+      "sha256": "795870a1252fcf6be7f2946ba4a2de6224eef9bd110337c9adac25b47092ef43",
+      "size": 951788
     },
     {
       "path": "hd2d/city/precincts/model/sakai_sake.glb",
-      "sha256": "17a43386fe23ff8fdcb3cd1901678f0f7744537cf07cabdaa7d73d99ca5ea139",
-      "size": 806964
+      "sha256": "00ce91c85033cc4c8ef7955e1266f5f9df6d2e907e4c49d5b6a30f6e2e792ad8",
+      "size": 870468
     },
     {
       "path": "hd2d/city/precincts/model/sakai_street.glb",
@@ -4027,88 +4062,88 @@
     },
     {
       "path": "hd2d/city/precincts/model/sakai_tall.glb",
-      "sha256": "f91692b4a6957b9019bf9b22d1d1aeb65d4ee0d70cdcb368537ee32663e6607b",
-      "size": 798232
+      "sha256": "afb734e9f3ee24115adae1f7dfac58d6c7ca87b1d8a0a06325ce1e8e5a102170",
+      "size": 829640
     },
     {
       "path": "hd2d/city/precincts/model/sakai_wharf.glb",
-      "sha256": "4b58bcc7fa7a94d68824402f80e3ed2b980453865f85f4e25bbef9d7c2772e53",
-      "size": 806968
+      "sha256": "d3110afd9c23c15fc3526f13f0027310c44c4a4e888dc2e04b0525099ff59c56",
+      "size": 870468
     },
     {
       "path": "hd2d/city/precincts/model/sakai_work.glb",
-      "sha256": "cb9ed4706adc6730604d16d00ed13d07afb6d6337ee55dcf3878a4e042369e34",
-      "size": 847012
+      "sha256": "b82e4ce7fc10e40cc26d41df11b5c491ce0e4c2ade06cf561d6e5a3850c92769",
+      "size": 811908
     },
     {
       "path": "hd2d/city/precincts/model/sakai_yado.glb",
-      "sha256": "6ebc9868ecbf140c0e7de7d206c4b1bf3c4d39fbffb2d882a52a6eb49b9421b1",
-      "size": 875508
+      "sha256": "182e8c28c9c967b0551006cf2029e25f014b75d1587b782fc578edcc774bf98c",
+      "size": 896244
     },
     {
       "path": "hd2d/city/precincts/model/sakai_yashiki.glb",
-      "sha256": "0c812df1ea84fbf3b5b9d139ea02f77e9bef9b554a8b23dd6ba95f67f156f033",
-      "size": 872776
+      "sha256": "644c717004543f7050389741793f3e6b4d08bfaf1e185fd06c1dd72e921267ff",
+      "size": 978636
     },
     {
       "path": "hd2d/city/precincts/model/sakai_za.glb",
-      "sha256": "15cb4e45c67aa8dfbac0d23264fa8adb4aa84ecb38d6e69e583cd2d9e62c3680",
-      "size": 809392
+      "sha256": "bfc354706d052e336bf14de042ac74fb0971af6416d974517592f61bb3bff736",
+      "size": 872892
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_aduana.glb",
-      "sha256": "339ec49deacd7f0a9719e9201f17e4e01483070e479ca4ceb3bf4772cd09eb4b",
-      "size": 791620
+      "sha256": "a7ee54dbb39b375388c57a77996e1a574b64a653694e0adcd2bc6e4d1f2c9b41",
+      "size": 781044
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_alcazar.glb",
-      "sha256": "520006934ae63c519acdd979b592b0e19cb734bd58c894fa9448a506273208d2",
-      "size": 2904152
+      "sha256": "6e8617a2ea943fe88dda2455d5ffe3adb0c362a1c9e7b8035a941a202e862c48",
+      "size": 2778224
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_azul.glb",
-      "sha256": "732ff0fc56aae49d07c83b1edde7ed619d8346cc4037445b32c6a4835221213b",
-      "size": 869664
+      "sha256": "b78478f71467fff5aebc95e6d35da5683842ff1a80e8f014aeb3e245f451724c",
+      "size": 834816
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_botica.glb",
-      "sha256": "38657cda91aee355e2d175375db48f5beebbab39c5b4ac317537097745beaee1",
-      "size": 881776
+      "sha256": "c5aaccbe2969b5b41c47fc092b825bc2b2b41c07e478e50f993946ff30e66866",
+      "size": 845188
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_casa.glb",
-      "sha256": "5717958a524deecf0a7e67e2bc57e4219399b0599934c1ff8eba4192cbdc5a0c",
-      "size": 1385824
+      "sha256": "29a11f83ae559b02afc6c42578a7264334483b934f994c07aeb0d4a9ca9e5825",
+      "size": 1292160
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_gremio.glb",
-      "sha256": "cdcdcfeadbb0e1ea1d7932a8b2fbe77f75e8c6f473ac50ee6494f2f4624d9da7",
-      "size": 881776
+      "sha256": "9b400825d0a92fecf88c6a313662dfa0a0c8b32d8de7ea25841fffee87380af6",
+      "size": 845188
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_lonja.glb",
-      "sha256": "1cb9ac5af89e4e965f7f1a4439e36670de357969b676f779adaa00bc6bcdc9a5",
-      "size": 934888
+      "sha256": "7edd8a4ad8ad897c44832b0327704307be76b2aae4302c151589ee8926504de4",
+      "size": 899736
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_mercado.glb",
-      "sha256": "9ec71767a3e361cf29155b1d82ed7cd07b0d588b9962c10c63c052e65bdb5e67",
-      "size": 858476
+      "sha256": "9655150b187e12a84fa533ac0ed48b093f44fca3285a70061a5408ae451fce77",
+      "size": 830272
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_patio.glb",
-      "sha256": "4b1e79ba7aaf33f194836c72caac71b899b00d10e4530e58c9f979181676958d",
-      "size": 974520
+      "sha256": "4ad13e87f329057482431436ecbb8b5c3d800e23ad936e4ef019908f590e2d2d",
+      "size": 937628
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_posada.glb",
-      "sha256": "bf45b32ab6befc814515a056bcaf141ca9b4000f925192f0bd3f97d1f97a8d34",
-      "size": 881904
+      "sha256": "202bc432cd99cdb960712eb9960bc2c52b3e52c26a713ca0ddb55bd965b06c10",
+      "size": 851964
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_santa.glb",
-      "sha256": "cef71c83df49145c052ea31af6c0512a3e550761911dd9ddb44bfa127a0546ba",
-      "size": 961044
+      "sha256": "e0fd16fbd87332b5e31504a40510ef7be1c4b086f21870fc8e4210c2acd31ea7",
+      "size": 924172
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_street.glb",
@@ -4117,8 +4152,8 @@
     },
     {
       "path": "hd2d/city/precincts/model/sevilla_taller.glb",
-      "sha256": "510707a45fcd2d14ebde0edbd403e615e60a7d5259fc2ed065ca1575f634c843",
-      "size": 801300
+      "sha256": "83c370d016bdf9c291908c6d7d45717fc9b7a524e95f26fdb50a18f826a79b83",
+      "size": 773092
     },
     {
       "path": "hd2d/city/precincts/quanzhou.png",
@@ -4824,41 +4859,6 @@
       "path": "hd2d/city/southeast_asia/mat/wall_wattle.png",
       "sha256": "4e7fb418c44eb59a19564375a748dc7a95959ef2996f62bad6bb41ccd14f25e4",
       "size": 34265
-    },
-    {
-      "path": "hd2d/city/southeast_asia/model/dock_house.glb",
-      "sha256": "0cdb3b7980dd020746176a2127f8744f2f10d05b493beebebecb0706656502b1",
-      "size": 1551144
-    },
-    {
-      "path": "hd2d/city/southeast_asia/model/dock_house_door.glb",
-      "sha256": "5c8405e22081c03e6423213b5385b12b7745db5787e751aa5859778b702abc18",
-      "size": 1920304
-    },
-    {
-      "path": "hd2d/city/southeast_asia/model/house_a.glb",
-      "sha256": "c9b97573e90dbcb6c4d05c0f8c62ecb90292686d7728786a2bfe5484d73b9752",
-      "size": 1381784
-    },
-    {
-      "path": "hd2d/city/southeast_asia/model/house_a_door.glb",
-      "sha256": "a972d79946c62c039004e782c7913f17c51dbf89b762295a30c6ff04e84fb050",
-      "size": 1711100
-    },
-    {
-      "path": "hd2d/city/southeast_asia/model/house_b.glb",
-      "sha256": "d513ca20a73abee379dae96d2258af250a49f10034ee82575a0c148ff2c65bf1",
-      "size": 1833656
-    },
-    {
-      "path": "hd2d/city/southeast_asia/model/house_b_door.glb",
-      "sha256": "dc6284bdbf1ba1d37c14a99b91a1618e852290d8987fe7cfadf28446a101dd6c",
-      "size": 2287432
-    },
-    {
-      "path": "hd2d/city/southeast_asia/model/house_veranda.glb",
-      "sha256": "48e02d34b69ab2f42297f14b4cca474887885af92fc5675915c72851bcbcbbec",
-      "size": 1655600
     },
     {
       "path": "hd2d/city/southeast_asia/prop/grave_cross.png",
@@ -6602,8 +6602,8 @@
     },
     {
       "path": "hd2d/index.json",
-      "sha256": "0923073651a9b544f370c2bff7373247e161f302f598cbc1e76d27b8361563ba",
-      "size": 239213
+      "sha256": "9b7857df471e6f3c3dc0e25dab236a5da5c116ef69d8d9b9f289225292fe2944",
+      "size": 239325
     },
     {
       "path": "hd2d/light/day.png",

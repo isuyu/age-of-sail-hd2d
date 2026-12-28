@@ -28,10 +28,14 @@ const SCATTER_MARGIN: int = 2
 const TILE_PROP_FALLBACK_REGION: StringName = &"south_europe"
 ## 原版画了门、但不在 door_at 里的门用的贴花键（民居门）。
 const DRAWN_DOOR_DECAL: String = "door_house"
-## 挡住主角的树半透明丢掉的像素比例（RC-045，用户 2026-10-29 选 B）：比房子的 0.5 更淡，
-## 夜里暗色树冠的网点不再糊住人物，树冠仍看得出形状。
+## 挡住主角的树比房子（0.5）更淡，夜间暗树冠不糊住人物（RC-045，用户选 B）。
 const TREE_BOX_FADE: float = 0.75
 
+var bridges: Hd2dCityBridges:
+	get:
+		if bridges == null:
+			bridges = Hd2dCityBridges.new(self)
+		return bridges
 var map: CityMapDef
 var cell_size: float = 1.0
 ## 图块 id → {category, height, part}；空表表示占位回退。
@@ -282,6 +286,7 @@ func build() -> Node3D:
 	)
 	LoadTrace.step("geo.plan")
 	houses.plan()
+	bridges = null
 	Hd2dCityEspadana.strip_towers(houses)
 	houses.lower_leftovers(_memo)
 	leftover_boxes = Hd2dCityLeftoverBoxes.attached(self)
@@ -352,6 +357,7 @@ func build() -> Node3D:
 		chimneys,
 		yards,
 		Hd2dCityPalisade.build(self),
+		bridges.build(self),
 		Hd2dCityCurbs.build(self),
 		Hd2dCityEspadana.build(self),
 		Hd2dCityKeep.build(self),

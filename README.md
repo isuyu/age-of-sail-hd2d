@@ -1,4 +1,4 @@
-# Age of Sail HD-2D · v0.9.7-oss
+# Age of Sail HD-2D · v0.9.7-oss.2
 
 **[四端构建指南 / Build guide](docs/release/build.md)** · [更新说明](docs/release/release-notes.md) · [繁體版](docs/release/release-notes.zh_hant.md) · [English](README.en.md)
 
@@ -12,6 +12,12 @@
 
 **自备正版数据（BYOG）**　本项目与原版版权方无关联。公开仓库和 GitHub Release 不包含 DOS 原件、原版剧本、商业 CD 母带、原版派生交响曲、FM 音效或第三方 Remix。请使用合法取得的《大航海时代Ⅱ》DOS 中文版原件，在本机生成游戏数据。请勿上传原件、生成的 `data/` 或包含这些数据的安装包。
 
+## v0.9.7 修订版
+
+130 港街屋与夜景更新，58 港新增 3D 桥梁。片头配乐联动、海峡航行、海上流畅度与 Android 保档升级详见[本次更新](docs/release/release-notes.md)。
+
+**从 [v0.9.7-oss](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss) 升级**　先备份存档和签名资料。在本地 `main` 执行 `git pull --ff-only` 后，**必须重新运行 `python tools/fetch_assets.py`**，按新清单校验并解压 v0.9.7-oss.2 的两份 ZIP。130 港的模型索引已变更，旧包缺少新街屋，并含有已淘汰的模型。建议使用干净目录，避免残留文件。随后重新生成 BYOG 数据并导入 Godot。旧 Release 保留，可搭配原标签继续使用。
+
 ## 从 v0.9.5-oss 到 v0.9.7-oss
 
 - 手机和平板适配安全区、触控、滚动和横屏分栏。移动端采用 WebP 与硬件 ASTC 纹理，优化加载和绘制，以 60 FPS 为目标。
@@ -24,7 +30,7 @@
 公开仓零 Git LFS。准备官方 Godot 4.7.2 标准版与 Python 3.11，以下命令在虚拟环境中运行。将 `DOS_DIR` 指向包含原件的目录。Windows PowerShell、导出模板和签名配置见[构建指南](docs/release/build.md)。
 
 ```bash
-git clone --branch v0.9.7-oss https://github.com/zhangqi84/age-of-sail-hd2d.git
+git clone --branch v0.9.7-oss.2 https://github.com/zhangqi84/age-of-sail-hd2d.git
 cd age-of-sail-hd2d
 python -m pip install Pillow jsonschema opencc-python-reimplemented
 python tools/fetch_assets.py

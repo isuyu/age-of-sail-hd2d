@@ -372,9 +372,9 @@ func _candidate(box: HBoxContainer, data: Dictionary, title: String) -> Label:
 func _ability(box: HBoxContainer, key: String, value: int) -> void:
 	var column := _column(box)
 	column.size_flags_horizontal = Control.SIZE_SHRINK_END
-	column.custom_minimum_size.x = UiScale.ui_px(
-		(30 if UiScale.is_compact() else 36) * maxf(1, UiScale.user_factor)
-	)
+	var base := UiScale.ui_px((30 if UiScale.is_compact() else 36) * maxf(1, UiScale.user_factor))
+	var digits := UiSkinHd.font(true).get_string_size("100", 0, -1, ParchmentSkin.type_px(17))
+	column.custom_minimum_size.x = maxf(base, ceilf(digits.x))
 	var label := host.label(TextRef.ui("notice.major.person." + key))
 	_line(column, "Stat", label, 14).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_line(column, "Value", str(value), 17, true).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

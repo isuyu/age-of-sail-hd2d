@@ -1,3 +1,4 @@
+# gdlint: disable=max-public-methods
 # hd2d.md §11.4 V3：港口标记层。每港一个标记，立在港口表 world_x、world_y 的 2×2 占地中心；
 # 档位（补给港、小、中、大）读 content/hd2d/port_sizes.json（tools/hd2d/build_port_sizes.py 按原版开局经济生成，
 # 草稿待主导审定），表里没有的港按 ports.default_size。
@@ -72,7 +73,7 @@ var _port_cells: Array[Vector2i] = []
 ## 停港船的泊位登记：船（舰队 uid）→ {cell, length, heading, spot, frame}。同一港后来的船避开已占的泊位，
 ## 同一艘船位置、船长、航向不变时沿用原泊位，不随别的船跳动（RC-109）。
 var _berths: Dictionary = {}
-## 旗舰最近一次画在哪：{spot, length, frame}（berth 以 PLAYER_BERTH 调用时记下，不论停港与否；不进 _berths）。
+## 旗舰最近一次画在哪：{spot, length, frame}（航行时只记位置，不占泊位）。
 var _player: Dictionary = {}
 ## 徽标模型的包围盒（模型单位，未缩放）；第一次挂徽标时量出，量出前为空。
 var _plaque_box: AABB = AABB()
@@ -389,6 +390,12 @@ func lamp_energy() -> float:
 
 func lamp_range() -> float:
 	return Hd2dSceneDesc.number(_light, "range", 2.0) * cell_meters
+
+
+## RC-109：只让停港 NPC 避开旗舰，驶回水面时撤掉异常落点的临时泊位。
+func note_player_spot(cell: Vector2i, length_cells: float) -> void:
+	_berths.erase(PLAYER_BERTH)
+	_player = {"spot": cell, "length": length_cells, "frame": Engine.get_process_frames()}
 
 
 ## 停港的船画在哪一格（只改表现位置，逻辑坐标不变）：船 2×2 占地中心离某港徽标太近、会和徽标重叠时，

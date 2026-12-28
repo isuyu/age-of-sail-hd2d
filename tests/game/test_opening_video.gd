@@ -1,5 +1,5 @@
 # 验收：无（现代片头属表现层，没有对应的验收编号；local/opening-v2/故事框架方案.md，12-09 定为首个正式版必须项）
-# 跳过判定、结束信号、MusicPlayer 接续点、文件缺失与卡住兜底；用 1 秒小视频夹具在无头下真放一遍（放完、跳过）。
+# 跳过判定、结束信号、片尾淡出、文件缺失与卡住兜底；用 1 秒小视频夹具在无头下真放一遍（放完、跳过）。
 # 成片画面与听感在开窗时核对。
 extends GutTest
 
@@ -41,7 +41,7 @@ func test_headless_does_not_play() -> void:
 ## 正式片头视频在包里；开源版配乐分轨由本地构建输出到 data/music/remaster/opening_music.ogg。
 func test_release_files_present() -> void:
 	assert_true(PackFiles.exists(OpeningVideo.PATH), "片头视频在")
-	assert_false(OpeningVideo.DATA_MUSIC_RELATIVE.is_empty(), "开源版片头配乐相对路径已配置")
+	assert_false(MusicPlayer.OPENING_BACKUP.is_empty(), "开源版片头配乐相对路径已配置")
 
 
 ## 文件缺失：启动直接进标题（available 为假），直接调 play 也立刻结束，标题曲从头放。
@@ -68,28 +68,34 @@ func test_finish_emits_once_and_frees() -> void:
 	assert_false(is_instance_valid(opening))
 
 
-## 真放 1 秒夹具：进入片头（视频在放、配乐分轨同时起播），放完自己结束，返回 -1（标题曲从循环点接上）。
+## 真放 1 秒夹具：进入片头（视频在放、配乐分轨同时起播），放完自己结束，返回 -1。
 func test_plays_to_end_then_title() -> void:
 	var opening: OpeningVideo = OpeningVideo.new()
 	add_child(opening)
 	var state: Dictionary = {"position": INF}
-	var run: Callable = func() -> void: state["position"] = await opening.play(SHORT, TEST_MUSIC)
+	var run: Callable = func() -> void:
+		state["position"] = await opening.play(
+			SHORT, AudioStreamOggVorbis.load_from_buffer(PackFiles.read_bytes(TEST_MUSIC))
+		)
 	run.call()
 	await wait_process_frames(3)
 	assert_true(opening.player.is_playing(), "进入片头：视频在放")
 	assert_true(opening.music_player.playing, "配乐分轨同时起播")
 	await wait_until(func() -> bool: return state["position"] != INF, 5.0)
 	var position: float = state["position"]
-	assert_eq(position, -1.0, "放完：标题曲从循环点接上")
+	assert_eq(position, -1.0, "自然结束")
 	assert_false(is_instance_valid(opening), "放完片头层移除，进标题")
 
 
-## 放到一半按键跳过：立刻结束，返回停下的秒数（标题曲从这一秒接上）。
+## 放到一半按键跳过：立刻结束，返回停下的秒数。
 func test_skip_while_playing() -> void:
 	var opening: OpeningVideo = OpeningVideo.new()
 	add_child(opening)
 	var state: Dictionary = {"position": INF}
-	var run: Callable = func() -> void: state["position"] = await opening.play(SHORT, TEST_MUSIC)
+	var run: Callable = func() -> void:
+		state["position"] = await opening.play(
+			SHORT, AudioStreamOggVorbis.load_from_buffer(PackFiles.read_bytes(TEST_MUSIC))
+		)
 	run.call()
 	await wait_seconds(0.3)
 	var key: InputEventKey = InputEventKey.new()
@@ -154,24 +160,42 @@ func test_ios_draw_waits_for_visible_video_area_after_layout() -> void:
 	opening._finish(0.0)
 
 
-func test_resume_point_after_music_end_uses_loop() -> void:
-	assert_eq(OpeningVideo.resume_point(18.25), 18.25)
-	assert_eq(OpeningVideo.resume_point(OpeningVideo.MUSIC_END + 0.5), -1.0, "已进尾音：从循环点接上")
-
-
-func test_music_resumes_where_opening_stopped() -> void:
-	var player: MusicPlayer = MusicPlayer.new()
-	player.data_root = "user://music_opening_none"
-	add_child_autofree(player)
-	var file: String = OpeningVideo.MUSIC_FILE
-	player.resume_after_opening(file, 18.25)
-	assert_eq(player.take_resume(file, 21.06), 18.25, "跳过：从视频停下的秒数接上")
-	assert_eq(player.take_resume(file, 21.06), 0.0, "只用一次")
-	player.resume_after_opening(file, -1.0)
-	assert_eq(player.take_resume(file, 21.06), 21.06, "放到结尾：从循环点接上")
-	player.resume_after_opening(file, 18.25)
-	assert_eq(player.take_resume("music/remaster/track_00.ogg", 27.9), 0.0, "换了曲子从头放")
-	assert_eq(player.take_resume(file, 21.06), 0.0, "换曲后登记已清掉")
+func test_music_fades_with_video_clock_and_skip_releases_both_streams() -> void:
+	MusicPlayer.ensure_buses()
+	var bus: int = AudioServer.get_bus_index(&"Music")
+	var muted: bool = AudioServer.is_bus_mute(bus)
+	AudioServer.set_bus_mute(bus, true)
+	for event: InputEvent in [InputEventMouseButton.new(), InputEventJoypadButton.new()]:
+		var opening := OpeningVideo.new()
+		add_child(opening)
+		var start: Callable = func() -> void: await opening.play(SHORT)
+		start.call()
+		var audio: AudioStreamPlayer = opening.music_player
+		opening._update_music_fade(OpeningVideo.VIDEO_SECONDS - 2.5)
+		assert_almost_eq(audio.volume_db, 0.0, 0.001)
+		opening._update_music_fade(OpeningVideo.VIDEO_SECONDS - 1.25)
+		assert_almost_eq(db_to_linear(audio.volume_db), 0.5, 0.001)
+		opening.hold = func() -> bool: return true
+		opening._process(1.0)
+		assert_almost_eq(db_to_linear(audio.volume_db), 0.5, 0.001, "暂停期间不继续淡出")
+		opening.hold = Callable()
+		opening._update_music_fade(OpeningVideo.VIDEO_SECONDS)
+		assert_lte(audio.volume_db, -79.0)
+		assert_true(AudioServer.is_bus_mute(bus))
+		if event is InputEventMouseButton:
+			(event as InputEventMouseButton).button_index = MOUSE_BUTTON_LEFT
+			(event as InputEventMouseButton).pressed = true
+		else:
+			(event as InputEventJoypadButton).button_index = JOY_BUTTON_A
+			(event as InputEventJoypadButton).pressed = true
+		opening._input(event)
+		assert_false(audio.playing)
+		assert_null(audio.stream)
+		assert_null(opening.player.stream)
+		assert_false(opening.sync_music())
+		await wait_process_frames(2)
+		assert_false(is_instance_valid(opening))
+	AudioServer.set_bus_mute(bus, muted)
 
 
 ## 两条声轨各走设置里对应的音量总线。
@@ -187,7 +211,10 @@ func test_music_follows_video_position() -> void:
 	var opening: OpeningVideo = OpeningVideo.new()
 	add_child(opening)
 	var state: Dictionary = {"position": INF}
-	var run: Callable = func() -> void: state["position"] = await opening.play(SHORT, TEST_MUSIC)
+	var run: Callable = func() -> void:
+		state["position"] = await opening.play(
+			SHORT, AudioStreamOggVorbis.load_from_buffer(PackFiles.read_bytes(TEST_MUSIC))
+		)
 	run.call()
 	await wait_seconds(0.3)
 	assert_false(opening.sync_music(), "刚起播两轨对齐，不用对")

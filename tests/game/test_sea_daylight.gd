@@ -172,3 +172,65 @@ func test_cpu_lut_keeps_every_slice() -> void:
 	assert_eq(slices.size(), 8)
 	for z: int in 8:
 		assert_eq(slices[z].get_data(), strip.get_region(Rect2i(z * 8, 0, 8, 8)).get_data())
+
+
+func test_weather_luts_prepared_before_fade_and_pixel_identical() -> void:
+	var stage := Hd2dStage.new()
+	stage.art = ArtResolver.new()
+	add_child_autofree(stage)
+	Hd2dSeaDaylight.prepare_luts(stage)
+	assert_eq(stage._pending_pairs.size(), 12)
+	stage._drain_pending_pairs()
+	assert_true(stage._pending_pairs.is_empty())
+	assert_eq(stage._lut_blends.size(), 12)
+	assert_eq(stage._luts.size(), 6)
+	# 空渲染器没有 3D 纹理读回；带窗口时逐档核对真实上传的每片像素。
+	if DisplayServer.get_name() == "headless":
+		return
+	var d := _daylight()
+	for tick: int in [0, 18, 36, 54]:
+		for weather: StringName in [&"storm", &"fog"]:
+			d.advance(0.0, tick, 0.0, &"")
+			var a: StringName = d.preset().lut_main()
+			var b := StringName("hd2d:light:%s" % weather)
+			var textures: Array[Texture3D] = stage._lut_blends["%s|%s" % [a, b]]
+			var steps := Hd2dStage.LUT_BLEND_STEPS
+			var strips := Hd2dStage.lut_blend_strips(stage._strip(a), stage._strip(b), steps)
+			assert_eq(textures.size(), steps)
+			for index: int in steps:
+				var expected := Hd2dStage.lut_image_slices(strips[index])
+				var actual := textures[index].get_data()
+				assert_eq(actual.size(), expected.size())
+				for z: int in actual.size():
+					actual[z].convert(Image.FORMAT_RGB8)
+					assert_true(actual[z].get_data() == expected[z].get_data())
+			for forced: StringName in [weather, &""]:
+				for frame: int in 90:
+					d.advance(1.0 / 60.0, tick, 0.2, forced)
+					stage.apply_light(d.preset())
+					var lut := stage.environment.adjustment_color_correction
+					assert_true(lut in textures or lut in stage._luts.values())
+	assert_eq(stage._luts.size(), 6)
+	assert_true(stage._pending_pairs.is_empty())
+
+
+func test_steady_light_skips_writes_until_tier_or_target_changes() -> void:
+	var view := Hd2dSeaView.new()
+	add_child_autofree(view)
+	view._preset = Hd2dLightPreset.new()
+	view._aim_light(true)
+	assert_false(view._light_dirty)
+	var initial: float = view.stage.sun.light_energy
+	view.stage.sun.light_energy = 0.0
+	for i: int in 120:
+		view._process(1.0 / 60.0)
+	assert_eq(view.stage.sun.light_energy, 0.0)
+	view.set_tier(Hd2dStage.TIER_HIGH)
+	view._process(1.0 / 60.0)
+	assert_eq(view.stage.sun.light_energy, initial)
+	view._preset.ambient_color = Color.RED
+	view._aim_light(false)
+	assert_true(view._light_dirty)
+	view._process(20.0)
+	assert_false(view._light_dirty)
+	assert_eq(view.stage.environment.ambient_light_color, Color.RED)

@@ -541,6 +541,13 @@ func build(lift: float) -> Array[MeshInstance3D]:
 		var tint := Hd2dSceneDesc.color(entry, "tint", Color.WHITE)
 		var ambient := clampf(Hd2dSceneDesc.number(entry, "ambient", 1.0), 0.0, 1.0)
 		var grade := _grade(entry)
+		var kind := Hd2dSceneDesc.text(entry, "fit", "")
+		var street: Hd2dCityFrontage.Placement
+		var fades := _owner.geometry.fade_materials
+		if kind == "street":
+			street = Hd2dCityFrontage.fit(box, house, _owner.geometry, entry, lift)
+		elif kind == "site":
+			fades = _owner.geometry.tree_fade_materials
 		for part: Array in parts:
 			var source: MeshInstance3D = part[0]
 			var at: Transform3D = part[1]
@@ -552,17 +559,25 @@ func build(lift: float) -> Array[MeshInstance3D]:
 				node.name = "HouseModel_%d_%d" % [house.x0, house.z0]
 				node.mesh = single if single != null else source.mesh
 				node.transform = place * at
-				var fades: Array[ShaderMaterial] = Hd2dCityFrontage.place_part(
-					node, house, _owner.geometry, entry, lift, at
-				)
+				if street != null:
+					street.apply(node)
+				elif kind == "site":
+					node.transform = at
+					node.position -= Hd2dCityFrontage.offset(_owner.geometry)
 				var face := source.get_active_material(surface)
-				var material := _material(fades, face, materials, grade, tint, ambient)
+				var name := face.resource_name.to_lower() if face != null else ""
+				var glass := name.contains("mat_window") or name.contains("window_glass")
+				var material := _material(
+					fades, face, {} if glass else materials, grade, tint, ambient
+				)
 				node.material_override = material
 				node.set_meta(&"chunk", "castle" if house.kind == &"castle" else chunk)
 				var ghost: ShaderMaterial = Hd2dCityGhost.attach(node, material, ghosts)
 				(node.get_node(Hd2dCityGhost.GHOST_NAME) as GeometryInstance3D).hide()
 				if ghost != null:
 					fades.append(ghost)
+					if glass:
+						Hd2dCityModelPrep.light_windows(_owner, house, material, ghost)
 				nodes.append(node)
 		# 网格与材质已取出，模型实例本身不进场景（parts 引用其中的节点，用完再释放）。
 		root.free()
@@ -928,22 +943,6 @@ static func _bounds(parts: Array) -> AABB:
 		box = piece if first else box.merge(piece)
 		first = false
 	return box
-
-
-## 多面网格拆成单面（幽灵子节点与淡出材质都按节点的 material_override 换）。
-static func _single(mesh: Mesh, surface: int) -> Mesh:
-	if mesh.get_surface_count() == 1:
-		return mesh
-	var source: ArrayMesh = mesh as ArrayMesh
-	var kind: Mesh.PrimitiveType = Mesh.PRIMITIVE_TRIANGLES
-	if source != null:
-		kind = source.surface_get_primitive_type(surface)
-	var arrays: Array = ModelCpuData.surface_arrays(mesh, surface)
-	if arrays.is_empty():
-		return mesh
-	var single: ArrayMesh = ArrayMesh.new()
-	single.add_surface_from_arrays(kind, arrays)  # 不读回显卡
-	return single
 
 
 ## 模型自带材质换成城市淡出着色器：底色贴图按网格 UV 取，底色乘 albedo；没有贴图时用顶点色（若模型带）。

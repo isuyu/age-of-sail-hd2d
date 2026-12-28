@@ -14,6 +14,7 @@ func test_all_ports() -> void:
 	var data: GameData = GameData.load_from(directory)
 	var reader: Hd2dSceneDesc = Hd2dSceneDesc.new()
 	var total: int = 0
+	var replaced: int = 0
 	var ports: int = 0
 	var shores: int = 0
 	var peak: int = 0
@@ -29,6 +30,7 @@ func test_all_ports() -> void:
 		var ids: Array = CURBS.get(map.tileset_id, [])
 		var obstacles: Array = BLOCKS.get(map.tileset_id, [])
 		var expected: int = 0
+		var takeover: int = 0
 		var shore_ids: Array[int] = []
 		for id: int in geo.tiles:
 			var row: Dictionary = geo.tiles[id]
@@ -47,7 +49,10 @@ func test_all_ports() -> void:
 			var tile: int = map.tiles[i]
 			var cell: Vector2i = Vector2i(i % map.width, i / map.width)
 			if ids.has(tile) and _by_street(geo, cell):
-				expected += 1
+				if geo.bridges.deck.has(cell):
+					takeover += 1
+				else:
+					expected += 1
 			if obstacles.has(tile):
 				assert_true(geo.is_solid(cell), "港 %d 矮墙 %s" % [port, cell])
 			if shore_ids.has(tile):
@@ -63,7 +68,8 @@ func test_all_ports() -> void:
 		if port == 33:
 			_pier(geo)
 		total += count
-		ports += int(count > 0)
+		ports += int(count + takeover > 0)
+		replaced += takeover
 		root.free()
 	gut.p("130 港护沿 %d 港 %d 格，组 1–6 湿岸 %d 格" % [ports, total, shores])
 	assert_gte(ports, 44)
@@ -72,7 +78,8 @@ func test_all_ports() -> void:
 		if patch.get("decision") == "DEC-HARBOR-DISTRICTS":
 			baked = true
 			break
-	assert_gte(total, 550 if baked else 650)
+	assert_gt(replaced, 0, "桥侧旧沿由桥体接管")
+	assert_gte(total + replaced, 550 if baked else 650)
 	assert_eq(shores, 4850 if baked else 4861)
 	gut.p("低档水面最高 %d 三角形" % peak)
 

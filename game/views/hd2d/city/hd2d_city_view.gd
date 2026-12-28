@@ -236,15 +236,14 @@ func _placeholder_actor(actor: CityActor) -> bool:
 
 ## 人物左上格 → 脚底着地点：两脚在左上格的下一行（CityMapRules.is_blocked），取两脚之间。
 func feet_point(cell: Vector2i) -> Vector3:
-	return Vector3((cell.x + 1.0) * cell_size, 0.0, (cell.y + 1.5) * cell_size)
+	return walker.on_surface(Vector3(cell.x + 1.0, 0, cell.y + 1.5) * cell_size, geometry)
 
 
-## 门面底边中点（米，地面高 0）：与挂牌同一墙面前沿；还没搭城时按两脚格的南沿。点门判定用（Hd2dCityClick）。
+## 点门与悬停共用实测门墙深度，侧院落地牌的位置不能代替门面。
 func door_front(door: Vector2i) -> Vector3:
-	var point: Vector3 = Vector3((door.x + 1.0) * cell_size, 0.0, (door.y + 2.0) * cell_size)
-	if _slot_maker != null:
-		point.z = _slot_maker.anchor(door).z
-	return point
+	var place := Hd2dCitySigns._street_at(door, geometry)
+	var z := _slot_maker.anchor(door).z if _slot_maker != null else (door.y + 2.0) * cell_size
+	return Vector3((door.x + 1.0) * cell_size, 0.0, place.wall_z if place else z)
 
 
 ## 路人与站位人物的脚底点：原版把门左右两格的人放在门所在那一行（建筑格），2D 里画在图块上面没问题，
@@ -266,7 +265,7 @@ func _actor_point(cell: Vector2i) -> Vector3:
 	if row == cell.y + 1 or row >= limit:
 		return point
 	point.z = maxf(point.z, row * cell_size + ACTOR_CLEARANCE)
-	return point
+	return walker.on_surface(point, geometry)
 
 
 ## 有效门位 → 门贴花键：有挂牌的设施门用 door_gate，其余（如学者家）用 door_house。
@@ -510,9 +509,9 @@ func _stroll_frame(delta: float) -> void:
 ## E9：镜头焦点取整时（camera.snap_focus），人物位置按 1/64 米取整，与焦点同一网格，行走时像素不游动；
 ## 不取整时（城市，P0 用户试玩“走路地图闪烁”）人物照插值位置走，与镜头同步平滑平移。
 func snap_point(point: Vector3) -> Vector3:
-	if stage != null and not stage.rig.snap_focus:
-		return point
-	return Hd2dCameraRig.snap(point, Hd2dBillboard.MODERN_PIXELS_PER_METER)
+	if stage == null or stage.rig.snap_focus:
+		point = Hd2dCameraRig.snap(point, Hd2dBillboard.MODERN_PIXELS_PER_METER)
+	return walker.on_surface(point, geometry)
 
 
 ## NPC 的稳定 ID 前缀 hd2d:npc:{r}:{role}（hd2d-city.md 第 4.6 节）。
@@ -772,7 +771,7 @@ func _continuous_input(result: CityCommand, owner: FlowContext) -> CityCommand:
 ## 连续移动：主角显示位置（世界坐标，脚底），与 feet_point 同一换算（格心 x + 0.5 → 世界 x + 1 格）。
 func _shown_point() -> Vector3:
 	var at: Vector2 = walker.shown()
-	return Vector3((at.x + 0.5) * cell_size, 0.0, (at.y + 1.0) * cell_size)
+	return walker.on_surface(Vector3(at.x + 0.5, 0, at.y + 1.0) * cell_size, geometry)
 
 
 ## 连续移动每帧：城市流程在等输入时按方向输入（或点选路径）推进主角，越过格界就交一步；

@@ -1,6 +1,7 @@
 """港城建筑试制。米制，Z 向上，门朝 -Y，经 Blender 输出到 Godot 的 +Z。"""
 
 import subprocess
+import sys
 import json
 import os
 from math import sin, cos, pi
@@ -10,10 +11,13 @@ from concurrent.futures import ThreadPoolExecutor
 REPO = Path(__file__).resolve().parents[3]
 _out = Path(os.environ.get("BAKE16_DIR", "build/bake16"))
 OUT = _out if _out.is_absolute() else REPO / _out
-OUT.mkdir(parents=True, exist_ok=True)
-if not (OUT / ".gdignore").exists():
-    (OUT / ".gdignore").write_text("")
-os.chdir(OUT)
+measure = "--measure" in sys.argv
+landmarks = {}
+if not measure:
+    for folder in ("source", "work"):
+        (OUT / folder).mkdir(parents=True, exist_ok=True)
+    (OUT / ".gdignore").touch()
+    os.chdir(OUT)
 pal = dict(
     lime="f2e1bb",
     chalk="fff0d5",
@@ -33,7 +37,7 @@ pal = dict(
     gold="efb34e",
     iron="403532",
     pane="263540",
-    light="fec36b",
+    glass="58737e",
     tile="af4d32",
     terra="c96943",
     slate="455568",
@@ -138,33 +142,115 @@ def portal(x, y, z, w=1.35, h=2.25, m="ashlar", door="oak", arched=True):
         box(m, x, y - 0.235, z + h - 0.05, 0.26, 0.13, 0.38)
 
 
-def win(x, y, z, w=0.78, h=1.22, trim="chalk", sh="", arc=False, gl="pane", cross=True):
-    if arc:
-        arch(trim, x, y - 0.045, z, w + 0.21, h + 0.16, 0.14)
-        arch(gl, x, y - 0.127, z + 0.045, w, h - 0.02, 0.052)
-    else:
-        box(trim, x, y - 0.05, z, w + 0.18, 0.135, h + 0.12)
-        box(gl, x, y - 0.125, z + 0.05, w, 0.055, h - 0.018)
-    if cross:
-        box(trim, x, y - 0.16, z + 0.04, 0.055, 0.045, h - 0.045)
-        box(trim, x, y - 0.16, z + 0.56 * h, w, 0.045, 0.056)
-    box(trim, x, y - 0.1, z - 0.055, w + 0.34, 0.3, 0.105)
+def cut(index, shape):
+    # 在原墙体上切出有背板的洞，材质仍由墙体提供。
+    solid, material = lines[index].split(" | mat(")
+    lines[index] = f"{solid} | cut({shape}) | mat({material}"
+
+
+def profile(x, y, z, w, h, depth, rounded=False):
+    if not rounded:
+        return f"box({fmt(w)},{fmt(depth)},{fmt(h)},at={fmt((x, y, z + h / 2))})"
+    r = w / 2
+    points = [(x - r, z), (x + r, z)] + [
+        (x + r * cos(i * pi / 16), z + h - r + r * sin(i * pi / 16)) for i in range(17)
+    ]
+    return f"extrude2d({fmt(points)},{fmt(-y - depth / 2)},{fmt(-y + depth / 2)}) | rot(90,0,0)"
+
+
+def doorway(y, w, h, trim, rounded=True, *, jamb=0.16):
+    features["doors"].append((-y, w))
+    # 门洞、内衬、券石和拼板依次向外。铁件仍在洞口内。
+    cut(wall_index, profile(0, y, -0.1, w, h + 0.1, 0.48, rounded))
+    part(trim, profile(0, y, 0, w + jamb * 2, h + jamb, 0.29, rounded))
+    cut(-1, profile(0, y, -0.1, w, h + 0.1, 0.48, rounded))
+    part("timber", profile(0, y + 0.15, 0, w, h, 0.05, rounded))
+    for x in span(0, w, 10):
+        height = h
+        if rounded:
+            r = w / 2
+            height -= r - max(0, r * r - (abs(x) + w / 20) ** 2) ** 0.5
+        box(
+            "oak" if abs(x) < w * 0.3 else "boards",
+            x,
+            y + 0.108,
+            0,
+            w / 10 - 0.009,
+            0.055,
+            height,
+        )
+    box("iron", 0, y + 0.075, 0, 0.023, 0.023, h - 0.025)
+    for s in S:
+        for level in [0.52, 1.53]:
+            box("iron", s * w * 0.32, y + 0.061, level, w * 0.355, 0.045, 0.065)
+            for u in [0.19, 0.4]:
+                box("gold", s * w * u, y + 0.028, level + 0.015, 0.029, 0.03, 0.029)
+        box("iron", s * 0.14, y + 0.055, 0.91, 0.11, 0.04, 0.19)
+        part(
+            "iron" if trim == "timber" else "gold",
+            f"torus(0.063,0.017,segs=12) | rot(90,0,0) | move({fmt(s * 0.14)},{fmt(y)},0.97)",
+        )
+        box(trim, s * ((w + jamb) / 2), y - 0.015, 0, jamb + 0.07, 0.36, 0.39)
+        if rounded:
+            box(
+                trim,
+                s * ((w + jamb) / 2),
+                y - 0.01,
+                h - w / 2 - 0.07,
+                jamb + 0.085,
+                0.36,
+                0.12,
+            )
+    if rounded:
+        face(
+            trim,
+            [(-0.09, h - 0.04), (0.09, h - 0.04), (0.14, h + 0.21), (-0.14, h + 0.21)],
+            y - 0.13,
+            0.15,
+        )
+    box("rock", 0, y - 0.36, 0, w + 0.46, 0.54, 0.105)
+    box("ashlar", 0, y - 0.07, 0, w + 0.28, 0.55, 0.19)
+
+
+def win(
+    x, y, z, w=0.78, h=1.22, trim="chalk", sh="", arc=False, *, wall=None, lattice="oak"
+):
+    features["windows"].append((x, z, -y, w, h, 0))
+    target = wall_index if wall is None else wall
+    cut(target, profile(x, y, z, w, h, 0.19, arc))
+    part(trim, profile(x, y, z - 0.07, w + 0.16, h + 0.15, 0.12, arc))
+    cut(-1, profile(x, y, z, w, h, 0.19, arc))
+    part("glass", profile(x, y + 0.06, z, w, h, 0.02, arc))
+    box(lattice, x, y + 0.012, z, 0.052, 0.064, h)
+    for level in [0.33, 0.66] if w >= 0.9 else [0.54]:
+        box(lattice, x, y + 0.012, z + level * h, w, 0.064, 0.048)
+    box(trim, x, y - 0.04, z - 0.10, w + 0.29, 0.18, 0.10)
     if sh:
         for s in S:
-            box(sh, x + s * w * 0.735, y - 0.09, z + 0.02, w * 0.41, 0.08, h)
+            a = x + s * (w / 2 + 0.22)
+            box("timber", a, y - 0.055, z, 0.27, 0.08, h)
+            for i in range(8):
+                box(sh, a, y - 0.11, z + (i + 0.3) * h / 8, 0.226, 0.045, h / 10)
 
 
-def side(x, y, z, w, d, n, trim="chalk", h=1.08):
-    for s in S:
+def side(x, y, z, w, d, n, trim="chalk", h=1.08, sides=S, sill=0.13):
+    for s in sides:
         for b in span(y, d * 0.86, n):
             a = x + s * w / 2
-            box(trim, a + s * 0.035, b, z, 0.115, 0.93, h + 0.18)
-            box("pane", a + s * 0.1, b, z + 0.06, 0.035, 0.75, h - 0.025)
-            box(trim, a + s * 0.13, b, z + 0.055, 0.04, 0.05, h)
-            box(trim, a + s * 0.08, b, z - 0.04, 0.22, 1.05, 0.105)
+            features["windows"].append((a, z, -b, 0.75, h, s))
+            hole = profile(a, b, z, 0.19, h, 0.75)
+            cut(wall_index, hole)
+            box(trim, a, b, z - 0.07, 0.12, 0.91, h + 0.15)
+            cut(-1, hole)
+            box("glass", a - s * 0.06, b, z, 0.02, 0.75, h)
+            box("oak", a - s * 0.012, b, z, 0.064, 0.052, h)
+            box("oak", a - s * 0.012, b, z + h * 0.54, 0.064, 0.75, 0.05)
+            box(trim, a + s * (sill - 0.09), b, z - 0.1, 0.18, 1.03, 0.1)
 
 
 def body(x, y, z, w, d, h, wall, trim="ashlar", plinth="rock", corn=True):
+    global wall_index
+    wall_index = len(lines)
     box(wall, x, y, z, w, d, h)
     if plinth:
         box(plinth, x, y, z, w + 0.14, d + 0.14, 0.33)
@@ -177,26 +263,32 @@ def hip(x, y, z, w, d, h, m="tile", ridge=None):
     if ridge is None:
         ridge = max(0.08, w - d * 0.78)
 
-    def rect(w, d):
-        return [
-            (x + i * w / 2, y + j * d / 2)
-            for i, j in [(-1, -1), (1, -1), (1, 1), (-1, 1)]
-        ]
-
+    # 纵向三角截面与横向梯形截面求交，四角与两个脊端为唯一六顶点。
+    # 两截面分别限定前后两坡、左右两坡，共边闭合且不重采样。
+    a, b, r = w / 2, d / 2, ridge / 2
+    features["roofs"].append((x, -y, z, a, b, z + h, r))
+    ends = [(-a, 0), (a, 0), (r, h), (-r, h)]
+    slopes = [(-b, 0), (b, 0), (0, h)]
     box("timber", x, y, z - 0.1, w - 0.04, d - 0.04, 0.12)
-    part(m, "loft(" + fmt([(z, rect(w, d)), (z + h, rect(ridge, 0.055))]) + ",t=0)")
+    part(
+        m,
+        f"extrude2d({fmt(ends)},{fmt(-b - 1)},{fmt(b + 1)}) | rot(90,0,0)"
+        f" | intersect(extrude2d({fmt(slopes)},{fmt(-a - 1)},{fmt(a + 1)}) | rot(90,0,0) | rot(0,0,90))"
+        f" | move({fmt(x)},{fmt(y)},{fmt(z)})",
+    )
     box(m, x, y, z + h - 0.04, ridge + 0.17, 0.2, 0.145)
     for i in S:
         for j in S:
             rod(
                 m,
-                (x + i * w / 2, y + j * d / 2, z),
-                (x + i * ridge / 2, y, z + h),
-                r=0.079,
+                (x + i * (a - 0.068), y + j * (b - 0.068), z + 0.035),
+                (x + i * r, y, z + h),
+                r=0.067,
             )
 
 
 def gable(x, y, z, w, d, h, m, wall, trim="timber", e=0.24):
+    front = len(lines)
     for s in S:
         face(
             wall,
@@ -214,6 +306,7 @@ def gable(x, y, z, w, d, h, m, wall, trim="timber", e=0.24):
                 r=0.09,
             )
     box(m, x, y, z + h, w * 0.047, d + 2 * e + 0.11, 0.18)
+    return front
 
 
 def chimney(x, y, z, h, m="brick"):
@@ -285,19 +378,24 @@ def banner(x, y, z, m="flag"):
 
 
 def shop(x, y, z, w, m):
+    features["awnings"].append((x - w / 2, x + w / 2, z - 0.265))
     for i, a in enumerate(span(x, w, 7)):
         u = w / 14
         sheet(
             m if i % 2 == 0 else "lime",
             [
                 [(a - u, y, z), (a + u, y, z)],
-                [(a - u, y - 1, z - 0.44), (a + u, y - 1, z - 0.44)],
+                [(a - u, y - 0.51, z - 0.18), (a + u, y - 0.51, z - 0.18)],
             ],
             0.04,
         )
-        box(m if i % 2 == 0 else "lime", a, y - 1, z - 0.58, 2 * u, 0.046, 0.14)
+        box(m if i % 2 == 0 else "lime", a, y - 0.51, z - 0.265, 2 * u, 0.046, 0.085)
     for s in S:
-        rod("oak", (x + s * w * 0.46, y, z - 1), (x + s * w * 0.46, y - 1, z - 0.46))
+        rod(
+            "oak",
+            (x + s * w * 0.46, y, z - 0.51),
+            (x + s * w * 0.46, y - 0.51, z - 0.21),
+        )
 
 
 def north(kind):
@@ -305,8 +403,8 @@ def north(kind):
     timber = kind in ["tudor", "norman"]
     wood = kind == "bergen"
     w = 5.45
-    d = 7
-    y = -3.5
+    d = 5.58 if timber else 7
+    y = -d / 2
     wall = dict(
         tudor="lime",
         norman="ochre",
@@ -332,8 +430,8 @@ def north(kind):
         else "chalk"
     )
     h = 5.32 if timber or wood else 7.48
-    body(0, 0, 0, w, d, h, wall, trim)
-    gable(0, 0, h, w, d, 3.65, roof, wall, trim, 0.035 if step else 0.28)
+    body(0, 0, 0, w, d, h, wall, trim, None if timber else "rock")
+    attic = gable(0, 0, h, w, d, 3.65, roof, wall, trim, 0.035 if step else 0.28)
     if step:
         for j in S:
             for i in range(6):
@@ -353,55 +451,76 @@ def north(kind):
         rod("iron", (0, y - 1.17, h + 2.49), (0, y - 1.17, h + 1.94), r=0.031)
     else:
         box(trim, 0, y - 0.1, h - 0.09, w + 0.42, 0.22, 0.21)
-        win(0, y, h + 0.6, 0.95, 1.13, trim)
+        win(0, y, h + 0.6, 0.95, 1.13, trim, wall=attic)
         for a in S:
             rod(trim, (a * 2.1, y - 0.08, h), (a * 0.44, y - 0.08, h + 2.4), r=0.09)
     if timber:
         for s in S:
             for a in span(0, d, 6):
                 box(trim, s * w / 2, a, 0, 0.13, 0.17, h)
-            for a in span(0, w + 0.16, 9):
-                box(trim, a, y, 0, 0.137, 0.157, h)
-            for a in [-2.56, 1.57]:
-                rod(trim, (a, y - 0.085, 2.66), (a + 0.96, y - 0.085, 3.52), r=0.085)
-            box(trim, 0, y, 3.41, w + 0.05, 0.18, 0.12)
+            box("rock", s * 1.77, 0, 0, 2.04, d + 0.18, 0.33)
+            for a in [0.90, 2.57]:
+                box(trim, s * a, y, 0, 0.14, 0.16, h)
+            for a in [1.17, 2.32]:
+                rod(
+                    trim,
+                    (s * a, y - 0.08, 2.66),
+                    (s * (a + 0.28), y - 0.08, 3.02),
+                    r=0.052,
+                )
+            box(trim, s * 1.74, y, 0.54, 1.74, 0.15, 0.1)
+        box(trim, 0, y, 3.01, w + 0.05, 0.18, 0.12)
+        box(trim, 0, y, h + 2.13, 1.97, 0.15, 0.13)
+        box(trim, 0, y, h + 2.13, 0.12, 0.15, 1.31)
     if not wood:
         chimney(1.54, 1.81, h + 0.77, 2.68)
     for level in range(1, round(h / 2.55)):
         box(trim, 0, 0, 2.51 * level, w + 0.24, d + 0.24, 0.17)
         side(0, 0, 2.51 * level + 0.71, w, d, 3, trim)
-        for i, a in enumerate(span(0, 4.84, 3)):
+        for a in span(0, 5.46 if kind == "tudor" else 5.22, 3):
+            if kind == "tudor" and a == 0:
+                continue
             win(
                 a,
                 y,
                 2.51 * level + 0.69,
-                1.14,
+                1.02 if kind == "tudor" else 1.14,
                 1.35,
                 trim,
                 arc=kind == "flanders",
-                gl="light" if i == 2 and level == 1 else "pane",
             )
-    portal(0, y, 0, 1.15, 2.11, trim, "cedar", step)
+    if timber:
+        doorway(y, 1.19, 2.18, trim, False)
+    else:
+        portal(0, y, 0, 1.15, 2.11, trim, "cedar", step)
     for s in S:
-        win(1.75 * s, y, 0.73, 1.02, 1.24, trim, arc=step)
+        win(1.75 * s, y, 0.76, 1.02, 1.13, trim, arc=step)
     if timber or wood:
-        shop(-1.6, y - 0.1, 2.34, 2.02, "green" if timber else "ochre")
+        shop(0, y - 0.09, 2.52, 1.72, "green" if timber else "ochre")
     if kind == "tudor":
+        bay = len(lines)
         box("timber", 0, y - 0.29, 2.84, 2.06, 0.66, 1.96)
-        for a in [-0.54, 0, 0.54]:
-            win(a, y - 0.62, 3.12, 0.44, 1.32, "oak", gl="light" if a == 0 else "pane")
+        for a in [-0.60, 0, 0.60]:
+            win(a, y - 0.62, 3.12, 0.44, 1.32, "oak", wall=bay)
         hip(0, y - 0.28, 4.82, 2.34, 1.16, 0.53, "slate")
         for a in S:
             rod("timber", (a * 0.84, y, 2.23), (a * 0.84, y - 0.6, 2.88), r=0.09)
 
 
 jobs = {}
+selected = set(os.environ.get("BAKE16_MODELS", "").split())
 
 
 def model(key, label, fn, *args):
-    global lines
+    global lines, wall_index, features
+    if selected and key not in selected:
+        return
+    wall_index = 0
     lines = []
+    features = landmarks[key] = dict(roofs=[], windows=[], doors=[], awnings=[])
     fn(*args)
+    if measure:
+        return
     jobs[key] = label
     Path("source/" + key + ".sculta").write_text("\n".join(lines) + "\n")
 
@@ -445,7 +564,7 @@ def south(kind):
                     0.15,
                     0.48,
                 )
-        for a in span(0, 6.4, 3):
+        for a in span(0, 7.0 if gen else 6.4, 3):
             portal(a, y, 0, 1.54, 2.37, trim, "oak") if abs(a) < 0.1 else win(
                 a, y, 0.68, 1.05, 1.62, trim, "green", True
             )
@@ -481,9 +600,9 @@ def south(kind):
                 box("sand", 0, y - 0.038, 0.31, w, 0.093, 0.48)
         portal(0, y, 0, 1.29, 2.32, trim, "oak")
         for s in S:
-            win(s * 2.19, y, 0.94, 0.97, 1.21, trim, sh)
+            win(s * (2.75 if kind == "havana" else 2.19), y, 0.94, 0.97, 1.21, trim, sh)
         if kind == "provence":
-            shop(-2.18, y - 0.16, 2.51, 2.72, "red")
+            shop(0, y - 0.16, 2.83, 1.88, "red")
         for z in [0.92, 3.48]:
             side(0, 0, z, w, d, 3, trim, 1.28)
 
@@ -638,13 +757,14 @@ def palace(kind):
                 0.045,
             )
         for a in S:
+            win(a * 1.91, -2, 0.79, 0.67, 1.31, "sand", arc=True)
             box("flag", a * 1.95, -2.15, 2.4, 0.51, 0.09, 1.83)
             cyl("gold", a * 1.95, -2.23, 3.5, 0.16, 0.05, 12)
         return
     h = 7.76 if gen else 5.96
+    body(0, 1, 0, 16.31, 6, h, m, trim)
     for z in [1.34, 3.86, 6.13] if gen else [1.24, 3.87]:
         side(0, 1, z, 16.31, 6, 3, trim)
-    body(0, 1, 0, 16.31, 6, h, m, trim)
     hip(0, 1, h, 16.94, 6.62, 2.03, "tile")
     gallery(0, -3.36, 0, 11.63 if sev else 16.18, 3.12, 6 if sev else 9, m, trim, 1.79)
     for a in span(0, 15.72, 9):
@@ -698,7 +818,7 @@ def palace(kind):
             )
         portal(0, -5, 0, 2.13, 3.26, "sand", "timber", False)
         for a in span(0, 3.94, 3):
-            win(a, -4.71, 4.63, 0.83, 1.36, "lime", arc=True, cross=False)
+            win(a, -4.71, 4.63, 0.83, 1.36, "lime", arc=True)
         for j in range(3):
             box(
                 ["blue", "lime", "blue"][j], 0, -4.77, 6.39 + j * 0.18, 5.52, 0.16, 0.16
@@ -745,7 +865,7 @@ def church(south):
     for s in S:
         body(3.5 * s, 0, 0, 2.03, 8, 3.84, m, t)
         hip(3.5 * s, 0, 3.84, 2.41, 8.55, 0.77, roof)
-        side(0, 0, 1.21, 9, 8, 4, t, 1.96)
+        side(0, 0, 1.21, 9.03, 8, 4, t, 1.96, [s])
         for a in span(0, 8.12, 5):
             box(t, 4.58 * s, a, 0, 0.49, 0.36, 3.74)
         box(t, 2.68 * s, -4.52, 0, 0.4, 0.4, 6.31)
@@ -766,7 +886,9 @@ def church(south):
     body(x, y, 0, 2.89, 3.25, 9.47, m, t)
     for z in [4.2, 7.38]:
         for a in [-0.56, 0.56]:
-            win(x + a, y - 1.64, z, 0.57, 1.5, t, arc=True, cross=False)
+            win(x + a, y - 1.625, z, 0.57, 1.5, t, arc=True)
+            for j in range(4):
+                box("oak", x + a, y - 1.644, z + 0.22 + j * 0.26, 0.55, 0.098, 0.055)
         side(x, y, z, 2.89, 3.25, 2, t, 1.49)
     if south:
         dome(x, y, 9.47, 1.34, "tile")
@@ -836,18 +958,22 @@ def east(kind):
                 hip(1.3, 1.1, h + 1.86, 4, 3.51, 1.31, "straw")
     if mud:
         for a in span(0, 7.21, 5):
-            box(m, a, -3.04, 0, 0.48, 0.68, h + 0.94)
+            # 中央扶壁由门楣托起，避免一路落地封住两扇门的中缝与拉手。
+            base = 2.56 if abs(a) < 0.01 else 0
+            box(m, a, -3.04, base, 0.48, 0.68, h + 0.94 - base)
             cyl(m, a, -3.04, h + 0.94, 0.34, 0.56, 4, 0.084)
+        box("timber", 0, -3.17, 2.47, 2.08, 0.49, 0.12)
         for z in [2.81, 5.56]:
             for a in span(0, 7.14, 15):
                 rod("timber", (a, -3, z), (a, -3.56, z), r=0.079)
         for a in span(0, 6, 4):
-            win(a, -3, 3.65, 0.45, 0.92, "mud", cross=False)
+            win(a, -3, 3.65, 0.45, 0.92, "mud")
     else:
         for z in [3.51, 6.48] if cairo else [3.48]:
             side(0, 0, z, 7.81 if ot else w, 6, 3, t)
             for a in span(0, 6.32, 3):
                 if ot or cairo or indian:
+                    bay = len(lines)
                     dep = 0.88 if cairo or a == 0 else 0.46
                     box(
                         "oak" if not indian else "sand",
@@ -867,6 +993,7 @@ def east(kind):
                             1.25,
                             "cedar" if not indian else "lime",
                             arc=indian,
+                            wall=bay,
                         )
                     if cairo:
                         for xx in span(a, 1.64, 14):
@@ -952,8 +1079,41 @@ def hut(kind):
             x = 2.95 * sin((i + 0.5) * pi / 6)
             y = 2.95 * cos((i + 0.5) * pi / 6)
             cyl("oak", x, y, 0, 0.089, 2.76, 6)
-        box("timber", 0, -2.53, 0, 1.29, 0.18, 2.15)
-        box("pane", 0, -2.64, 0, 1.08, 0.12, 1.98)
+        # 圆屋街侧嵌一片平直木墙，切穿凸出的圆弧后安装凹门和百叶。
+        cut(0, profile(0, -2.36, 0, 3.84, 2.4, 1.6))
+        cut(1, profile(0, -2.36, 0, 1.36, 1, 1.6))
+        body(
+            0,
+            -2.03,
+            0,
+            3.84,
+            0.71,
+            2.46,
+            "clay" if kind == "guinea" else "bamboo",
+            "oak",
+            None,
+            False,
+        )
+        doorway(-2.385, 1.09, 2.06, "timber", False)
+        for a in S:
+            win(a * 1.31, -2.385, 0.9, 0.64, 1.04, "timber", "cedar")
+        return
+    if kind == "cochin":
+        # 三重瓦顶的外廓不变。主墙前推至柱列后方，给 44° 镜头留出完整门窗。
+        front = -3.77
+        body(0, -0.645, 0, 6.44, 6.25, 2.99, "lime", "oak", None)
+        doorway(front, 1.25, 2.23, "oak")
+        for s in S:
+            win(2.60 * s, front, 0.82, 0.66, 1.18, "oak", "cedar")
+            box("ashlar", 1.98 * s, front, 0.0, 2.43, 0.19, 0.34)
+            for a in [0.91, 3.10]:
+                box("oak", a * s, -4.06, 0, 0.17, 0.18, 2.78)
+                box("ashlar", a * s, -4.06, 0, 0.26, 0.27, 0.35)
+                box("boards", a * s, -4.06, 2.52, 0.27, 0.26, 0.18)
+        box("oak", 0, -4.06, 2.68, 6.62, 0.19, 0.12)
+        hip(0, 0, 2.99, 8.03, 6.37, 2.16, "tile", 3.65)
+        hip(0, -3.02, 2.88, 7.74, 2.85, 0.70, "tile", 6.36)
+        hip(0, 0, 4.07, 5.73, 4.03, 1.84, "tile", 2.47)
         return
     stilt = kind in ["malay", "insular"]
     h = 1.58 if stilt else 0.23
@@ -985,7 +1145,7 @@ def hut(kind):
             0.37,
             h / 6 if stilt else 0.18,
         )
-    roof = "tile" if kind == "cochin" else "straw"
+    roof = "straw"
     if kind in ["malay", "stockade"]:
         gable(0, 0, h + 2.77, w, 5, 3.24, roof, m, "timber", 0.54)
         for a in span(0, 2, 7):
@@ -993,10 +1153,8 @@ def hut(kind):
         for s in S:
             rod("oak", (0, -3.04, h + 6.04), (s * 0.48, -3.04, h + 6.64), r=0.085)
     else:
-        hip(0, 0, h + 2.76, 8.03, 6.37, 3.18 if kind != "cochin" else 2.16, roof, 3.65)
+        hip(0, 0, h + 2.76, 8.03, 6.37, 3.18, roof, 3.65)
     hip(0, -3.02, h + 2.19, 7.74, 2.85, 0.88, roof, 6.36)
-    if kind == "cochin":
-        hip(0, 0, h + 3.84, 5.73, 4.03, 1.84, "tile", 2.47)
     if kind == "stockade":
         for s in S:
             for a in span(2.57 * s, 2.83, 8):
@@ -1048,10 +1206,10 @@ def market(k):
     portal(0, -2.68, 0, 1.57, 2.3, trim, "cedar")
     for a in S:
         win(
-            a * 2.67,
+            a * 2.79,
             -2.69,
             0.86,
-            1.18,
+            0.94,
             1.22,
             trim,
             "green" if not eng else "cedar",
@@ -1062,14 +1220,14 @@ def market(k):
     elif low:
         chimney(2.61, 1.32, 3.71, 2.18, "chalk")
         side(0, 0, 1, w, 5.32, 2)
-        shop(-2.67, -2.88, 2.55, 2.66, "ochre")
+        shop(0, -2.88, 2.8, 1.88, "ochre")
     elif eng:
         for x in span(0, 9.44, 6):
             box("timber", x, -2.74, 0.05, 0.15, 0.22, 5.31)
         for x in span(0, 7.12, 10):
             box("timber", x, -3.34, 2.78, 0.076, 0.11, 0.81)
         balcony(0, -2.74, 2.91, 7.61, "timber", 0.79)
-        shop(-2.54, -2.9, 2.44, 2.62, "flag")
+        shop(0, -2.9, 2.8, 1.88, "flag")
     else:
         gallery(0, -3.84, 0, 8.36, 2.83, 3, wall, trim, 1.34)
         balcony(0, -2.73, 2.89, 8.28, "iron", 1.52)
@@ -1115,7 +1273,7 @@ def rest(k):
         body(-4.17, -2.26, 0, 2.47, 2.87, 8.46, "sand", "lime")
         for z in [4.15, 6.52]:
             for x in [-4.67, -3.67]:
-                win(x, -3.71, z, 0.51, 1.26, "chalk", arc=True, cross=False)
+                win(x, -3.71, z, 0.51, 1.26, "chalk", arc=True)
         box("blue", -4.17, -2.26, 7.97, 2.6, 2.94, 0.29)
         body(-4.17, -2.26, 8.46, 1.37, 1.49, 1.31, "lime", "sand")
         hip(-4.17, -2.26, 9.77, 1.81, 1.84, 1.18, "green", 0.13)
@@ -1136,7 +1294,7 @@ def rest(k):
                 box("timber", x, 1.26 + 1.21 * s, 6.1, 0.29, 0.06, 1.58)
             for y in span(1.26, 2, 4):
                 box("timber", 1.68 + 1.13 * s, y, 6.1, 0.06, 0.29, 1.58)
-        shop(0, -3.23, 2.99, 3.82, "red")
+        shop(0, -3.23, 2.99, 1.86, "red")
     elif k == "long":
         body(0, 0, 0, 8.5, 4.46, 2.16, "boards", "oak")
         hip(0, 0, 2.16, 9.64, 6, 3.34, "straw", 5.79)
@@ -1144,7 +1302,7 @@ def rest(k):
             cyl("timber", a, -2.65, 0, 0.112, 2.56, 8)
         portal(0, -2.27, 0, 1.01, 1.86, "oak", "timber", False)
         for x in [-2.52, 2.52]:
-            box("timber", x, -2.26, 1.04, 1.13, 0.18, 0.53)
+            win(x, -2.23, 0.78, 1.02, 0.92, "timber")
 
 
 for k, t in zip(
@@ -1172,7 +1330,7 @@ def low_house(k):
         mudwall=("mud", "straw", "cedar"),
     )[k]
     w = 5.65
-    body(0, 0, 0, w, 5, 2.68, wall, t, "rock" if k != "caney" else "oak")
+    body(0, 0, 0, w, 5, 2.68, wall, t, None if k in ["mudwall", "caney"] else "rock")
     if flat:
         for j in S:
             box(wall, j * 2.69, 0, 2.68, 0.26, 5, 0.44)
@@ -1182,7 +1340,7 @@ def low_house(k):
                 rod("oak", (x, -2.45, 2.35), (x, -2.89, 2.35), r=0.068)
     elif northern:
         gable(0, 0, 2.69, w, 5, 1.65, roof, wall, t, 0.15)
-        win(0, -2.5, 2.79, 0.59, 0.71, t, cross=False)
+        win(0, -2.5, 2.79, 0.59, 0.71, t)
         if k == "croft":
             for x in span(0, 5.54, 5):
                 box(t, x, -2.55, 0, 0.13, 0.15, 2.68)
@@ -1191,25 +1349,40 @@ def low_house(k):
     else:
         hip(0, 0, 2.68, 6.26, 5.77, 1.28 if roof == "tile" else 2.38, roof, 2.41)
     if k in ["caney", "mudwall"]:
-        box("timber", 0, -2.53, 0, 1.4, 0.2, 2.19)
-        box("pane", 0, -2.68, 0, 1.18, 0.21, 2.07)
+        doorway(-2.5, 1.22, 2.16, "timber", False)
+        box("cedar", 0, -2.61, 2.16, 1.84, 0.26, 0.15)
+        for s in S:
+            box("rock", s * 1.81, 0, 0, 2.16, 5.12, 0.25)
+            box("oak", s * 2.7, -2.5, 0.25, 0.12, 0.17, 2.22)
+            for i in range(5):
+                box("bamboo", s * (0.89 + i * 0.39), -2.63, 2.31, 0.11, 0.15, 0.16)
+        for a in span(0, 5.96, 37):
+            rod(
+                "straw",
+                (a, -2.83, 2.76),
+                (a, -2.87, 2.56 + 0.055 * sin(11 * a)),
+                r=0.083,
+            )
     else:
         portal(0, -2.5, 0, 1.42, 2.21, t, "cedar", not northern)
+    # 檐下有柱的街铺，门和百叶之间留出一段实墙挂招牌。
+    narrow = k in ["caney", "mudwall", "sun", "factory", "malabar"]
     for a in S:
         win(
-            a * 1.86,
-            -2.51,
-            0.97,
-            0.78,
+            a * (2.33 if narrow else 1.86),
+            -2.5,
+            0.95,
+            0.60 if narrow else 0.78,
             1.06,
             t,
-            cross=k not in ["adobe", "caney", "mudwall"],
+            "cedar" if k in ["mudwall", "caney"] else "",
+            lattice="timber",
         )
     side(0, 0, 0.97, w, 5, 2, t, 0.92)
     if k in ["sun", "malabar", "factory"]:
         for a in span(0, 6.67, 4):
-            box("oak", a, -3.42, 0, 0.14, 0.14, 2.46)
-        hip(0, -2.94, 2.37, 6.02, 1.91, 0.54, roof, 4.86)
+            box("oak", a, -2.94, 0, 0.14, 0.14, 2.65)
+        hip(0, -2.64, 2.58, 6.02, 1.08, 0.48, roof, 4.86)
 
 
 def minaret():
@@ -1239,6 +1412,251 @@ for k, t in zip(
     model(k, t, low_house, k)
 
 
+def harbor_se():
+    y = -1.82
+    body(0, 0, 0, 4.38, 3.64, 3.64, "lime", "sand", None)
+    hip(0, 0, 3.64, 4.8, 4.12, 1.36, "tile", 1.78)
+    doorway(y, 1.34, 2.46, "sand")
+    for s in S:
+        box("ashlar", s * 1.55, 0, 0, 1.44, 3.78, 0.31)
+        for i in range(10):
+            box(
+                "sand" if i % 2 else "ashlar",
+                s * 2.095,
+                y + 0.065,
+                i * 0.335,
+                0.27 if i % 2 else 0.37,
+                0.31,
+                0.325,
+            )
+        win(s * 1.405, y, 1.10, 0.73, 1.47, "sand", arc=True)
+        box("sand", s * 1.525, y, 0.78, 1.39, 0.17, 0.105)
+        box("ashlar", s * 0.87, y - 0.1, 0.32, 0.14, 0.21, 2.32)
+    side(0, 0, 1.1, 4.38, 3.64, 2, "sand", 1.47)
+    box("ashlar", 0, y - 0.11, 2.61, 2.12, 0.41, 0.14)
+    face("chalk", [(-1.04, 2.75), (1.04, 2.75), (0, 3.32)], y - 0.15, 0.22)
+    for s in S:
+        rod("sand", (0, y - 0.30, 3.32), (s * 1.08, y - 0.30, 2.72), r=0.08)
+    part(
+        "blue", f"cyl(0.175,0.06,segs=16) | rot(90,0,0) | move(0,{fmt(y - 0.27)},2.945)"
+    )
+    # 山花上的小铜锚与港务挂牌呼应。
+    box("gold", 0, y - 0.32, 2.825, 0.031, 0.033, 0.245)
+    box("gold", 0, y - 0.32, 2.99, 0.16, 0.033, 0.028)
+    for s in S:
+        rod(
+            "gold",
+            (0, y - 0.32, 2.83),
+            (s * 0.091, y - 0.32, 2.88),
+            (s * 0.115, y - 0.32, 2.94),
+            r=0.017,
+        )
+
+
+def corner_india():
+    x, y = 2.05, -2.08
+    # 街角保留完整的短墙垛。两侧等距柱脚围合独立门廊，门轴仍在原点。
+    body(1.985, 0, 0, 5.73, 4.16, 3.94, "lime", "oak", None, False)
+    box("oak", x, 0, 3.79, 5.95, 4.48, 0.14)
+    hip(x, 0, 3.94, 6.0, 4.66, 1.76, "tile", 2.76)
+    hip(x, y + 0.22, 3.20, 6.0, 1.76, 0.57, "tile", 5.63)
+    box("oak", x, y, 3.20, 5.62, 0.08, 0.66)
+    doorway(y, 0.96, 2.24, "oak", jamb=0.10)
+    box("ashlar", 2.84, 0, 0, 4.15, 4.32, 0.42)
+    for a in [-0.82, 0.82, 3.16, 4.79]:
+        box("oak", a, y - 0.35, 0, 0.146, 0.16, 3.13)
+        box("ashlar", a, y - 0.35, 0, 0.255, 0.28, 0.34)
+        for level in [0.34, 2.89, 3.03]:
+            box("boards", a, y - 0.35, level, 0.22, 0.25, 0.09)
+        for s in [1] if a < 0 else S:
+            rod("oak", (a, y - 0.35, 2.71), (a + s * 0.16, y - 0.35, 3.10), r=0.045)
+    box("timber", x, y - 0.38, 3.06, 5.81, 0.24, 0.12)
+    for a in [2.29, 4.03]:
+        win(a, y, 0.85, 0.78, 1.38, "oak", "cedar")
+        box("oak", a, y - 0.06, 2.31, 1.33, 0.16, 0.08)
+    side(1.985, 0, 0.85, 5.73, 4.16, 2, "oak", 1.38, sill=0.07)
+
+
+model("harbor_se", "地中海·石砌港务所", harbor_se)
+model("corner_india", "印度·转角红瓦行会", corner_india)
+
+
+def compact(key):
+    # 紧凑面宽 4.8 m，进深连檐和门槛不超过 3.26 m，供补给港共用。
+    corner = key.startswith("corner_")
+    x = 1.45 if corner else 0
+    earth = key in ("mudwall_compact", "caney_compact", "corner_americas")
+    flat = key in ("islamic_compact", "swahili_compact", "masjid_compact")
+    church = key == "chapel_compact"
+    stone = key in ("north_compact", "corner_north_europe")
+    dutch = key == "harbor_ne"
+    india = key == "india_compact"
+    wall = {
+        "caney_compact": "bamboo",
+        "corner_americas": "boards",
+        "mudwall_compact": "mud",
+        "harbor_ne": "brick",
+        "factory_compact": "ashlar",
+        "swahili_compact": "chalk",
+    }.get(key, "lime")
+    trim = "timber" if earth or india else "ashlar" if stone else "sand"
+    y = -1.16
+    high = 4.86 if stone or dutch else 2.78 if earth else 3.33
+    if corner:
+        # 门前独立开间。0.92 m 的半跨内留出 34 cm 实墙，不把券石压在转角上。
+        body(1.365, 0, 0, 4.57, 2.32, high, wall, trim, None, False)
+        box(trim, x, 0, high - 0.22, 4.76, 2.53, 0.15)
+        doorway(y, 0.96, 2.08 if earth else 2.26, trim, not earth, jamb=0.10)
+        box(trim, 0, y - 0.08, 2.37 if earth else 2.48, 1.86, 0.29, 0.12)
+        box(trim, 0.835, y, 0, 0.15, 0.22, 2.39 if earth else 2.49)
+        box("rock", -0.825, y, 0, 0.23, 0.33, 0.29)
+    else:
+        body(x, 0, 0, 4.4, 2.32, high, wall, trim, None)
+        doorway(y, 1.09, 2.08 if earth else 2.26, trim, not earth)
+    for s in S:
+        a = -0.825 if corner and s < 0 else x + s * 2.08
+        box(trim, a, y, 0, 0.19, 0.21, high)
+        if not earth:
+            for j in range(int(high / 0.59)):
+                box(
+                    "chalk" if dutch else trim,
+                    a,
+                    y,
+                    j * 0.59,
+                    0.23 if corner else 0.30,
+                    0.28,
+                    0.27,
+                )
+        if not corner or s > 0:
+            box(
+                "rock",
+                x + s * (0.73 if corner else 1.5),
+                0,
+                0,
+                2.97 if corner else 1.44,
+                2.45,
+                0.24,
+            )
+    for a in [1.665, 2.925] if corner else [-1.43, 1.43]:
+        win(
+            a,
+            y,
+            0.68 if earth else 0.86,
+            0.71 if corner else 0.79,
+            1.02 if earth else 1.20 if stone or dutch else 1.31,
+            trim,
+            "green"
+            if key == "med_compact"
+            else "cedar"
+            if earth or india or stone
+            else "",
+            flat or church or dutch,
+        )
+        if flat:
+            for dx in (-0.19, 0.19):
+                box("oak", a + dx, y, 0.86, 0.031, 0.046, 1.33)
+    side(x, 0, 0.89, 4.4, 2.32, 1, trim, 1.16)
+    if flat:
+        for s in S:
+            box(wall, x + s * 2.1, 0, high, 0.18, 2.3, 0.34)
+            box(wall, x, s * 1.1, high, 4.38, 0.15, 0.34)
+        # 青釉腰线、尖券和间隔女墙。中间保留门楣净空。
+        for a in span(0, 4.26, 10):
+            box("blue", a, y - 0.08, 2.82, 0.41, 0.105, 0.13)
+            box(wall, a, y + 0.08, high + 0.31, 0.25, 0.19, 0.21)
+        for a, r, level in [(0, 0.65, 2.06), (-1.43, 0.43, 2.11), (1.43, 0.43, 2.11)]:
+            for sign in S:
+                rod(
+                    "sand",
+                    (a + sign * r, y - 0.14, level - 0.21),
+                    (a + sign * 0.82 * r, y - 0.14, level + 0.1),
+                    (a, y - 0.14, level + 0.53),
+                    r=0.073,
+                )
+        if key == "masjid_compact":
+            dome(0, 0, high, 1.13, "chalk")
+            cyl("lime", 1.79, 0.47, 0, 0.44, 5.42, 12)
+            for level in (3.73, 4.86):
+                cyl("sand", 1.79, 0.47, level, 0.59, 0.24, 12)
+            cyl("lead", 1.79, 0.47, 5.42, 0.5, 1.13, 12, 0.05)
+            cyl("gold", 1.79, 0.47, 6.55, 0.05, 0.32, 8)
+        elif key == "islamic_compact":
+            dome(0.88, 0, high, 0.83, "chalk", 0.69)
+        else:
+            for a in span(0, 4.1, 9):
+                box("oak", a, y, 2.91, 0.08, 0.54, 0.13)
+            box("cedar", 0, y - 0.11, 2.53, 1.82, 0.43, 0.16)
+    elif dutch or church:
+        gable(0, 0, high, 4.4, 2.32, 1.81, "tile", wall, trim, 0.07)
+        if dutch:
+            for j in range(-4, 5):
+                level = high + 2.04 - abs(j) * 0.41
+                box(
+                    "brick",
+                    j * 0.47,
+                    y - 0.1,
+                    high - 0.1,
+                    0.48,
+                    0.26,
+                    level - high + 0.1,
+                )
+                box("chalk", j * 0.47, y - 0.1, level, 0.56, 0.33, 0.12)
+            rod("oak", (0, y - 0.1, 5.53), (0, y - 0.82, 5.53), r=0.08)
+            part(
+                "iron",
+                f"torus(0.121,0.043,segs=12) | rot(90,0,0) | move(0,{fmt(y - 0.77)},5.37)",
+            )
+            box("iron", 0, y - 0.8, 4.9, 0.047, 0.046, 0.44)
+        else:
+            box("chalk", 0, -0.88, 3.13, 1.36, 1.04, 2.87)
+            for s in S:
+                box("sand", s * 0.56, -1.38, 4.07, 0.22, 0.32, 1.89)
+            box("timber", 0, -1.43, 4.43, 0.9, 0.11, 1.16)
+            cyl("gold", 0, -1.56, 4.68, 0.32, 0.52, 12, 0.15)
+            cyl("gold", 0, -1.56, 4.61, 0.1, 0.14)
+            hip(0, -0.88, 5.96, 1.59, 1.45, 0.76, "tile", 0.2)
+            box("iron", 0, -0.88, 6.69, 0.09, 0.09, 0.95)
+            box("iron", 0, -0.88, 7.27, 0.53, 0.09, 0.08)
+    else:
+        hip(
+            x,
+            0,
+            high,
+            4.8,
+            2.84,
+            1.87 if earth else 1.37,
+            "straw" if earth else "slate" if stone else "tile",
+        )
+        if india:
+            hip(0, y, 2.84, 4.8, 1.12, 0.41, "tile")
+            for s in S:
+                box("oak", 2.11 * s, y - 0.37, 0, 0.14, 0.15, 2.86)
+        if earth:
+            for a in span(x, 4.54, 31):
+                box(
+                    "straw", a, -1.4, high - 0.14 + 0.03 * sin(a * 9), 0.112, 0.12, 0.22
+                )
+        if stone:
+            chimney(x + 1.34, 0.43, 5.06, 1.55)
+        if key == "factory_compact":
+            box("sand", 0, y - 0.1, 2.58, 1.88, 0.41, 0.15)
+            face("chalk", [(-0.88, 2.65), (0.88, 2.65), (0, 3.11)], y - 0.18, 0.2)
+    if stone or dutch:
+        box("chalk", x, y, 2.66, 4.51, 0.27, 0.13)
+        for a in span(x, 4.09, 3):
+            win(a, y, 3.04, 0.75, 1.29, "chalk", arc=dutch)
+            if stone:
+                balcony(a, y, 3.0, 0.99, "iron", 0.11)
+
+
+for code, title in zip(
+    "med_compact harbor_ne north_compact islamic_compact swahili_compact masjid_compact chapel_compact factory_compact caney_compact mudwall_compact india_compact corner_north_europe corner_americas".split(),
+    "地中海百叶街屋 北海港务秤房 法式灰泥小楼 北非穹顶街屋 珊瑚石商宅 宣礼塔清真寺 钟楼礼拜堂 殖民石砌商站 加勒比竹屋 红土草顶小屋 印度重檐街屋 法式转角小楼 美洲转角木屋".split(),
+    strict=True,
+):
+    model(code, title, compact, code)
+
+
 def make(k):
     p = "source/" + k + ".sculta"
     out = "work/" + k + ".glb"
@@ -1259,6 +1677,11 @@ def make(k):
         print("OK", k, flush=True)
 
 
+if measure:
+    print(json.dumps(landmarks))
+    sys.exit(0)
+if selected - jobs.keys():
+    raise ValueError(selected - jobs.keys())
 Path("source/palette.json").write_text(json.dumps(pal))
 Path("source/catalog.json").write_text(json.dumps(jobs, ensure_ascii=False, indent=1))
 with ThreadPoolExecutor(4) as pool:

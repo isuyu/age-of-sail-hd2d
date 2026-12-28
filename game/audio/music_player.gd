@@ -7,6 +7,7 @@ const FADE_OPTION_SECONDS: float = 0.12
 const SAMPLE_RATE: float = 48000.0
 ## RC-313：交响版索引。前 22 行按 D2 行号对应原版请求，之后的行是按稳定 ID 查的专门配乐。
 const REMASTER_INDEX: String = "music/remaster/index.json"
+const OPENING_BACKUP: String = "music/remaster/opening_music.ogg"
 const NEON_INDEX: String = "music/neon_remix/index.json"
 const CUE_PREFIX: String = "story."
 const CUE_ID_PREFIX: String = "STORY:"
@@ -45,9 +46,8 @@ var _fallback_phase: StringName
 var _fallback_verified: bool = false
 var _verified_serial: int = 0
 var _verified_frame: int = -1
-## 片头视频已经放过标题曲的开头（OpeningVideo）：下一次播放同一文件时从这里接着放，只用一次。
-var _resume_file: String = ""
-var _resume_position: float = 0.0
+## 片头不经过原版请求协议，按稳定 ID 直接查交响曲。
+var _remaster_rows: Dictionary = {}
 ## 交响版索引中按稳定 ID 查的行（id → 行，file 已补成相对 data 根的路径）。
 var _cue_rows: Dictionary = {}
 ## 交响版索引中的原创配乐行（ORIG:* → 行，file 已补成相对 data 根的路径）。
@@ -224,7 +224,16 @@ func play_request(identifier: int, repeat_track: bool) -> void:
 	if row.get("no_op", false):
 		return
 	_playing_request = identifier
-	_play_track(_request_track(identifier), repeat_track)
+	var selected := _request_track(identifier)
+	# BYOG 未生成交响曲时索引明确写入空字典。没有可轮换的原创曲就静音，
+	# 缺少索引行、已登记文件丢失或摘要错误仍由 _play_track 报警。
+	var index := _number(row.get("resource_row", -1))
+	if selected.is_empty() and index >= 0 and index < _tracks.size():
+		var entry: Dictionary = _tracks[index]
+		if entry.has("remaster") and entry["remaster"] == {}:
+			stream_player.stop()
+			return
+	_play_track(selected, repeat_track)
 
 
 func _request_track(identifier: int) -> Dictionary:
@@ -284,6 +293,18 @@ func set_music_pack(pack: String) -> void:
 	)
 
 
+## OPEN.EXE 片头独立播放，不改变当前请求、轮换选曲或标题曲起点。两库都不可用时只尝试本地分轨，缺失则静默。
+func resolve_opening_music(track_id: String = "MOD01:DOS-CH:D2.MML:ROW:20") -> Dictionary:
+	var original: Dictionary = _remaster_rows.get(track_id, {})
+	var row: Dictionary = _pack_track(track_id, original)
+	var file: String = str(row.get("file", ""))
+	var stream: AudioStreamOggVorbis = _cached_stream(file)
+	if stream == null:
+		file = OPENING_BACKUP
+		stream = _cached_stream(file)
+	return {"stream": stream, "file": file} if stream != null else {}
+
+
 func _play_track(track: Dictionary, repeat_track: bool) -> void:
 	var stream: AudioStreamOggVorbis = _cached_stream(str(track.get("file", "")))
 	if stream == null:
@@ -298,7 +319,7 @@ func _play_track(track: Dictionary, repeat_track: bool) -> void:
 	)
 	stream_player.stream = stream
 	stream_player.volume_db = 0.0
-	stream_player.play(take_resume(str(track.get("file", "")), stream.loop_offset))
+	stream_player.play()
 
 
 func load_index() -> void:
@@ -306,6 +327,7 @@ func load_index() -> void:
 	_streams.clear()
 	_requests.clear()
 	_tracks.clear()
+	_remaster_rows.clear()
 	_cue_rows.clear()
 	_neon_rows.clear()
 	_original_rows.clear()
@@ -360,6 +382,8 @@ func _load_pack_rows(path: String) -> void:
 			_cue_rows[identifier] = row
 		elif identifier.begins_with(ORIGINAL_ID_PREFIX):
 			_original_rows[identifier] = row
+		else:
+			_remaster_rows[identifier] = row
 
 
 ## 候选表缺失或写错时只放原曲，不报警（原创配乐文件可能稍后才入库）。
@@ -520,6 +544,8 @@ func read_verified(relative: String) -> PackedByteArray:
 	if expected.is_empty() or not PackFiles.exists(path):
 		return PackedByteArray()
 	var bytes: PackedByteArray = PackFiles.read_bytes(path)
+	if bytes.is_empty():
+		return PackedByteArray()
 	var hashing: HashingContext = HashingContext.new()
 	hashing.start(HashingContext.HASH_SHA256)
 	hashing.update(bytes)
@@ -601,24 +627,6 @@ func warn_scene_unbound(phase: StringName) -> void:
 
 
 ## hero_id 只用于按主角选曲的行（海上）。
-## 片头放完或被跳过后登记接续点：position 为视频停下的秒数，负数表示放到了结尾、从循环点接上。
-## 不经协议、不改 current/dirty；只影响下一次播放同一文件时的起点。
-func resume_after_opening(file: String, position: float) -> void:
-	_resume_file = file
-	_resume_position = position
-
-
-## 取出本次播放的起点并清掉登记；文件不同（标题曲被换掉）时从头放。
-func take_resume(file: String, loop_offset: float) -> float:
-	var matched: bool = not _resume_file.is_empty() and file == _resume_file
-	var position: float = _resume_position
-	_resume_file = ""
-	_resume_position = 0.0
-	if not matched:
-		return 0.0
-	return position if position >= 0.0 else loop_offset
-
-
 func request_scene_fallback(phase: StringName, hero_id: int = -1) -> void:
 	if phase == &"battle":
 		_battle_started = true

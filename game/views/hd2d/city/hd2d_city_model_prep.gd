@@ -126,7 +126,7 @@ static func split(mesh: Mesh, surface: int) -> Mesh:
 		return hit[1]
 	if not WorkerSyncGuard.allow("models.single"):
 		return null
-	var single: Mesh = Hd2dCityHouseModels._single(mesh, surface)
+	var single: Mesh = _single(mesh, surface)
 	_lock.lock()
 	if not _singles.has(key):
 		_singles[key] = [mesh, single]
@@ -179,3 +179,43 @@ static func adjust(texture: Texture2D, grade: Vector4) -> Texture2D:
 	if not Vector3(grade.x, grade.y, grade.z).is_equal_approx(Vector3.ONE):
 		image.adjust_bcs(grade.x, grade.y, grade.z)
 	return ImageTexture.create_from_image(image)
+
+
+## 多面网格拆成单面（幽灵子节点与淡出材质都按节点的 material_override 换）。
+static func _single(mesh: Mesh, surface: int) -> Mesh:
+	if mesh.get_surface_count() == 1:
+		return mesh
+	var source: ArrayMesh = mesh as ArrayMesh
+	var kind: Mesh.PrimitiveType = Mesh.PRIMITIVE_TRIANGLES
+	if source != null:
+		kind = source.surface_get_primitive_type(surface)
+	var arrays: Array = ModelCpuData.surface_arrays(mesh, surface)
+	if arrays.is_empty():
+		return mesh
+	var single: ArrayMesh = ArrayMesh.new()
+	single.add_surface_from_arrays(kind, arrays)  # 不读回显卡
+	single.set_meta(ModelCpuData.SURFACES, [[kind, arrays]])
+	return single
+
+
+## 同一户的实体和淡出通道始终同亮，跨户只做小幅变化。
+static func light_windows(
+	owner: Hd2dCityHouses, h: Hd2dCityHouses.House, face: ShaderMaterial, ghost: ShaderMaterial
+) -> void:
+	var seed_value := Hd2dCityGeometry.cell_hash(Vector2i(h.x0, h.z0))
+	var active := false
+	for d: Dictionary in owner.geometry.map.doors:
+		var x: int = d.x
+		var y: int = d.y
+		var kind: int = d.building_id
+		if kind in [0, 1, 3, 4, 6] and h.door_keys.has(x) and y >= h.z0 and y <= h.z1:
+			active = true
+			seed_value += kind * 53
+			break
+	for material: ShaderMaterial in [face, ghost]:
+		material.set_meta(&"window_glass", true)
+		material.set_shader_parameter(&"u_roughness", 0.24)
+		material.set_shader_parameter(&"ambient_scale", 0.72)
+		material.set_shader_parameter(&"window_seed", float(posmod(seed_value, 100) + 1))
+		material.set_shader_parameter(&"open_late", active)
+		owner.glow_materials.append(material)

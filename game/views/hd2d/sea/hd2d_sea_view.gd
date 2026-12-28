@@ -108,21 +108,15 @@ var _storm_normal: bool = false
 var _pace: Hd2dSeaStepPace = Hd2dSeaStepPace.new(self)
 var _pick: MapPickSpec
 var _pick_cursor: Vector2i = Vector2i.ZERO
-## NAV-18：点海面选好的格，等任意点航行流程打开选点时直接选中；没有时为 (-1, -1)。
-var _queued_pick: Vector2i = Vector2i(-1, -1)
-## 无输入计时的代号：每次重新计时加一，过期的计时不再生效。
-var _idle_token: int = 0
-## 镜头跟随规则视窗中心（HD2D-26、APP-16）。
-var _camera: Hd2dSeaCameraFollow = Hd2dSeaCameraFollow.new()
+var _queued_pick: Vector2i = Vector2i(-1, -1)  # NAV-18：点海面选好的格，等任意点航行流程打开选点时直接选中；没有时为 (-1, -1)。
+var _idle_token: int = 0  # 无输入计时的代号：每次重新计时加一，过期的计时不再生效。
+var _camera: Hd2dSeaCameraFollow = Hd2dSeaCameraFollow.new()  # 镜头跟随规则视窗中心（HD2D-26、APP-16）。
 var _active: bool = true
-## 场景描述的 fog 段（是否开距离雾）：距离雾归舞台管，密度由视图按天气与地貌设定。
-var _scene_fog: Dictionary = {}
-## 景深参数（post.dof）与画面宽（格）：远近焦距按画面宽的比例，按俯角折算。
-var _dof: Dictionary = {}
+var _scene_fog: Dictionary = {}  # 场景描述的 fog 段（是否开距离雾）：距离雾归舞台管，密度由视图按天气与地貌设定。
+var _dof: Dictionary = {}  # 景深参数（post.dof）与画面宽（格）：远近焦距按画面宽的比例，按俯角折算。
 var _view_cells: float = 34.0
 var _weather: StringName = &"clear"
-## 天气贴图（雨、闪电、雾噪声）的美术 id 与天气层的取景参数（weather 段）。
-var _weather_desc: Dictionary = {}
+var _weather_desc: Dictionary = {}  # 天气贴图（雨、闪电、雾噪声）的美术 id 与天气层的取景参数（weather 段）。
 var _weather_ready: bool = false
 ## 本步移动的速度比（0 停、1 补间中），给海面的航迹与船首浪。
 var _ships_desc: Dictionary = {}
@@ -132,6 +126,7 @@ var _preset: Hd2dLightPreset
 ## 地貌光照：目标值、当前值（每帧靠向目标）与下次重算目标的倒计时。
 var _light_goal: Dictionary = {}
 var _light_now: Dictionary = {}
+var _light_dirty: bool = true
 var _biome_clock: float = 0.0
 var _biome_refresh: float = 0.5
 var _biome_rate: float = 2.0
@@ -165,6 +160,7 @@ func configure(owner: GameSession, art: ArtResolver, speed: float = 1.0) -> void
 ## 画质档位（Hd2dStage 的低、中、高）：舞台先换，各层随后；低档要能在 Mobile 渲染器下跑。
 func set_tier(value: int) -> void:
 	stage.set_tier(value)
+	_light_dirty = true
 	ground.set_tier(stage.tier)
 	fleets.configure_wind(wind, player, stage.tier)
 	weather_fx.set_tier(stage.tier)
@@ -181,6 +177,7 @@ func _ready() -> void:
 	var scene_desc: Dictionary = desc_reader.scene(&"sea")
 	_scene_desc = scene_desc
 	stage.configure(scene_desc)
+	get_viewport().size_changed.connect(func() -> void: _light_dirty = true)
 	_tilt_base = Hd2dSceneDesc.number(
 		Hd2dSceneDesc.section(scene_desc, "post"), "tilt_strength", _tilt_base
 	)
@@ -373,6 +370,7 @@ func refresh(snap_ship: bool = true) -> void:
 	sync_storm_pace(kind)
 	ground.set_weather(kind, voyage.wind_direction, voyage.wind_speed)
 	_weather = kind
+	_light_dirty = true
 	_update_daylight(0.0)
 	weather_fx.set_weather(kind, daylight.night_amount() > 0.5)
 	_apply_fog()
@@ -384,16 +382,17 @@ func refresh(snap_ship: bool = true) -> void:
 	fleets.ports = ports
 	fleets.step_seconds = _pace.period(step_duration())
 	wind.sync(voyage, ground.surface, fleets, _position)
-	fleets.sync(world)
 	var flagship: Fleet = session.ctx.state.player_fleet()
 	_heading = flagship.heading
 	var info: Dictionary = query.call(flagship.uid)
 	player.show_flagship(resolver, _ships_desc, info, wind, _heading, _yaw_snap)
 	ports.player_heading = _heading
+	var point := _flagship_point()  # 先登记本拍旗舰位置，停港 NPC 再选泊位。
+	fleets.sync(world)
 	_yaw_snap = false
 	_camera.aim(origin, _position, cell_size)
 	if snap_ship and (_tween == null or not _tween.is_running()):
-		player.position = _pace.shown_for(_flagship_point())
+		player.position = _pace.shown_for(point)
 		_aim_camera()
 	# 地面、船首浪跟画面船位，不跟规则格：跟规则格时每 tick 有一帧船首浪画在格上，一闪一闪（用户 2026-11-14）。
 	_follow_point(player.position)
@@ -421,6 +420,7 @@ func _update_daylight(delta: float) -> void:
 		return
 	_preset = daylight.preset()
 	stage.apply_light(_preset)
+	_light_dirty = true
 	var night: float = daylight.night_amount()
 	ports.set_night_amount(night)
 	villages.set_light(night, _preset.exposure)
@@ -437,15 +437,15 @@ func _aim_light(instant: bool) -> void:
 	if player != null and player.is_inside_tree():
 		center = Vector2(player.position.x, player.position.z) / cell_size
 	_light_goal = biome.target(_preset, biome.weights_at(center), _weather, daylight)
+	_light_dirty = _light_dirty or _light_now != _light_goal
 	if instant or _light_now.is_empty():
-		_light_now = _light_goal.duplicate()
+		_light_now = _light_goal
 		_write_light()
 
 
 ## 把当前光照值写到舞台：阳光、环境光、背景、曝光、饱和度、移轴强度、逆光与距离雾倍数。
 func _write_light() -> void:
-	if _light_now.is_empty():
-		return
+	_light_dirty = _light_now != _light_goal
 	stage.sun.light_color = _light_now["sun_color"]
 	stage.sun.light_energy = _light_now["sun_energy"]
 	stage.environment.ambient_light_color = _light_now["ambient_color"]
@@ -586,9 +586,10 @@ func _process(delta: float) -> void:
 		if _biome_clock <= 0.0:
 			_biome_clock = _biome_refresh
 			_aim_light(false)
-		var k: float = 1.0 - exp(-_biome_rate * delta)
-		_light_now = Hd2dSeaBiomeLight.blend(_light_now, _light_goal, k)
-		_write_light()
+		if _light_dirty:
+			var k: float = 1.0 - exp(-_biome_rate * delta)
+			_light_now = Hd2dSeaDaylight.approach(_light_now, _light_goal, k)
+			_write_light()
 	_update_daylight(delta)
 	zoom.step(self, delta)
 	if _camera.step(delta, _pace.period(step_duration()), cell_size):
@@ -642,17 +643,23 @@ func visible_fleet_count() -> int:
 	return fleets.drawn.size() if fleets != null else 0
 
 
-## 旗舰的表现位置（停港让位，在海上按格内分数连续摆放，见 Hd2dSeaFleetLayer.fleet_point）。
-func _flagship_point() -> Vector3:
-	var berth: Vector3 = _berth_point(_position, player.length_cells)
-	return Hd2dSeaFleetLayer.fleet_point(session.ctx.state.player_fleet(), berth, cell_size)
+## 可航格始终按真实船位滑行，靠近港口或原地转舵都不让位。只有异常落在非水面才找泊位。
+func _flagship_point(cell: Vector2i = _position) -> Vector3:
+	var map := _ports_data.world_map() if _ports_data != null else null
+	if map != null and not MoveRules.passable(map, cell):
+		return _berth_point(cell, player.length_cells)
+	ports.note_player_spot(cell, player.length_cells)
+	var fleet := session.ctx.state.player_fleet()
+	return Hd2dSeaFleetLayer.fleet_point(fleet, ship_point(cell), cell_size)
 
 
 func play_step(from: Vector2i, to: Vector2i, heading: int) -> void:
-	var goal: Vector3 = (
-		_flagship_point() if to == _position else _berth_point(to, player.length_cells)
-	)
-	_play_points(_berth_point(from, player.length_cells), goal, heading)
+	# 前一格的分数已由规则更新，起点仍在该格时沿用实际画面位置。
+	var start := player.position
+	var offset := (start - ship_point(from)).abs()
+	if maxf(offset.x, offset.z) > cell_size * 0.5:
+		start = _flagship_point(from)
+	_play_points(start, _flagship_point(to), heading)
 	await animation_finished
 	# 不在本节点的信号发射栈内交还调用方，避免调用方立即释放被锁节点。
 	await get_tree().process_frame

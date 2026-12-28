@@ -39,6 +39,8 @@ var wall_at: Callable = Callable()
 ## 中国 A 推广（主导 2026-11-20：码头屋窄，锚牌压住门左窗）：side 为 left／right（门左、门右 offset_m 米）或
 ## corner（挂在本户较宽一侧的墙角里 WALL_MARGIN），lift_m 抬高挂点；不写 sign 的户照原规则。
 var sign_rule: Callable = Callable()
+## 真实 GLB 搭好后，取最终门轴、窗洞和檐高。
+var street_at: Callable = Callable()
 ## 露天棚的门位（Hd2dCityGeometry.open_doors，与几何共用同一个字典）：挂牌挂在棚右前檐柱上（9.41）。
 var open_doors: Dictionary = {}
 ## 遮挡半透明材质列表；城市视图传入挂牌专用的列表（以主角头部为圆心），侧视取景传入城市几何的列表。
@@ -118,12 +120,291 @@ func build(map: CityMapDef) -> Node3D:
 		var key: StringName = key_for(building, map.tileset_id)
 		if key.is_empty():
 			continue
-		var sign: Node3D = build_one(key, anchor(Vector2i(x, y)), _side_offset(Vector2i(x, y)))
+		var cell := Vector2i(x, y)
+		var sign: Node3D = _street_sign(key, cell)
+		if sign == null:
+			sign = build_one(key, anchor(cell), _side_offset(cell))
 		sign.name = "Sign_%d_%s" % [building, key]
 		sign.set_meta(&"building_id", building)
 		sign.set_meta(&"key", key)
 		root.add_child(sign)
 	return root
+
+
+## 只在真实街屋搭完后使用。底图、棚屋、宫城仍按各自的规则找墙。
+func _street_sign(key: StringName, door: Vector2i) -> Node3D:
+	if not street_at.is_valid():
+		return null
+	var place: Hd2dCityFrontage.Placement = street_at.call(door)
+	if place == null:
+		return null
+	# 东非清真寺与本区其他街屋共用底图。沿用原设施和交互键，牌面采用清真寺图标。
+	if key == &"church" and place.mosque:
+		key = &"church_islamic"
+	var hang: Dictionary = Hd2dSceneDesc.section(desc, "hang")
+	var board: Dictionary = Hd2dSceneDesc.section(hang, "board")
+	var size := Vector2(
+		Hd2dSceneDesc.number(board, "width_m", 1.2), Hd2dSceneDesc.number(board, "height_m", 0.9)
+	)
+	var center: float = (door.x + 1) * cell_size
+	var arm: float = Hd2dSceneDesc.number(Hd2dSceneDesc.section(hang, "arm"), "height_m", 3.05)
+	# 按母模原尺寸分辨深廊和局部雨篷。前者的柱列会吞掉短铁臂。
+	var porch: float = (place.origin.z - place.wall_z) / place.scale_y
+	var gallery := porch >= 1.44 or place.colonnade
+	# 先搜门柱，才向外扩展。宁可在近处换挂法，也不越过一排窗去远端找墙。
+	for radius: float in [1.85, 2.2, 2.98]:
+		if place.eave >= 2.45 and not gallery:
+			var hanging := _hang(key, place, center, size, arm, radius)
+			if hanging != null:
+				return hanging
+		var panel := _mount(key, place, center, size, board, radius, gallery)
+		if panel != null:
+			return panel
+		if radius < 2.2:
+			continue
+		# 无实墙的圆屋等用门旁木柱。整条柱身避窗，连同柱帽一起限高。
+		for width: float in [0.84, 0.72, 0.66, 0.60]:
+			var ratio := width / size.x
+			var tall := size.y * ratio
+			var top := minf(1.20 + tall, place.eave - 0.13)
+			if top - tall < 1.10:
+				continue
+			var x := _slot(place, center, width, 0.0, top + 0.05, true)
+			if absf(x - center) <= radius:
+				return _stand(
+					key,
+					board,
+					Vector3(x, 0, place.origin.z - 0.13),
+					top - tall * 0.5,
+					size * ratio,
+					ratio
+				)
+	push_error("街屋无安全挂牌位置 %s" % door)
+	return null
+
+
+## 扁牌背板嵌在门侧实墙，另试两层窗间的额枋。深廊从檐梁下垂挂。
+func _mount(
+	key: StringName,
+	place: Hd2dCityFrontage.Placement,
+	center: float,
+	size: Vector2,
+	board: Dictionary,
+	radius: float,
+	gallery: bool
+) -> Node3D:
+	var depth := place.origin.z - place.wall_z
+	var ceiling := minf(3.42, place.eave - (0.17 if gallery else 0.085))
+	var tops: Array[float] = [
+		minf(ceiling, 1.88), minf(ceiling, 2.94), minf(ceiling, 2.76), minf(ceiling, 2.55), ceiling
+	]
+	for hole: Rect2 in place.windows:
+		var band := hole.position.y - 0.04
+		if band > 2.0 and band < ceiling and not tops.has(band):
+			tops.append(band)
+	for width: float in [0.84, 0.72, 0.66, 0.60]:
+		var ratio := width / size.x
+		var tall := size.y * ratio
+		for top: float in tops:
+			if top - tall < 0.96:
+				continue
+			var x := _slot(place, center, width, top - tall - 0.068, top)
+			if absf(x - center) > radius:
+				continue
+			var reach := place.sign_depth(x, width, top)
+			if gallery:
+				reach = maxf(reach, minf(0.65, depth - 0.05))
+			if not _visible(place, x, width, top - tall, top, reach):
+				continue
+			var node := Node3D.new()
+			node.position = Vector3(x, 0, place.wall_z)
+			var panel := _board(key, board, reach)
+			panel.position.y = top - tall * 0.5
+			panel.scale = Vector3(ratio, ratio, 1.0)
+			node.add_child(panel)
+			var wood := _tiled("wood", Color("694321"))
+			if gallery or reach > 0.25:
+				var beam := minf(place.eave - 0.05, top + 0.24)
+				node.add_child(
+					_bar(
+						Vector3(0.09, 0.10, reach + 0.06),
+						Vector3(0, beam, reach * 0.5),
+						wood,
+						"PorchBeam"
+					)
+				)
+				var iron := _tiled("iron", Color("2e2620"))
+				node.add_child(
+					_bar(Vector3(width, 0.05, 0.05), Vector3(0, beam, reach), iron, "Rail")
+				)
+				for side: int in [-1, 1]:
+					node.add_child(
+						_bar(
+							Vector3(0.03, beam - top, 0.03),
+							Vector3(side * width * 0.36, (beam + top) * 0.5, reach),
+							iron,
+							"Hook%d" % side
+						)
+					)
+				node.set_meta(&"mount", &"porch_hang")
+			else:
+				node.add_child(
+					_bar(
+						Vector3(width + 0.012, tall + 0.04, reach),
+						Vector3(0, panel.position.y, reach * 0.5 - 0.026),
+						wood,
+						"Plaque"
+					)
+				)
+				node.set_meta(&"mount", &"wall_plaque")
+			return node
+	return null
+
+
+## 镜头俯角 44°，同时检查正面和向下投影，避开窗洞。
+static func _visible(
+	place: Hd2dCityFrontage.Placement,
+	x: float,
+	width: float,
+	bottom: float,
+	top: float,
+	reach: float
+) -> bool:
+	var plate := Rect2(x - width / 2, bottom - reach - 0.015, width, top - bottom + reach + 0.015)
+	# 画面两侧的深挑牌还会横向遮住窗棂。按前伸量为视场边缘留出横向余量。
+	var side := reach * 0.30
+	plate = plate.grow_individual(side, 0, side, 0)
+	for hole: Rect2 in place.windows:
+		if plate.intersects(hole):
+			return false
+	return true
+
+
+## 把横条、吊链、吊环和牌面作为一套缩放，铁臂根部始终锚定墙面。
+## 双层屋在上窗台下另试短臂，给 44° 镜头的向下投影留余量。
+func _hang(
+	key: StringName,
+	place: Hd2dCityFrontage.Placement,
+	center: float,
+	size: Vector2,
+	arm: float,
+	radius: float
+) -> Node3D:
+	var hang := Hd2dSceneDesc.section(desc, "hang")
+	var board := Hd2dSceneDesc.section(hang, "board")
+	var length := Hd2dSceneDesc.number(Hd2dSceneDesc.section(hang, "arm"), "length_m", 0.95)
+	# 立面很浅的教堂和钟楼也让铁臂尖端止于自家地块前沿。
+	var reach := (place.origin.z - place.wall_z) / length
+	var drop := arm - Hd2dSceneDesc.number(board, "center_height_m", 2.35) + size.y * 0.5
+	var heights: Array[float] = [minf(arm, place.eave - 0.18)]
+	if place.eave >= 3.5:
+		for hole: Rect2 in place.windows:
+			var band := minf(hole.position.y - 0.10, minf(3.65, place.eave - 0.18))
+			if band > 2.4 and not heights.has(band):
+				heights.append(band)
+	for width: float in [1.20, 0.96, 0.84, 0.72, 0.66]:
+		var ratio := width / size.x
+		for height: float in heights:
+			if height - drop * ratio < 0.96:
+				continue
+			var depth := 0.42 if height != heights[0] or place.eave < 2.75 else 0.66
+			# 给门篷和凸窗多留出 20 厘米，避免铁臂根部穿过挑檐。
+			var x := _slot(
+				place,
+				center,
+				width,
+				height - drop * ratio - 0.8 * depth,
+				height + 0.03,
+				false,
+				1.21
+			)
+			if absf(x - center) <= radius:
+				var top := height - (drop - size.y) * ratio
+				depth = maxf(depth, (place.sign_depth(x, width, top) + 0.015) / 0.8)
+				if (
+					depth > reach
+					or not _visible(place, x, width, height - drop * ratio, top, depth * 0.8)
+				):
+					continue
+				var node := build_one(
+					key, Vector3(x, height - arm * ratio, place.wall_z - 0.015), 0.0
+				)
+				node.scale = Vector3(ratio, ratio, depth)
+				return node
+	return null
+
+
+## 候选区间沿门向两侧搜索，碰窗直接跳到窗外沿。双门之间按两门中线分配。
+static func _slot(
+	place: Hd2dCityFrontage.Placement,
+	center: float,
+	width: float,
+	bottom: float,
+	top: float,
+	yard: bool = false,
+	setback: float = 1.01
+) -> float:
+	var best: float = INF
+	var middle: float = place.origin.x + place.spacing * 0.5
+	for side: float in [1.0, -1.0]:
+		var span := place.lot if yard else place.wall
+		var end: float = span.y if side > 0.0 else span.x
+		if place.spacing > 0.0 and (middle - center) * side > 0.0:
+			end = middle
+		var limit: float = (end - center) * side - 0.025
+		var local: float = place.second if center > middle else 0.0
+		var sign_side := -side if place.mirror_x else side
+		var jamb: float = place.origin.x + place.map_x(local + sign_side * place.door_half)
+		var start: float = maxf(setback, (jamb - center) * side + 0.03)
+		# 门侧留出当地窗框宽度。缩得很小的翼墙也至少留 5.5 厘米。
+		var wing: float = absf(place.origin.x + place.map_x(local + sign_side) - center)
+		var margin: float = clampf(wing * 0.075, 0.055, 0.09)
+		for index: int in place.windows.size():
+			var hole: Rect2 = place.windows[index if side > 0 else -index - 1]
+			if bottom >= hole.end.y + 0.05 or top <= hole.position.y - 0.035:
+				continue
+			var near: float = hole.position.x - center if side > 0 else center - hole.end.x
+			if start + width > near - margin:
+				start = maxf(start, near + hole.size.x + margin)
+		var x: float = center + side * (start + width * 0.5)
+		if start + width <= limit and absf(x - center) < absf(best - center) - 0.001:
+			best = x
+	return best
+
+
+## 门旁木架，木柱、柱脚、压顶和锻铁箍沿用本城材质，保留 Board 路径与淡出。
+func _stand(
+	key: StringName, board: Dictionary, at: Vector3, y: float, size: Vector2, ratio: float
+) -> Node3D:
+	var node := Node3D.new()
+	node.position = at
+	var wood := _tiled("wood", Hd2dSceneDesc.color(board, "edge_color", Color("6b4a2c")))
+	var iron := _tiled("iron", Color("2e2620"))
+	var top: float = y + size.y * 0.5
+	var post: float = minf(0.105, size.x * 0.22)
+	node.add_child(_bar(Vector3(post, top, post), Vector3(0, top * 0.5, 0), wood, "Post"))
+	node.add_child(_bar(Vector3(post * 1.8, 0.13, post * 1.8), Vector3(0, 0.065, 0), wood, "Foot"))
+	node.add_child(
+		_bar(Vector3(post * 1.25, 0.045, post * 1.25), Vector3(0, 0.145, 0), iron, "Collar")
+	)
+	node.add_child(
+		_bar(Vector3(size.x, 0.05, post * 1.65), Vector3(0, top + 0.025, 0.03), wood, "Cap")
+	)
+	var panel := _board(key, board, post * 0.5 + 0.026)
+	panel.position.y = y
+	panel.scale = Vector3(ratio, ratio, 1.0)
+	node.add_child(panel)
+	return node
+
+
+static func _street_at(door: Vector2i, geometry: Hd2dCityGeometry) -> Hd2dCityFrontage.Placement:
+	if geometry == null or geometry.houses == null:
+		return null
+	var house := _model_house_at(door, geometry)
+	if house == null or not house.has_meta(&"street_placement"):
+		return null
+	var place: Hd2dCityFrontage.Placement = house.get_meta(&"street_placement")
+	return place
 
 
 ## 一块挂牌：以挂点为原点，+x 向右、+z 朝镜头（墙外）。尺寸见 docs/art/sign-models.md。
@@ -222,6 +503,7 @@ func _shed_anchor(door: Vector2i) -> Vector3:
 ## 窗让开牌板（主导转用户 2026-11-04：巴拿马城挂牌压住半扇窗）。几何 build 之前调用；sign_slot 不持有 maker，
 ## 后台搭建时调用方要保住 maker（Hd2dCityView._slot_maker）。
 static func bind_to(maker: Hd2dCitySigns, geometry: Hd2dCityGeometry) -> void:
+	maker.street_at = _street_at.bind(geometry)
 	maker.wall_front = geometry.sign_wall_front
 	maker.gate_halves = geometry.gate_halves
 	maker.wall_span = house_span.bind(geometry)

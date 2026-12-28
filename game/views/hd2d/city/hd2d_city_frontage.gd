@@ -45,76 +45,197 @@ static func axis(h: Hd2dCityHouses.House, cell: float) -> float:
 	return (h.wx0 + h.wx1) * 0.5
 
 
-## 一体烘焙的模型只含一个表面。门框以内保留基本人尺度，左右墙各自适配。
-## 进深不够让视线越过时先把北缘往南退，仍然不足的地块使用低檐型号。
+class Placement:
+	var origin: Vector3
+	var lot: Vector2
+	var box: AABB
+	var scale_y: float
+	var mirror_x: bool
+	var colonnade: bool
+	var mosque: bool
+	var wings: Vector2
+	var second: float
+	var spacing: float
+	var door_half: float
+	var wall: Vector2
+	var wall_z: float
+	var eave: float
+	var windows: Array[Rect2] = []
+	var relief: Array[Vector4] = []
+
+	# 对候选牌面求看到整块牌所需的最短挑距。绕过构件前缘或降到其投影下方即可。
+	func sign_depth(x: float, width: float, top: float) -> float:
+		var reach := 0.068
+		for part: Vector4 in relief:
+			if part.x < x + width * 0.5 and part.y > x - width * 0.5:
+				reach = maxf(reach, minf(part.z, top - part.w) + 0.025)
+		return minf(reach, origin.z - wall_z - 0.02)
+
+	func map_x(x: float) -> float:
+		if mirror_x:
+			return -x * scale_y
+		if x <= 0.0:
+			return x * wings.x
+		if x < second:
+			return x * spacing / second
+		return spacing + (x - second) * wings.y
+
+	func map_point(p: Vector3) -> Vector3:
+		return Vector3(map_x(p.x), (p.y - box.position.y) * scale_y, (p.z - box.end.z) * scale_y)
+
+	func measure(data: Dictionary) -> void:
+		windows.clear()
+		colonnade = Hd2dSceneDesc.flag(data, "colonnade", false)
+		door_half = Hd2dSceneDesc.number(data, "door_half", 1.0)
+		var face: Array = data["wall"]
+		var west: float = face[0]
+		var east: float = face[1]
+		var z: float = face[2]
+		if mirror_x:
+			west = face[1]
+			east = face[0]
+		wall = Vector2(map_x(west), map_x(east)) + Vector2.ONE * origin.x
+		wall_z = origin.z + (z - box.end.z) * scale_y
+		eave = origin.y + (Hd2dSceneDesc.number(data, "eave_h", 0) - box.position.y) * scale_y
+		relief.clear()
+		for values: Array in data.get("relief", []):
+			var part := PackedFloat32Array(values)
+			var x := origin.x + map_x(part[0])
+			var end := origin.x + map_x(part[1])
+			relief.append(
+				Vector4(
+					minf(x, end),
+					maxf(x, end),
+					part[2] * scale_y,
+					origin.y + (part[3] - box.position.y) * scale_y
+				)
+			)
+		for row: Array in data["windows"]:
+			var x0: float = row[0]
+			var y0: float = row[1]
+			var x1: float = row[2]
+			var y1: float = row[3]
+			var a: Vector3 = origin + map_point(Vector3(x0, y0, z))
+			var b: Vector3 = origin + map_point(Vector3(x1, y1, z))
+			windows.append(Rect2(a.x, a.y, b.x - a.x, b.y - a.y).abs())
+		if mirror_x:
+			windows.reverse()
+
+	# 只有镜像和双门需要重建顶点。各表面共用整屋包围盒，窗玻璃不能单独贴地。
+	func apply(node: MeshInstance3D) -> void:
+		if not mirror_x and second == 0.0:
+			node.transform = Transform3D(
+				Basis.from_scale(Vector3.ONE * scale_y), origin + map_point(Vector3.ZERO)
+			)
+			return
+		# 预热网格的 Packed 数组由各户共用。只复制要改写的通道，避免下次进港再镜像或平移一次。
+		var arrays: Array = ModelCpuData.surface_arrays(node.mesh, 0).duplicate()
+		if arrays.is_empty():
+			return
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		points = points.duplicate()
+		for i: int in points.size():
+			points[i] = map_point(points[i])
+		arrays[Mesh.ARRAY_VERTEX] = points
+		if mirror_x:
+			_reflect(arrays, points.size())
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		node.mesh = mesh
+		node.transform = Transform3D(Basis.IDENTITY, origin)
+
+	func _reflect(arrays: Array, count: int) -> void:
+		if arrays[Mesh.ARRAY_NORMAL] != null:
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			normals = normals.duplicate()
+			for i: int in normals.size():
+				normals[i].x *= -1.0
+			arrays[Mesh.ARRAY_NORMAL] = normals
+		if arrays[Mesh.ARRAY_TANGENT] != null:
+			var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+			tangents = tangents.duplicate()
+			for i: int in range(0, tangents.size(), 4):
+				tangents[i] *= -1.0
+				tangents[i + 3] *= -1.0
+			arrays[Mesh.ARRAY_TANGENT] = tangents
+		var indices := PackedInt32Array()
+		if arrays[Mesh.ARRAY_INDEX] != null:
+			indices = arrays[Mesh.ARRAY_INDEX]
+			indices = indices.duplicate()
+		if indices.is_empty():
+			indices = PackedInt32Array(range(count))
+		for i: int in range(0, indices.size(), 3):
+			var first: int = indices[i]
+			indices[i] = indices[i + 1]
+			indices[i + 1] = first
+		arrays[Mesh.ARRAY_INDEX] = indices
+
+
+## 沿门轴统一缩放。屋高 ≤ 视线限高 + 屋后余深 × tan(44°)，直接解出最大比例。
 static func fit(
-	node: MeshInstance3D,
-	h: Hd2dCityHouses.House,
-	g: Hd2dCityGeometry,
-	entry: Dictionary,
-	lift: float
-) -> void:
-	var original: Mesh = node.mesh
-	var box: AABB = original.get_aabb()
-	var wide: float = h.wx1 - h.wx0
-	var deep: float = h.wz1 - h.wz0
-	var door: float = axis(h, g.cell_size)
-	# 双门共顶时按两个实际门轴分段适配，避免只对齐第一扇门。
-	var second: float = Hd2dSceneDesc.number(entry, "second_axis", 0.0)
-	var spacing: float = 0.0
+	box: AABB, h: Hd2dCityHouses.House, g: Hd2dCityGeometry, entry: Dictionary, lift: float
+) -> Placement:
+	var place := Placement.new()
+	place.box = box
+	place.lot = Vector2(h.wx0, h.wx1)
+	var door := axis(h, g.cell_size)
+	var second := Hd2dSceneDesc.number(entry, "second_axis", 0.0)
 	if second > 0.0 and second < box.end.x and h.notches.size() == 2:
 		door = (mini(h.notches[0], h.notches[1]) + 1) * g.cell_size
-		spacing = absi(h.notches[1] - h.notches[0]) * g.cell_size
-	var ht: float = Hd2dSceneDesc.number(entry, "height", box.size.y)
-	var unit: float = clampf(wide / box.size.x, 0.79, 1.08)
-	var tall: float = minf(ht, box.size.y * unit)
-	var clearance: float = limit(h, g)
-	var sight: Dictionary = Hd2dSceneDesc.section(g.houses.spec, "door_sight")
-	if sight.has("enabled") and not Hd2dSceneDesc.flag(sight, "enabled", true):
-		clearance = INF
-	var setback: float = clampf((tall - clearance) / 0.96568, 0.0, maxf(0, deep - 3.1))
-	tall = minf(tall, maxf(2.92, clearance + setback * 0.96568))
-	var xscale: float = minf(1.07, minf(door - h.wx0, h.wx1 - door) / 1.07)
-	var left: float = door - h.wx0 - 0.025
-	var right: float = h.wx1 - door - 0.025
-	var zscale: float = (deep - setback - 0.04) / box.size.z
-	var knee: float = minf(2.25, box.size.y * 0.72)
-	var door_high: float = minf(knee * 1.02, tall * 0.78)
-	var source_arrays: Array = ModelCpuData.surface_arrays(original, 0)
-	if source_arrays.size() <= Mesh.ARRAY_VERTEX:
-		return
-	var arrays: Array = source_arrays.duplicate()
-	var source_points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var points: PackedVector3Array = source_points.duplicate()
-	for i: int in points.size():
-		var p: Vector3 = points[i]
-		var reach: float = box.end.x if p.x > 0.0 else -box.position.x
-		var side: float = right if p.x > 0.0 else left
-		var core: float = minf(0.76, side * 0.69)
-		var half: float = core * xscale
-		var x: float = absf(p.x)
-		if spacing > 0.0 and p.x > 0.0:
-			x = x * (spacing / second) if x <= second else remap(x, second, reach, spacing, side)
-		else:
-			x = x * xscale if x <= core else remap(x, core, reach, half, side)
-		var y: float = p.y - box.position.y
-		y = (
-			remap(y, 0.0, knee, 0.0, door_high)
-			if y <= knee
-			else remap(y, knee, box.size.y, door_high, tall)
+		place.second = second
+		place.spacing = absi(h.notches[1] - h.notches[0]) * g.cell_size
+	place.origin = Vector3(door, lift, h.wz1 - 0.02)
+	place.mirror_x = place.second == 0.0 and Hd2dSceneDesc.flag(entry, "mirror_x", false)
+	var west := box.end.x if place.mirror_x else -box.position.x
+	var east := -box.position.x if place.mirror_x else box.end.x - place.second
+	var left := (door - h.wx0 - 0.025) / maxf(west, 0.001)
+	var right := (h.wx1 - door - place.spacing - 0.025) / maxf(east, 0.001)
+	var deep := h.wz1 - h.wz0 - 0.04
+	var height := Hd2dSceneDesc.number(entry, "height", box.size.y)
+	var unit := minf(
+		minf(left, right), minf(deep / maxf(box.size.z, 0.001), height / maxf(box.size.y, 0.001))
+	)
+	var sight := Hd2dSceneDesc.section(g.houses.spec, "door_sight")
+	if Hd2dSceneDesc.flag(sight, "enabled", true):
+		var slope := tan(deg_to_rad(44.0))
+		unit = minf(
+			unit, (limit(h, g) + deep * slope) / maxf(0.001, box.size.y + box.size.z * slope)
 		)
-		points[i] = Vector3(signf(p.x) * x, y, (p.z - box.end.z) * zscale)
-	arrays[Mesh.ARRAY_VERTEX] = points
-	var mesh: ArrayMesh = ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	node.mesh = mesh
-	node.transform = Transform3D(Basis.IDENTITY, Vector3(door, lift, h.wz1 - 0.02))
-	h.eave = tall
+	place.scale_y = maxf(unit, 0.0001)
+	place.wings = Vector2.ONE * place.scale_y
+	if not g.has_meta(&"street_metrics"):
+		g.set_meta(&"street_metrics", Hd2dSceneDesc.new().read("city_model_metrics.json"))
+	var metrics: Dictionary = g.get_meta(&"street_metrics")
+	var id := Hd2dCityHouseModels.pick(h, entry)
+	if metrics.has(id):
+		var data: Dictionary = metrics[id]
+		place.mosque = id.get_slice(":", 4) in ["masjid", "masjid_compact"]
+		place.measure(data)
+		h.set_meta(&"street_placement", place)
+		# 双门分别量两侧墙宽，转角屋按镜像后的短墙收紧描边和触控盒。
+		for d: Dictionary in g.map.doors:
+			var x: int = d.x
+			var y: int = d.y
+			var center := (x + 1) * g.cell_size
+			if (
+				not is_equal_approx(center, door)
+				and not is_equal_approx(center, door + place.spacing)
+			):
+				continue
+			if y < h.z0 or y > h.z1:
+				continue
+			var room := minf(center - place.wall.x, place.wall.y - center)
+			var width := minf(2.0 * room, clampf(place.door_half * 2.0 * place.scale_y, 1.4, 2.7))
+			g.houses.note_gate(Vector2i(x, y), width, minf(place.eave - 0.15, 2.5 * place.scale_y))
+	h.eave = box.size.y * place.scale_y
 	h.slope = 0.0
-	h.set_meta(&"street_door", node.position)
-	if spacing > 0.0:
-		h.set_meta(&"second_door", node.position + Vector3.RIGHT * spacing)
-	h.set_meta(&"street_box", node.transform * mesh.get_aabb())
+	h.set_meta(&"street_door", place.origin)
+	if place.spacing > 0.0:
+		h.set_meta(&"second_door", place.origin + Vector3.RIGHT * place.spacing)
+	var start := place.map_point(box.position)
+	var end := place.map_point(box.end)
+	h.set_meta(&"street_box", AABB(place.origin + start.min(end), (end - start).abs()))
+	return place
 
 
 ## 中央门楼也走民居的预热、材质和幽灵通路，跨场景裁切时按地图原点平移。
@@ -255,23 +376,6 @@ static func append_fixed(owner: Hd2dCityHouses, entries: Array[Dictionary], out:
 		out.append(palace)
 		skyline(owner, entries, out)
 	sites(owner, entries, out)
-
-
-static func place_part(
-	node: MeshInstance3D,
-	house: Hd2dCityHouses.House,
-	geometry: Hd2dCityGeometry,
-	entry: Dictionary,
-	lift: float,
-	at: Transform3D
-) -> Array[ShaderMaterial]:
-	var fit_kind: String = Hd2dSceneDesc.text(entry, "fit", "")
-	if fit_kind == "street":
-		fit(node, house, geometry, entry, lift)
-	elif fit_kind == "site":
-		node.transform = at
-		node.position -= offset(geometry)
-	return geometry.tree_fade_materials if fit_kind == "site" else geometry.fade_materials
 
 
 static func sight_blocked(

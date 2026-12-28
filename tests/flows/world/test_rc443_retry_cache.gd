@@ -167,3 +167,60 @@ func _report_stuck(ctx: FlowContext) -> void:
 				)
 			)
 		)
+
+
+func _berth_case(
+	map: WorldMapDef, area: Rect2i, source: Vector2i, target: Vector2i, objective: int
+) -> Dictionary:
+	var fleet := Fleet.new()
+	fleet.uid = 701
+	fleet.route_nodes = [0, 0, 0, 0]
+	fleet.route_filled = [false, false, false, false]
+	fleet.world_x = source.x
+	fleet.world_y = source.y
+	fleet.target_x = target.x
+	fleet.target_y = target.y
+	fleet.exact_target = true
+	fleet.objective = objective
+	fleet.objective_argument = 42
+	assert_true(NpcRouteRules.prepare(fleet, NpcGraph.new(), map, area))
+	return fleet.to_dict()
+
+
+func test_berth_and_waypoint_replay_state_and_invalidate_inputs() -> void:
+	NpcRouteRules.clear_retry_memo()
+	var tiles := PackedByteArray()
+	tiles.resize(80 * 80)
+	var port := Vector2i(36, 36)
+	tiles[36 * 80 + 36] = 0x40
+	var map := WorldMapDef.new(80, 80, tiles)
+	var area := Rect2i(0, 0, 72, 72)
+	var start := Vector2i(26, 30)
+	for i: int in 8:
+		match i:
+			1:
+				map._tiles[34 * 80 + 36] = 0x40
+			2:
+				area.position = Vector2i(0, 8)
+			3:
+				start = Vector2i(33, 37)
+			4:
+				map = WorldMapDef.new(80, 80, tiles)
+			5:
+				port = Vector2i(35, 36)
+			6:
+				tiles.fill(0x40)
+				map = WorldMapDef.new(80, 80, tiles)
+		var objective: int = 4 if i == 7 else 0
+		NpcRouteRules.retry_cache = false
+		var expected := _berth_case(map, area, start, port, objective)
+		NpcRouteRules.retry_cache = true
+		for repeat: int in 2:
+			assert_eq(_berth_case(map, area, start, port, objective), expected, str(i))
+		assert_true(NpcRouteRules._port_memo.has(701))
+		assert_true(NpcRouteRules._prepare_memo.has(701))
+		if i == 6:
+			var x: int = expected.target_x
+			var y: int = expected.target_y
+			var actual := Vector2i(x, y)
+			assert_eq(actual, port + NpcLocalRoute.PORT_OFFSETS[-1])

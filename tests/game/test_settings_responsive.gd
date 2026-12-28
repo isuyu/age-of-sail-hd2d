@@ -268,3 +268,45 @@ func test_drag_volume_and_tab_navigation() -> void:
 	await wait_process_frames(2)
 	assert_eq(panel.page, 0)
 	panel.free()
+
+
+func test_screen_survey_rows_follow_focus_and_fit_both_locales() -> void:
+	var devices := [
+		DEVICES[6], [1280, 720, 1.0], DEVICES[3], [2160, 1584, 2.625], DEVICES[0], DEVICES[2]
+	]
+	for spec: Array in devices:
+		for locale: StringName in [&"zh_Hans", &"zh_Hant"]:
+			for percent: int in [100, 125, 150]:
+				var panel := await _open(spec, locale, percent)
+				panel.leave = {"show": true}
+				panel.open(AppSettings.defaults(), _text)
+				var safe := DisplayLayout.control_safe_rect(Vector2(screen))
+				if not UiScale.mobile_layout:
+					panel.fit_area(
+						Rect2(
+							safe.position + UiScale.size(16, 60), safe.size - UiScale.size(32, 76)
+						)
+					)
+				panel._show_page(2)
+				await wait_process_frames(5)
+				var frame := panel.get_global_rect()
+				var body := panel._scroll.get_global_rect()
+				assert_true(safe.encloses(frame), str(spec, percent, frame))
+				assert_false(body.intersects(panel._restore.get_global_rect()))
+				assert_false(body.intersects(panel._back.get_global_rect()))
+				var rows := panel._frame_scroll.rows()
+				assert_eq(rows[-2].name, &"SeaSurveyFog")
+				assert_eq(rows[-1].name, &"SeaChartGrid")
+				for row: Control in rows:
+					_check_row(row, SettingsRows.hit())
+				rows[-3].grab_focus()
+				for index: int in [-2, -1]:
+					panel._step_rows(1)
+					await wait_process_frames(3)
+					var row := rows[index] as Button
+					assert_true(row.has_focus())
+					assert_true(body.grow(1).encloses(row.get_global_rect()), str(spec, percent))
+					assert_eq(row.modulate.a, 1.0)
+					var selected: int = row.get_meta(&"selected")
+					assert_eq(selected, 1 if index == -2 else 0)
+				panel.free()

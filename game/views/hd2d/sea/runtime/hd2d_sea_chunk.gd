@@ -538,6 +538,7 @@ func set_tier(t: int) -> void:
 			caster.visible = _shared.quality.tree_shadow[tier]
 			caster.multimesh.instance_count = 0
 		e["up"] = false
+		e.erase("cursor")
 	for mmi: MultiMeshInstance3D in _peaks:
 		mmi.cast_shadow = _peak_shadow()
 
@@ -626,12 +627,18 @@ func release_far_trees(focus: Vector2, half_width: float = 17.0) -> void:
 	var l: Vector2 = focus - rect.position
 	for sk: Vector2i in _tree_secs:
 		var e: Dictionary = _tree_secs[sk]
-		if e["up"] and _sector_dist(sk, l) > r:
-			for mmi: MultiMeshInstance3D in e["mmi"]:
-				mmi.multimesh.instance_count = 0
-			for caster: MultiMeshInstance3D in e["shadow"]:
-				caster.multimesh.instance_count = 0
-			e["up"] = false
+		if (e["up"] or e.has("cursor")) and _sector_dist(sk, l) > r:
+			release_trees(sk)
+
+
+## 上传到一半也要清空已写入的小格；下次进岸从头提交。
+func release_trees(sk: Vector2i) -> void:
+	var e: Dictionary = _tree_secs[sk]
+	for list: String in ["mmi", "shadow"]:
+		for mmi: MultiMeshInstance3D in e[list]:
+			mmi.multimesh.instance_count = 0
+	e.erase("cursor")
+	e["up"] = false
 
 
 func _sector_dist(sk: Vector2i, l: Vector2) -> float:
@@ -727,17 +734,32 @@ func decode_trees(sk: Vector2i) -> Array[PackedFloat32Array]:
 
 
 ## 把解码好的实例数据交给 MultiMesh（主线程，或块还没挂上场景树时的后台线程）
-func apply_trees(sk: Vector2i, bufs: Array[PackedFloat32Array]) -> void:
+func apply_trees(sk: Vector2i, bufs: Array[PackedFloat32Array], budget: int = -1) -> bool:
 	var e: Dictionary = _tree_secs[sk]
-	for list: String in ["mmi", "shadow"]:
-		var instances: Array = e[list]
-		for i: int in instances.size():
-			var mmi: MultiMeshInstance3D = instances[i]
-			var mm: MultiMesh = mmi.multimesh
-			mm.instance_count = bufs[i].size() / 16
-			if mm.instance_count > 0:
-				mm.buffer = bufs[i]
+	var trees: Array = e["mmi"]
+	var shadows: Array = e["shadow"]
+	var start: int = e.get("cursor", 0)
+	var end: int = trees.size() if budget < 0 else mini(start + budget, trees.size())
+	# 树与投影同帧写入；首次建块仍由后台一次完成。
+	for i: int in range(start, end):
+		var tree: MultiMeshInstance3D = trees[i]
+		_upload_cell(tree, bufs[i])
+		if i < shadows.size():
+			var shadow: MultiMeshInstance3D = shadows[i]
+			_upload_cell(shadow, bufs[i])
+	if end < trees.size():
+		e["cursor"] = end
+		return false
+	e.erase("cursor")
 	e["up"] = true
+	return true
+
+
+static func _upload_cell(mmi: MultiMeshInstance3D, buf: PackedFloat32Array) -> void:
+	var mm: MultiMesh = mmi.multimesh
+	mm.instance_count = buf.size() / 16
+	if mm.instance_count > 0:
+		mm.buffer = buf
 
 
 ## 同步上传焦点半径内还没上传的树扇区（build 里在后台线程用）

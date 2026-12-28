@@ -107,7 +107,9 @@ def roof(x, z, y, w, d, h, style, hip=False):
 
 
 def screen(x, z, y, w, h, spacing, wood="timber"):
-    box("glass", x, z, y, w, 0.095, h)
+    from mesh import pane
+
+    pane(x, z - 0.045, y, w, h)
     for i in range(max(2, int(w / spacing)) + 1):
         a = x + w * (i / max(2, int(w / spacing)) - 0.5)
         box(wood, a, z + 0.07, y, 0.054, 0.078, h)
@@ -154,10 +156,10 @@ def portal(x, z, y=0, mat="red"):
     box("timber", x, z + 0.13, y + 2.37, 2.19, 0.23, 0.18)
 
 
-def bays(x, z, y, w, h, axes, wood, step=2.08):
+def bays(x, z, y, w, h, axes, wood, step=2.08, jamb=1.16):
     # 门轴左右分别排开间，窗口不会切进门框。
     left = x - w / 2
-    for stop in [a - 1.16 for a in axes] + [x + w / 2]:
+    for stop in [a - jamb for a in axes] + [x + w / 2]:
         size = stop - left
         if size > 0.73:
             n = max(1, round(size / step))
@@ -174,7 +176,7 @@ def bays(x, z, y, w, h, axes, wood, step=2.08):
                 )
             for j in range(n + 1):
                 box(wood, left + j * size / n, z + 0.063, y, 0.125, 0.18, h)
-        left = stop + 2.32
+        left = stop + 2 * jamb
 
 
 def shop(key, w, d, x):
@@ -203,7 +205,7 @@ def shop(key, w, d, x):
     box("timber", x, mid, raised, wide + 0.14, length + 0.14, 0.23)
     for j in [raised + 0.21, cap - 0.28]:
         box(wood, x, mid, j, wide + 0.2, length + 0.22, 0.15)
-    bays(x, doorz, raised, wide, h - 0.17, [0], wood)
+    bays(x, doorz, raised, wide, h - 0.17, [0], wood, jamb=2.17)
     portal(0, doorz + 0.07, raised, wood)
     for s in S:
         rod("timber", (1.46 * s, 0, doorz + 0.58), (1.46 * s, cap, doorz + 0.58), 0.098)
@@ -243,23 +245,19 @@ def shop(key, w, d, x):
         )
     if key in ("spice", "longhouse", "jetty"):
         mat = {"spice": "red", "jetty": "sea"}.get(key, "green")
-        y = 2.67 + raised
-        for a, b in [(x - wide * 0.5, -1.26), (1.26, x + wide * 0.5)]:
-            if b - a < 0.5:
-                continue
-            face(
-                mat,
-                [
-                    (a, y + 0.27, doorz),
-                    (b, y + 0.27, doorz),
-                    (b, y - 0.29, doorz + 0.93),
-                    (a, y - 0.29, doorz + 0.93),
-                ],
-                (0, 1, 0),
-            )
-            box(mat, (a + b) / 2, doorz + 0.93, y - 0.49, b - a, 0.06, 0.21)
-            for u in [a + 0.1, b - 0.1]:
-                box("timber", u, doorz + 0.85, 0, 0.08, 0.08, y - 0.29)
+        # 只罩门楣。两侧窗洞连同 44° 镜头下的垂边投影都留空。
+        y = cap - 0.15
+        face(
+            mat,
+            [
+                (-1.1, y, doorz),
+                (1.1, y, doorz),
+                (1.1, y - 0.19, doorz + 0.54),
+                (-1.1, y - 0.19, doorz + 0.54),
+            ],
+            (0, 1, 0),
+        )
+        box(mat, 0, doorz + 0.54, y - 0.28, 2.2, 0.055, 0.1)
     for s in S:
         box("timber", x + s * wide * 0.42, doorz + 0.48, raised, 0.128, 0.14, h)
         for j in range(4):
@@ -281,3 +279,116 @@ def shop(key, w, d, x):
             0.11,
             0.085,
         )
+
+
+def small_house(corner, style):
+    # 三种窄街屋沿用本区的格窗和屋顶。南洋木梯落在自家柱廊内。
+    x = 1.45 if corner else 0
+    sea = style == "melaka"
+    japan = style == "sakai"
+    deck = 0.48 if sea else 0.11
+    z = 0.56 if sea else 1.05
+    h = 3.41 if sea else 3.03 if japan else 3.46
+    for a in (x - 2.06, x, x + 2.06):
+        for b in (z, -1.11):
+            box("timber" if sea else "stone", a, b, 0, 0.22, 0.22, deck)
+    box(
+        "oak" if sea else "stone",
+        x,
+        -0.18,
+        deck - 0.11,
+        4.42,
+        2.09 if sea else 2.59,
+        0.15,
+    )
+    # 转角屋的短墙延伸到檐下，门扇居于两根边柱之间，保留可见的墙垛。
+    box(
+        "oak" if sea else "wall",
+        1.345 if corner else x,
+        (z - 1.13) / 2,
+        deck,
+        4.53 if corner else 4.32,
+        z + 1.13,
+        h - deck,
+    )
+    if corner:
+        box("oak" if sea else "stone", -0.82, z - 0.97, 0, 0.225, 2.15, deck + 0.18)
+        for side in S:
+            box(
+                "timber" if sea else "red",
+                side * 0.84,
+                z + 0.03,
+                deck,
+                0.135,
+                0.2,
+                h - deck,
+            )
+    half = 0.48 if corner else 0.55
+    for a in ([x + 2.08] if corner else [x - 2.08, x + 2.08]) + (
+        [-0.56, 0.56] if corner else [-0.65, 0.65]
+    ):
+        box("timber", a, z + 0.06, deck, 0.115, 0.17, h - deck)
+    for y in (deck + 0.08, h - 0.26):
+        box("timber", x, z + 0.02, y, 4.41, 0.17, 0.14)
+    for s in S:
+        box("timber", half * s / 2, z + 0.05, deck, half - 0.01, 0.11, 2.19)
+        for j in range(4):
+            box(
+                "oak" if sea or japan else "red",
+                s * (half / 4 * (j + 0.5) if corner else 0.08 + j * 0.13),
+                z + 0.12,
+                deck,
+                0.11 if corner else 0.12,
+                0.05,
+                2.18,
+            )
+        for v in (0.28, 1.89):
+            box(
+                "timber",
+                s * (0.25 if corner else 0.29),
+                z + 0.15,
+                deck + v,
+                half,
+                0.08,
+                0.07,
+            )
+        rod(
+            "gold",
+            (s * 0.105, deck + 1, z + 0.14),
+            (s * 0.105, deck + 1, z + 0.21),
+            0.057,
+        )
+    box("timber", 0, z + 0.12, deck + 2.17, 1.29 if corner else 1.56, 0.31, 0.13)
+    for j in range(4 if sea else 1):
+        box(
+            "oak" if sea else "stone",
+            0,
+            z + (0.82 - 0.21 * j if sea else 0.21),
+            0,
+            1.24 if corner else 1.38,
+            0.28 if sea else 0.5,
+            (j + 1) * (0.12 if sea else 0.14),
+        )
+    if sea:
+        roof(x, 0, h, 4.622, 2.78, 1.47, "sea", True)
+        for a in [-0.84, 0.84, x + 2.05] if corner else [x - 2.05, x + 2.05]:
+            box("timber", a, z + 0.46, 0, 0.15, 0.15, h)
+            rod("oak", (a, 1, z + 0.43), (a, 1, z - 0.13), 0.065)
+    # 高脚屋挑檐较深，成对转角同框时给门侧挑牌多留一条透视净空。
+    corner_windows = [2.28, 3.085] if sea else [2.095, 3.01]
+    for a in corner_windows if corner else [-1.42, 1.42]:
+        if sea or japan:
+            screen(
+                a,
+                z + 0.045,
+                deck + 0.72,
+                0.625 if corner else 1.02,
+                1.12 if sea else 1.31,
+                0.14 if japan else 0.24,
+            )
+        else:
+            from quanzhou import window
+
+            window(a, z + 0.042, deck + 0.60, 0.72 if corner else 1.03, 1.32)
+    if japan:
+        lantern(0.7, 2.26, z + 0.29, 0.157)

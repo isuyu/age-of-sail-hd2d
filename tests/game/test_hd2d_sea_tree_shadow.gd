@@ -125,3 +125,54 @@ func test_chunk_lamps_cap_at_max_and_keep_nearest_to_focus() -> void:
 	assert_eq(chunk.set_lamps([], Vector3.ZERO, Color.WHITE, 2.5, 3.0), 0, "白天关灯")
 	var off: int = chunk.ground_mat.get_shader_parameter("lamp_count")
 	assert_eq(off, 0)
+
+
+func test_streamed_sector_budget_retreat_resume_and_unload() -> void:
+	var chunk := _chunk(Hd2dSeaQuality.HIGH)
+	var terrain := Hd2dSeaTerrain.new()
+	add_child_autofree(terrain)
+	terrain.set_process(false)
+	terrain.shared = chunk._shared
+	terrain.focus = Vector2.ZERO
+	terrain._chunks[Vector2i.ZERO] = {"state": "ready", "node": chunk}
+	var entry: Dictionary = chunk._tree_secs[Vector2i.ZERO]
+	var bufs: Array[PackedFloat32Array] = []
+	var cells: Array = entry["mmi"]
+	for i: int in cells.size():
+		var buf := PackedFloat32Array()
+		buf.resize(16)
+		buf[0] = 1.0
+		buf[5] = 1.0
+		buf[10] = 1.0
+		buf[15] = 1.0
+		bufs.append(buf)
+	var job := {"chunk": Vector2i.ZERO, "sector": Vector2i.ZERO, "bufs": bufs}
+	terrain._tree_job = job
+	terrain._trees_step()
+	assert_eq(chunk.tree_instances(), Hd2dSeaTerrain.TREE_CELLS_PER_FRAME)
+	var complete: bool = entry["up"]
+	assert_false(complete)
+	terrain.focus = Vector2(1000, 1000)
+	terrain._trees_step()
+	assert_true(terrain._tree_job.is_empty())
+	assert_eq(chunk.tree_instances(), 0)
+	terrain.focus = Vector2.ZERO
+	terrain._tree_job = job
+	for frame: int in cells.size():
+		var before := chunk.tree_instances()
+		terrain._trees_step()
+		assert_lte(chunk.tree_instances() - before, Hd2dSeaTerrain.TREE_CELLS_PER_FRAME)
+		if terrain._tree_job.is_empty():
+			break
+	complete = entry["up"]
+	assert_true(complete)
+	assert_eq(chunk.tree_instances(), cells.size())
+	for shadow: MultiMeshInstance3D in entry["shadow"]:
+		assert_eq(shadow.multimesh.instance_count, 1)
+	chunk.release_far_trees(Vector2(1000, 1000))
+	terrain._tree_job = job
+	terrain._trees_step()
+	terrain._unload(Vector2i.ZERO)
+	assert_true(terrain._tree_job.is_empty())
+	assert_eq(chunk.tree_instances(), 0)
+	terrain._trees_step()

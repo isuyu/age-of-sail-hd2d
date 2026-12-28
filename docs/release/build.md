@@ -1,4 +1,4 @@
-# v0.9.7-oss 四端构建指南 / Build guide
+# v0.9.7-oss.2 四端构建指南 / Build guide
 
 [中文首页](../../README.md) · [English overview](../../README.en.md) · [Windows](#windows) · [macOS](#macos) · [Android](#android) · [iOS](#ios) · [可选曲库](#remix)
 
@@ -11,6 +11,8 @@
 | Android 单 APK | macOS 或 Linux x86_64/arm64 | Android 与主机模板、JDK 17、SDK/NDK、Gradle、WebP、ASTC |
 | iPhone / iPad APP、IPA | macOS | iOS 与 macOS 模板、完整 Xcode、Apple 签名、WebP、ASTC |
 
+**从 [v0.9.7-oss](https://github.com/zhangqi84/age-of-sail-hd2d/releases/tag/v0.9.7-oss) 升级**　先备份存档和签名资料。在本地 `main` 执行 `git pull --ff-only` 后，**必须重新运行 `python tools/fetch_assets.py`**，按新清单校验并解压 v0.9.7-oss.2 的两份 ZIP。130 港的模型索引已变更，旧包缺少新街屋，并含有已淘汰的模型。建议使用干净目录，避免残留文件。随后重新生成 BYOG 数据并导入 Godot。旧 Release 保留，可搭配原标签继续使用。
+
 ## 环境和数据 / Common setup
 
 1. 安装 Git、Python 3.11 和 [Godot 4.7.2 标准版](https://godotengine.org/download/archive/)。在编辑器的「管理导出模板」安装 **4.7.2.stable 官方模板**。运行 `godot --version` 应以 `4.7.2.stable.official.` 开头。Windows 请将控制台版可执行文件路径赋给下文的 `$Godot`。macOS 可将应用内的可执行文件链接到 PATH 或设置 `GODOT`。
@@ -20,7 +22,7 @@
 **macOS / Linux · Bash**
 
 ```bash
-git clone --branch v0.9.7-oss https://github.com/zhangqi84/age-of-sail-hd2d.git
+git clone --branch v0.9.7-oss.2 https://github.com/zhangqi84/age-of-sail-hd2d.git
 cd age-of-sail-hd2d
 python3.11 -m venv .venv
 source .venv/bin/activate
@@ -38,7 +40,7 @@ python tools/build_content.py --project . --original "$DOS_DIR" --verify
 **Windows · PowerShell**
 
 ```powershell
-git clone --branch v0.9.7-oss https://github.com/zhangqi84/age-of-sail-hd2d.git
+git clone --branch v0.9.7-oss.2 https://github.com/zhangqi84/age-of-sail-hd2d.git
 Set-Location age-of-sail-hd2d
 py -3.11 -m venv .venv
 $Py = ".\.venv\Scripts\python.exe"
@@ -116,7 +118,7 @@ sdkmanager --sdk_root="$ANDROID_HOME" --licenses
 java -version
 ```
 
-在 Godot 编辑器设置 → 导出 → Android 中，将 Java SDK Path 和 Android SDK Path 分别设为上述目录。首次 Gradle 构建需要联网。脚本解压官方 Android 源模板，配置 NKP 免二次压缩，使用 Android 构建号 4。详见 [Godot Android 导出](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html)。
+在 Godot 编辑器设置 → 导出 → Android 中，将 Java SDK Path 和 Android SDK Path 分别设为上述目录。首次 Gradle 构建需要联网。脚本解压官方 Android 源模板，配置 NKP 免二次压缩，使用 Android 构建号 5。详见 [Godot Android 导出](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html)。
 
 仅设置环境变量时，已有编辑器配置可能仍指向旧 JDK，报“编辑器设置中需要有效的 Java SDK 路径”。除了在编辑器中手动更正，macOS 也可用以下命令配置一个全新的独立编辑器副本，保留日常编辑器设置。仅在首次配置时运行，目录须为新建专用目录，使用默认模板安装位置。
 

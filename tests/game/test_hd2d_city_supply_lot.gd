@@ -64,7 +64,8 @@ func test_model_lots_match_surrounding_ground() -> void:
 	var entries: Array = raw if raw is Array else []
 	for entry: Variant in entries:
 		var item: Dictionary = entry
-		if str(item.get("model", "")).ends_with(":dock_house"):
+		if item.get("cells", []) == ["44,54"]:
+			assert_eq(str(item.get("model")), "hd2d:city:precincts:model:melaka_compact")
 			dock = item
 	assert_eq(
 		Hd2dSceneDesc.text(Hd2dSceneDesc.section(dock, "sign"), "side", ""), "corner", "码头屋锚牌挂墙角"

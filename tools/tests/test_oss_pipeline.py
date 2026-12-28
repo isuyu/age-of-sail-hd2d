@@ -125,6 +125,10 @@ def test_audit_rejects_private_signing_references(tmp_path, public_mode):
         "identity.md": "e57a" + "0000",
         "profile.cfg": "f4d5" + "0000",
         "account.txt": "qia" * 2 + "01",
+        "host.sh": "ssh" + " win",
+        "host.cmd": "SSH" + "\tWIN",
+        "drive.md": "D:" + "\\nk2-example",
+        "drive.txt": "e:" + "/NewKoukai2",
     }
     for filename, value in references.items():
         (tmp_path / filename).write_text(value, encoding="utf-8")
@@ -132,6 +136,13 @@ def test_audit_rejects_private_signing_references(tmp_path, public_mode):
     errors = audit.audit(tmp_path, public_mode=public_mode)
     flagged = {e.split()[1] for e in errors if e.startswith("[敏感/违禁引用]")}
     assert flagged == set(references)
+
+
+def test_private_installers_stay_out_of_public_builds():
+    assert policy.is_private_only("tools/release/installer/entitlements.plist")
+    assert policy.is_private_only("tools/tests/test_make_installers.py")
+    for rel in ("tools/export_game.py", "tools/export/mobile_export.py"):
+        assert not policy.is_private_only(rel)
 
 
 def test_clean_room_specs_have_no_original_text():
@@ -269,3 +280,14 @@ def test_rscc_scrub_preserves_payload_and_offsets(tmp_path):
     assert resource_paths.clean(tmp_path) == 0
     restored = b"".join(resource_paths.unpack(path.read_bytes())[1])
     assert restored == before + (b"res://" + rel).ljust(len(old), b"\x00") + after
+
+
+def test_release_manifest_mirror_matches_download_index():
+    from pathlib import Path
+
+    from tools.oss.pack_assets import MANIFEST_MIRROR
+
+    root = Path(__file__).resolve().parents[2]
+    assert (root / MANIFEST_MIRROR).read_bytes() == (
+        root / policy.ASSETS_MANIFEST
+    ).read_bytes()

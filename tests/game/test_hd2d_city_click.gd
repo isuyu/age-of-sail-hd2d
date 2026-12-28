@@ -599,7 +599,20 @@ func test_bristol_visible_opening_and_clear_road() -> void:
 	var box: AABB = Hd2dCityClick.door_box(view, door, 0.35)
 	var wall_heights: Array[float]
 	var door_offsets: Array[Vector3]
-	if view.geometry.houses.gate_frames.has(door):
+	var place := Hd2dCitySigns._street_at(door, view.geometry)
+	if place != null:
+		assert_almost_eq(base.z, place.wall_z, 0.001)
+		assert_almost_eq(Hd2dCityWayfinding.tag_anchor(view, door).z, place.wall_z, 0.001)
+		assert_almost_eq(box.end.y, minf(place.eave - 0.15, 2.5 * place.scale_y), 0.001)
+		assert_gte(box.position.x, place.wall.x)
+		assert_lte(box.end.x, place.wall.y)
+		assert_almost_eq(base.z - box.position.z, 0.0, 0.01)
+		wall_heights = [2.7, 3.0, 3.3, 3.6, 3.9]
+		var edge := box.size.x * 0.5 - 0.05
+		door_offsets = [
+			Vector3(0, 2.45, 0), Vector3(-edge, 1.5, 0), Vector3(edge, 1.5, 0), Vector3(0, 0, 0.34)
+		]
+	elif view.geometry.houses.gate_frames.has(door):
 		assert_almost_eq(box.end.y, 3.175, 0.01)
 		assert_almost_eq(base.z - box.position.z, 1.0, 0.01)
 		wall_heights = [3.3, 3.6, 3.9]

@@ -79,8 +79,9 @@ def roof(x, z, w, d, h, parapet):
 
 
 def window(x, z, y, w, h, cols=3):
-    box("shade", x, z, y, w, 0.075, h)
-    box("ivory", x, z + 0.042, y + 0.056, w - 0.1, 0.031, h - 0.11)
+    from mesh import pane
+
+    pane(x, z - 0.042, y, w, h)
     for j in range(1, cols):
         box("timber", x + w * (j / cols - 0.5), z + 0.071, y, 0.036, 0.041, h)
     for j in (1, 2):
@@ -118,11 +119,19 @@ def residence(x, w, d, dock):
     z = -0.48
     slab(x, z, w - 0.21, d - 0.89, h)
     roof(x, -d / 2, w, d, h, False)
-    door(x, z, 0.26 if dock else 0.07, 1.46, 2.13, "oak")
+    if dock:
+        door(x, z, 0.26, 1.46, 2.13, "oak")
     for s in S:
-        window(x + s * (w / 4 + 0.43), z + 0.042, 1.03, min(1.31, w / 2 - 1.36), 1.12)
-        box("red", x + s * 0.995, z + 0.062, 0.42, 0.154, 0.065, 1.53)
+        offset = w / 4 + (0.83 if dock else 0.43)
+        window(
+            x + s * offset,
+            z + 0.042,
+            1.03,
+            min(0.96 if dock else 1.31, w / 2 - 1.36),
+            1.12,
+        )
         if dock:
+            box("red", x + s * 0.995, z + 0.062, 0.42, 0.154, 0.065, 1.53)
             lantern(x + s * 1.31, 2.34, -0.15, 0.147)
     if dock:
         box("ridge", x, z + 0.19, 2.55, 2.26, 0.61, 0.14)
@@ -139,6 +148,7 @@ def courtyard(w, d, temple):
     box("stone", 0, z + 0.38, 0, 2.46, 0.67, 0.17)
     door(0, z + 0.33, 0.17, 1.94, 2.28, "red" if temple else "shade")
     for s in S:
+        window(s * (w / 4 + 0.84), z + 0.042, 1.06, 1.21, 1.55, 5)
         lantern(s * 1.51, 2.16, z + 0.58, 0.155)
         for i in range(3):
             for j in range(3):
@@ -182,14 +192,16 @@ def storefront(x, w, d, bays, h, variant):
                 1.98,
             )
         if abs(k) == (1 if bays == 3 else 2):
-            window(u, z + 0.245, 1.14, span - 0.19, 1.02, 5)
+            # 近门开间内侧留实木铺板挂旗，灯笼分居两端。
+            inset = max(0, min(2.29 - span / 2, span - 0.79)) if bays == 3 else 0
+            window(u + k * inset / 2, z + 0.245, 1.14, span - 0.19 - inset, 1.02, 5)
         for s in S:
             if s == 1 or j == 0:
                 col = u + s * span / 2
                 box("timber", col, z + 0.219, 0.31, 0.13, 0.178, 2.02)
                 box("stone", col, z + 0.22, 0.31, 0.165, 0.195, 0.28)
     for s in S:
-        lantern(x + s * (span / 2 + 0.19), 1.98, z + 0.45, 0.146)
+        lantern(x + s * (w / 2 - 0.57), 1.98, z + 0.45, 0.146)
     box("timber", x, z + 0.34, 2.31, w - 0.6, 0.81, 0.18)
     for i in range(4):
         box("oak", x, z + 0.68 - 0.19 * i, 2.48 + i * 0.058, w - 0.58, 0.214, 0.061)
@@ -234,3 +246,25 @@ def shop(key, w, d, mid):
             4.64 if key != "yard" else 4.1,
             key == "salon",
         )
+
+
+def compact(corner):
+    from eastern import small_house
+
+    small_house(corner, "quanzhou")
+    x = 1.45 if corner else 0
+    roof(x, 0, 4.224, 2.65, 3.46, True)
+    for side in S:
+        for i in range(3):
+            box("stone", x + side * (0.39 + i * 0.73), 1.11, 0.06, 0.714, 0.22, 0.32)
+        rod("ridge", (x + side * 1.54, 4.17, 0), (x + side * 2.12, 4.48, 0), 0.075)
+        rod("ridge", (x + side * 2.12, 4.48, 0), (x + side * 2.32, 5.01, 0), 0.075)
+        lantern(
+            side * 0.78 if corner else x + side * 1.96,
+            2.85,
+            1.36,
+            0.15 if corner else 0.186,
+        )
+    for a in [2.095, 3.01] if corner else [-1.42, 1.42]:
+        for dx in (-0.35, 0, 0.35) if corner else (-0.51, 0, 0.51):
+            box("red", a + dx, 1.145, 0.66, 0.053, 0.063, 1.42)

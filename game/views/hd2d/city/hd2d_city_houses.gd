@@ -311,7 +311,11 @@ func set_glow(preset_key: StringName) -> void:
 	glow.a = 1.0
 	# 着色器里是带 source_color 的 vec3，要传 Color；传 Vector3 渲染端不认，按缺省 0 处理。
 	for material: ShaderMaterial in glow_materials:
-		material.set_shader_parameter(&"emission_color", glow)
+		# 旧窗是极小的烛芯，整片玻璃按同一时段的相对能量透出琥珀色。
+		if material.has_meta(&"window_glass"):
+			material.set_shader_parameter(&"emission_color", Color("ff9839") * (energy / 14.0))
+		else:
+			material.set_shader_parameter(&"emission_color", glow)
 
 
 ## 分户接管后剩下的屋面类高盒体（连同贴着它们的拱类格）（9.13.5：水池平台的围框、穹顶轮廓等原版画成“屋顶”的图块）

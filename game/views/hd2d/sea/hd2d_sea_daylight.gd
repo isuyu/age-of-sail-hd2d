@@ -141,8 +141,27 @@ static func merged_presets(lights: Dictionary, scene: Dictionary) -> Dictionary:
 
 
 static func prepare_luts(stage: Hd2dStage) -> void:
-	# 日常航行的四组昼夜色表，在海图搭建时后台预混合，暴风和雾仍按需生成。
+	# 天气混合取昼夜中比重较大的一端；渐出仍按同一方向取档，跨时段也能命中。
 	for i: int in KEYS.size() - 1:
 		var a := StringName("hd2d:light:%s" % KEYS[i])
 		var b := StringName("hd2d:light:%s" % KEYS[i + 1])
 		stage.prepare_pair(a, b)
+		stage.prepare_pair(a, &"hd2d:light:storm")
+		stage.prepare_pair(a, &"hd2d:light:fog")
+
+
+## 只在所有分量都收敛时写入精确终值，防止颜色浮点插值停在相邻值。
+static func approach(now: Dictionary, goal: Dictionary, k: float) -> Dictionary:
+	var mixed := Hd2dSeaBiomeLight.blend(now, goal, k)
+	for key: String in goal:
+		if goal[key] is Color:
+			var a: Color = mixed[key]
+			var b: Color = goal[key]
+			if not a.is_equal_approx(b):
+				return mixed
+		else:
+			var value: float = mixed[key]
+			var target: float = goal[key]
+			if absf(value - target) > 0.00001:
+				return mixed
+	return goal

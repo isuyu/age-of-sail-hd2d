@@ -163,7 +163,6 @@ func ship_pose(center: Vector2, heading: Vector2, length_cells: float = SHIP_LEN
 
 func set_weather(kind: StringName, wind_direction: int, wind_speed: int) -> void:
 	if surface != null:
-		survey.weather(kind)
 		surface.set_weather(kind, wind_direction, wind_speed)
 	elif placeholder != null:
 		placeholder.set_weather(kind)

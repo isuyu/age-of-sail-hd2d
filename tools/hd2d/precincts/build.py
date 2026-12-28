@@ -23,7 +23,7 @@ def write(p, d):
     p.write_text(json.dumps(d, ensure_ascii=False, indent=2) + "\n")
 
 
-def build():
+def build(models_only=False):
     path = ROOT / "content/hd2d/city_frontages.json"
     manifest = ART / "manifest.json"
     patch_file = ROOT / "content/maps/city_patches.json"
@@ -105,7 +105,7 @@ def build():
                 view="3d",
                 footprint_m=[size[0], size[2]],
                 door_x=0,
-                processing="米制建模，单表面材质与分面纹理。",
+                processing="米制建模，独立窗面与分面纹理。",
             )
             entries.append(
                 dict(
@@ -128,11 +128,29 @@ def build():
             )
             offset = x + w / 2 - cols[0] - 1 if cols else 0
             if n == 97:
-                guanzhong.shop(key, w, d, offset)
+                guanzhong.shop(
+                    key,
+                    min(w, 5.1)
+                    if key in ("bank", "oracle")
+                    else 7.6
+                    if key == "quay"
+                    else w,
+                    d,
+                    0 if key in ("bank", "oracle", "quay") else offset,
+                )
             elif n == 94:
                 quanzhou.shop(key, w, d, offset)
             elif n == 98:
-                machiya.shop(key, w, d, offset)
+                machiya.shop(
+                    key,
+                    min(8.92, w)
+                    if key in ("ichiba", "yado")
+                    else min(10.6, w)
+                    if key == "kin"
+                    else w,
+                    d,
+                    0 if key in ("kin", "yado", "ichiba") else offset,
+                )
             elif key == "santa":
                 andalusia.church()
             elif key == "casa":
@@ -140,14 +158,14 @@ def build():
             elif n == 1:
                 andalusia.shop(key, w, d, offset)
             else:
-                # 区域共用母模维持原始开间，马六甲缩进的两侧山墙由运行时按门轴贴合地块。
+                # 区域共用母模维持原始开间，共用民居在门轴两侧对称布置。
                 span, axis = {
                     "slip": (10, 0),
                     "jetty": (10, 0),
-                    "spice": (10, -1),
+                    "spice": (10, 0),
                     "hall": (8, 0),
                 }.get(key, (w, offset))
-                eastern.shop(key, span, d, axis)
+                eastern.shop(key, min(span, 7.95), min(d, 7.75), 0)
             extra = {"second_axis": cols[1] - cols[0]} if len(cols) == 2 else {}
             model(
                 key,
@@ -214,6 +232,19 @@ def build():
         else:
             zones = [camera([0, 0, 96, 96], 1.51 if n == 98 else 1.58, 2.46)]
         spec["camera_zones"] = zones
+        if n == 86:
+            for corner in (False, True):
+                eastern.small_house(corner, "melaka")
+                mesh.export("corner_sea" if corner else "melaka_compact")
+        elif n == 94:
+            for corner in (False, True):
+                quanzhou.compact(corner)
+                mesh.export("corner_china" if corner else "quanzhou_compact")
+        elif n == 98:
+            machiya.compact()
+            mesh.export("sakai_compact")
+        if models_only:
+            continue
         spec["planned_props"] = True
         spec["planted_site"] = streets.make(n)
         model("street", "site", kinds=["site"])
@@ -233,10 +264,12 @@ def build():
         requires.append(floor)
         spec["models"] = dict(enabled=True, requires=requires, entries=entries)
         front["regions"].setdefault(region, {})[str(n)] = spec
+    if models_only:
+        return
     patch()
     write(path, front)
     write(manifest, art)
 
 
 if __name__ == "__main__":
-    build()
+    build("--models-only" in sys.argv)

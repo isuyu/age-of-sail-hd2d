@@ -41,7 +41,10 @@ def arch(x, z, y, r, t, m="trim", inside="glass", n=12):
         def p(q, rad, depth):
             return (x + rad * cos(q), y + rad * sin(q), z + depth)
 
-        face(inside, [(x, y, z - 0.025), p(a, r, -0.025), p(b, r, -0.025)], (0, 0, 1))
+        if inside:
+            face(
+                inside, [(x, y, z - 0.025), p(a, r, -0.025), p(b, r, -0.025)], (0, 0, 1)
+            )
         face(m, [p(a, r, 0), p(a, r + t, 0), p(b, r + t, 0), p(b, r, 0)], (0, 0, 1))
         face(
             "darkstone",
@@ -52,14 +55,12 @@ def arch(x, z, y, r, t, m="trim", inside="glass", n=12):
 
 def window(x, z, y, w=0.78, h=1.42, balcony=False):
     r = w / 2
-    box("darkstone", x, z + 0.035, y - 0.06, w + 0.24, 0.13, h + 0.14)
-    box("glass", x, z + 0.11, y, w, 0.08, h - r + 0.01)
-    arch(x, z + 0.19, y + h - r, r, 0.12, n=8)
-    for s in S:
-        box("trim", x + s * (r + 0.06), z + 0.143, y, 0.12, 0.12, h - r)
-    box("oak", x, z + 0.18, y, 0.056, 0.042, h)
-    box("oak", x, z + 0.18, y + h * 0.6, w, 0.04, 0.06)
-    box("trim", x, z + 0.14, y - 0.1, w + 0.44, 0.39, 0.14)
+    from mesh import pane
+
+    pane(x, z, y, w, h, "trim", True)
+    arch(x, z + 0.06, y + h - r, r, 0.12, inside=None, n=8)
+    box("oak", x, z, y, 0.056, 0.042, h)
+    box("oak", x, z, y + h * 0.6, w, 0.04, 0.06)
     if balcony:
         box("trim", x, z + 0.32, y - 0.18, w + 0.82, 0.73, 0.18)
         box("iron", x, z + 0.64, y + 0.5, w + 0.73, 0.06, 0.065)

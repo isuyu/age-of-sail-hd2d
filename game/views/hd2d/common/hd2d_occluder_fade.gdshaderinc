@@ -45,6 +45,9 @@ uniform float grazing_flat : hint_range(0.0, 1.0) = 0.0;
 uniform sampler2D tiled_texture : source_color, filter_nearest_mipmap_anisotropic, repeat_enable;
 uniform bool use_tiled_mip = false;
 uniform float roughness : hint_range(0.0, 1.0) = 0.9;
+uniform float u_roughness : hint_range(0.0, 1.0) = 0.9;
+uniform float window_seed = 0.0;
+uniform bool open_late = false;
 // 环境光响应（图生 3D 房屋模型，Hd2dCityHouseModels）：小于 1 时经 AO 压低场景环境光对本表面的抬亮，暗部不发灰；直射光不受影响。默认 1 不变。
 uniform float ambient_scale : hint_range(0.0, 1.0) = 1.0;
 // 自发光（hd2d-city.md 9.13.7：夜里窗里的烛光）；缺省为零，白天与其他材质不发光。
@@ -189,6 +192,25 @@ void fragment() {
 		AO_LIGHT_AFFECT = 0.0;
 	}
 	EMISSION = emission_color;
+	if (window_seed > 0.0) {
+		ROUGHNESS = u_roughness;
+		SPECULAR = 0.55;
+		// UV 以整扇玻璃归一，灯芯偏下，窗框和上沿收暗。
+		vec2 pane = UV - vec2(0.5, 0.59);
+		float rim = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));
+		float lamp = (0.57 + 0.71 * exp(-5.5 * dot(pane, pane))) * smoothstep(-0.035, 0.11, rim);
+		// UV2.x 是整窗编号。整数步长使相邻窗错开，街门最低一扇留灯。
+		float id = floor(UV2.x + 0.5);
+		float rank = mod(window_seed + 37.0 * id, 100.0);
+		float wick = mod(window_seed * 13.0 + id * 17.0, 31.0) / 30.0;
+		float gain = rank < 31.0 ? 0.85 + 0.20 * wick : (rank < 66.0 ? 0.35 + 0.30 * wick : 0.0);
+		if (open_late && id == 1.0) {
+			gain = 0.85 + 0.20 * wick;
+		}
+		vec3 tint = mix(vec3(1.0, 0.332, 0.061), vec3(1.0, 0.578, 0.188), wick);
+		ALBEDO *= 1.0 - 0.85 * clamp(emission_color.r * gain, 0.0, 1.0);
+		EMISSION = tint * emission_color.r * gain * lamp;
+	}
 	bool perspective = PROJECTION_MATRIX[3][3] < 0.5;
 	float strength = 0.0;
 	float limit = fade_max;

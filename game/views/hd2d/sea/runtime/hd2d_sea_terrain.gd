@@ -23,6 +23,8 @@ const LOAD_RETRIES: int = 2
 const RETRY_DELAY_MS: int = 1000
 ## 通常只派一个预取。为当前块和接缝伙伴保留通道，连同无法取消的过期任务最多四份。
 const MAX_IN_FLIGHT: int = 4
+## 航行时每帧最多 8 个小格（含投影最多 16 次缓冲上传）。
+const TREE_CELLS_PER_FRAME: int = 8
 ## 已载入的邻块在预载排序里的加分：大过相邻方位之间的分差（约 0.5），航向真的掉头才换块
 const KEEP_BONUS: float = 0.6
 ## 显示中的区块四边有 40 格边距：点离它的边至少这么多格（镜头半宽约 17 格再留余量）就算画得出来
@@ -486,7 +488,7 @@ func _step(delta: float) -> void:
 			add_child(_clipmap)
 		_clipmap.update_window(focus, _tree_half_width, visible_chunks())
 	_tree_t -= delta
-	if _tree_t <= 0.0 or (_tree_task >= 0 and shared.quality.mobile):
+	if _tree_t <= 0.0 or not _tree_job.is_empty():
 		_tree_t = 0.25
 		_trees_step()
 
@@ -830,7 +832,7 @@ func _free_loaded(info: Dictionary) -> void:
 
 
 func _unload(k: Vector2i) -> void:
-	if _tree_task >= 0 and _tree_job.get("chunk", Vector2i(-1, -1)) == k:
+	if not _tree_job.is_empty() and _tree_job["chunk"] == k:
 		_join_tree("海上树（卸块）")
 		if not _chunks.has(k):
 			return
@@ -875,11 +877,18 @@ func _trees_step() -> void:
 			return
 		WorkerThreadPool.wait_for_task_completion(_tree_task)
 		_tree_task = -1
-		var k: Vector2i = _tree_job["chunk"]
-		if _chunks.has(k) and _chunks[k]["state"] == "ready":
+	# 单槽从解码沿用到最后一批提交，跨帧只存块坐标、扇区和数据，不持有节点。
+	if not _tree_job.is_empty():
+		var key: Vector2i = _tree_job["chunk"]
+		var chunk := chunk_node(key)
+		if chunk != null:
 			var sector: Vector2i = _tree_job["sector"]
 			var bufs: Array[PackedFloat32Array] = _tree_job["bufs"]
-			_chunk(k).apply_trees(sector, bufs)
+			var radius := shared.quality.upload_radius(tier, _tree_half_width)
+			if chunk._sector_dist(sector, focus - chunk.rect.position) > radius + 16.0:
+				chunk.release_trees(sector)
+			elif not chunk.apply_trees(sector, bufs, TREE_CELLS_PER_FRAME):
+				return
 		_tree_job = {}
 	var order: Array = _chunks.keys()
 	order.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a == _cur and b != _cur)
@@ -909,6 +918,13 @@ static func _decode_job(lock: Mutex, c: Hd2dSeaChunk, sk: Vector2i, job: Diction
 ## 从登记里去掉，不随地形一起释放，等任务结束后再释放。
 func _join_tree(what: String) -> void:
 	if _tree_task < 0:
+		if not _tree_job.is_empty():
+			var key: Vector2i = _tree_job["chunk"]
+			var chunk := chunk_node(key)
+			if chunk != null:
+				var sector: Vector2i = _tree_job["sector"]
+				chunk.release_trees(sector)
+			_tree_job = {}
 		return
 	var task: int = _tree_task
 	var k: Vector2i = _tree_job.get("chunk", Vector2i(-1, -1))

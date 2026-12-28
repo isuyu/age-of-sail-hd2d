@@ -1,4 +1,4 @@
-# 航行管线首次提交。只在移动渲染器、首块到位且载入遮罩仍可见时执行。
+# 航行管线首次提交。在首块到位且载入遮罩仍可见时执行。
 # 用真实网格和材质，覆盖海上昼夜、天气及淡入淡出时不同的顶点格式和绘制通道。
 class_name Hd2dSeaPipelinePrewarm
 extends Node3D
@@ -24,7 +24,7 @@ static func hold(sea: Hd2dSeaView) -> bool:
 		return false
 	if sea.has_meta(META):
 		return pending(sea)
-	if not Hd2dStage.is_mobile_renderer() or DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless":
 		return false
 	var terrain: Hd2dSeaTerrain = sea.ground.terrain
 	if terrain == null or not sea.ground.shoal.can_render_3d(sea.ground.shoal):
@@ -73,9 +73,11 @@ func mount(sea: Hd2dSeaView, chunk: Hd2dSeaChunk) -> void:
 	var camera: Camera3D = sea.stage.camera()
 	position = Vector3.FORWARD * (camera.near + 2.0)
 	scale = Vector3.ONE * 0.01
-	_terrain(chunk)
-	_markers(sea)
-	_ships(sea)
+	# 桌面端只补天气组合，地形与船模沿用真实场景的首帧提交。
+	if chunk._shared.quality.mobile:
+		_terrain(chunk)
+		_markers(sea)
+		_ships(sea)
 	_weather(sea.weather_fx)
 	for item: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
 		item.extra_cull_margin = MARGIN
@@ -99,6 +101,8 @@ func _drawn() -> void:
 	if _draws == DRAW_FRAMES:
 		# 两帧之后不再画样本，仍在遮罩下让正常场景和管线稳定。
 		hide()
+		for rain: GPUParticles3D in find_children("*", "GPUParticles3D", true, false):
+			rain.emitting = false
 		for canvas: CanvasItem in find_children("*", "CanvasItem", true, false):
 			canvas.hide()
 
@@ -210,17 +214,23 @@ func _weather(fx: Hd2dSeaWeatherFx) -> void:
 		add_child(rain)
 	if fx._bolt != null:
 		var bolt := fx._bolt.duplicate() as Sprite3D
+		bolt.name = "Lightning"
 		bolt.visible = true
 		bolt.position = Vector3.ZERO
 		add_child(bolt)
 	# 画布管线也得实际提交；限制到遮罩下两个像素，不动真实天气层。
+	var layer := CanvasLayer.new()
+	layer.layer = -11  # 低于海上遮罩（-9）及移轴（-10）。
+	add_child(layer)
 	for source: Control in [fx._sheet, fx._fog]:
 		if source == null:
 			continue
 		var part := source.duplicate() as Control
+		if part is TextureRect:
+			(part as TextureRect).expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		part.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		part.position = Vector2.ZERO
 		part.size = Vector2(2, 1)
 		part.visible = true
-		add_child(part)
+		layer.add_child(part)

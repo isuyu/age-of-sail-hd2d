@@ -41,8 +41,15 @@ FORBIDDEN_PREFIXES = (
     "tools/tests/test_source_packs.py",
 )
 
+# 内部打包服务器与工作目录只允许出现在不导出的维护资料中。
+PRIVATE_BUILD_PATTERNS = (
+    r"(?i)\bssh\s+win\b",
+    r"(?i)(?:D:[\\/]nk2-|E:[\\/]NewKoukai2)",
+)
+
 # 禁止出现在公开仓库文本中的个人路径与高危引用（audit.py 自身与 policy.py 除外）
 FORBIDDEN_TEXT_PATTERNS = (
+    *PRIVATE_BUILD_PATTERNS,
     # 私有签名标识前缀及账号格式，避免把实际值写入公开策略。
     r"(?i)\b(?:e57a|f4d5)[0-9]{4}\b",
     r"(?i)\b(qi[a-z])\1[0-9]{2}\b",
@@ -177,10 +184,12 @@ def is_private_only(rel: str) -> bool:
         (
             ".github/ISSUE_TEMPLATE/",
             "tools/art/walk_redo/",
+            "tools/release/",
             "tools/export/issue45_repro.",
         )
     ) or rel in {
         ".github/PULL_REQUEST_TEMPLATE.md",
+        "tools/tests/test_make_installers.py",
         "tests/oracles/text/README.md",
         "tests/oracles/combat/README.md",
     }

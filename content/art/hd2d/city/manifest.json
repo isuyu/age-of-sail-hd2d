@@ -10909,201 +10909,6 @@
         "generator": "build_slipway_long.py bake --rows 6 --stern 1"
       }
     },
-    "hd2d:city:china:model:house_thatch": {
-      "id": "hd2d:city:china:model:house_thatch",
-      "file": "china/model/house_thatch.glb",
-      "sha256": "1cd0d3d32e36ebe1261604f7af82bcfffe9e54fcbfc39ee8254df59c566dffbf",
-      "kind": "model",
-      "region": "china",
-      "view": "3d",
-      "door_x": 0.7,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），AO 乘进底色，按单体图分区调色；Y 朝上、门朝 +Z（美术 2026-11-13 定稿版）；v7 屋顶压石压平（美术 2026-11-13）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港中日图生 3D 候选，交付说明见美术共享笔记 art-img3d-glb-交付-2026-11-13"
-      }
-    },
-    "hd2d:city:japan:model:house_machiya": {
-      "id": "hd2d:city:japan:model:house_machiya",
-      "file": "japan/model/house_machiya.glb",
-      "sha256": "09699b3dd8eb5d56e59bafe2e8ee53fbb2290facca73afc1874b198bef69137d",
-      "kind": "model",
-      "region": "japan",
-      "view": "3d",
-      "door_x": 0.43,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），AO 乘进底色，按单体图分区调色；门脸折中简化（用户 11-13 选）；Y 朝上、门朝 +Z（美术 2026-11-13 定稿版）；v7 屋顶压石压平（美术 2026-11-13）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港中日图生 3D 候选，交付说明见美术共享笔记 art-img3d-glb-交付-2026-11-13"
-      }
-    },
-    "hd2d:city:china:model:dock_house": {
-      "id": "hd2d:city:china:model:dock_house",
-      "file": "china/model/dock_house.glb",
-      "sha256": "a5aa123ea2892fdeb67ad42f895982555904063b3c335dc72e711b318bd37395",
-      "kind": "model",
-      "region": "china",
-      "view": "3d",
-      "door_x": 0.45,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），AO 乘进底色，按单体图分区调色；Y 朝上、门朝 +Z（美术 2026-11-13 定稿版）；v7 屋顶压石压平（美术 2026-11-13）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港中日图生 3D 候选，交付说明见美术共享笔记 art-img3d-glb-交付-2026-11-13"
-      }
-    },
-    "hd2d:city:china:model:house_tile": {
-      "id": "hd2d:city:china:model:house_tile",
-      "file": "china/model/house_tile.glb",
-      "sha256": "0f14981f6f5c5f35b0bf04b77d29ec30109bec69c876f5a89b522b486db8adc2",
-      "kind": "model",
-      "region": "china",
-      "view": "3d",
-      "door_x": 0.6,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），AO 乘进底色，按单体图分区调色；Y 朝上、门朝 +Z（美术 2026-11-13 定稿版）；v7 屋顶压石压平（美术 2026-11-13）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港中日图生 3D 候选，交付说明见美术共享笔记 art-img3d-glb-交付-2026-11-13"
-      }
-    },
-    "hd2d:city:japan:model:house_small": {
-      "id": "hd2d:city:japan:model:house_small",
-      "file": "japan/model/house_small.glb",
-      "sha256": "cfd4beb978f113aa0a2b5b82d96842cd7b1399e50646123c49de91277689e1b0",
-      "kind": "model",
-      "region": "japan",
-      "view": "3d",
-      "door_x": 0.5,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），AO 乘进底色，按单体图分区调色；Y 朝上、门朝 +Z（美术 2026-11-13 定稿版）；v7 屋顶压石压平（美术 2026-11-13）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港中日图生 3D 候选，交付说明见美术共享笔记 art-img3d-glb-交付-2026-11-13"
-      }
-    },
-    "hd2d:city:southeast_asia:model:dock_house": {
-      "id": "hd2d:city:southeast_asia:model:dock_house",
-      "file": "southeast_asia/model/dock_house.glb",
-      "sha256": "0cdb3b7980dd020746176a2127f8744f2f10d05b493beebebecb0706656502b1",
-      "kind": "model",
-      "region": "southeast_asia",
-      "view": "3d",
-      "door_x": 0.5,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移；Y 朝上、门朝 +Z；高脚屋地板下不加盖板（美术 2026-11-14 第二版）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港南洋 A1 万丹式高脚屋（用户选定效果图种子 28776），交付说明见共享笔记 art-supply-b4-南洋glb-交付-2026-11-14"
-      }
-    },
-    "hd2d:city:southeast_asia:model:house_veranda": {
-      "id": "hd2d:city:southeast_asia:model:house_veranda",
-      "file": "southeast_asia/model/house_veranda.glb",
-      "sha256": "48e02d34b69ab2f42297f14b4cca474887885af92fc5675915c72851bcbcbbec",
-      "kind": "model",
-      "region": "southeast_asia",
-      "view": "3d",
-      "door_x": 0.5,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移；Y 朝上、门朝 +Z；高脚屋地板下不加盖板（美术 2026-11-14 第二版）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港南洋 A1 万丹式高脚屋（用户选定效果图种子 28776），交付说明见共享笔记 art-supply-b4-南洋glb-交付-2026-11-14"
-      }
-    },
-    "hd2d:city:southeast_asia:model:house_a": {
-      "id": "hd2d:city:southeast_asia:model:house_a",
-      "file": "southeast_asia/model/house_a.glb",
-      "sha256": "c9b97573e90dbcb6c4d05c0f8c62ecb90292686d7728786a2bfe5484d73b9752",
-      "kind": "model",
-      "region": "southeast_asia",
-      "view": "3d",
-      "door_x": 0.5,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移；Y 朝上、门朝 +Z；高脚屋地板下不加盖板（美术 2026-11-14 第二版）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港南洋 A1 万丹式高脚屋（用户选定效果图种子 28776），交付说明见共享笔记 art-supply-b4-南洋glb-交付-2026-11-14"
-      }
-    },
-    "hd2d:city:southeast_asia:model:house_b": {
-      "id": "hd2d:city:southeast_asia:model:house_b",
-      "file": "southeast_asia/model/house_b.glb",
-      "sha256": "d513ca20a73abee379dae96d2258af250a49f10034ee82575a0c148ff2c65bf1",
-      "kind": "model",
-      "region": "southeast_asia",
-      "view": "3d",
-      "door_x": 0.4,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移；Y 朝上、门朝 +Z；高脚屋地板下不加盖板（美术 2026-11-14 第二版）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港南洋 A1 万丹式高脚屋（用户选定效果图种子 28776），交付说明见共享笔记 art-supply-b4-南洋glb-交付-2026-11-14"
-      }
-    },
-    "hd2d:city:americas:model:dock_house": {
-      "id": "hd2d:city:americas:model:dock_house",
-      "file": "americas/model/dock_house.glb",
-      "sha256": "f0dfa5654b28cfbb4bfe7ed316f44a15ba38d4c41a8d3e4662c1be334beee5ab",
-      "kind": "model",
-      "region": "americas",
-      "view": "3d",
-      "door_x": 0.55,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移，石基保留；Y 朝上、门朝 +Z（美术 2026-11-14）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港新大陆 B1 抹泥篱笆墙＋石基＋茅草顶（用户选定效果图种子 28778），交付说明见共享笔记 art-supply-b4-新大陆glb-交付-2026-11-14"
-      }
-    },
-    "hd2d:city:americas:model:house_wing": {
-      "id": "hd2d:city:americas:model:house_wing",
-      "file": "americas/model/house_wing.glb",
-      "sha256": "2c16a412833a292bd6028950812007aec61acd9fb9cc2c30b415ac6318682937",
-      "kind": "model",
-      "region": "americas",
-      "view": "3d",
-      "door_x": 0.6,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移，石基保留；Y 朝上、门朝 +Z（美术 2026-11-14）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港新大陆 B1 抹泥篱笆墙＋石基＋茅草顶（用户选定效果图种子 28778），交付说明见共享笔记 art-supply-b4-新大陆glb-交付-2026-11-14"
-      }
-    },
-    "hd2d:city:americas:model:house_a": {
-      "id": "hd2d:city:americas:model:house_a",
-      "file": "americas/model/house_a.glb",
-      "sha256": "6f3edc2db120f7c98ccdc8da2289626dea5b55b517040928a449cdd70d2aa7d3",
-      "kind": "model",
-      "region": "americas",
-      "view": "3d",
-      "door_x": 0.5,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移，石基保留；Y 朝上、门朝 +Z（美术 2026-11-14）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港新大陆 B1 抹泥篱笆墙＋石基＋茅草顶（用户选定效果图种子 28778），交付说明见共享笔记 art-supply-b4-新大陆glb-交付-2026-11-14"
-      }
-    },
-    "hd2d:city:americas:model:house_b": {
-      "id": "hd2d:city:americas:model:house_b",
-      "file": "americas/model/house_b.glb",
-      "sha256": "854485b605ef4e0dbfcfd029ea417defb1c9c8cbfd4c75474622d4cbbce38c21",
-      "kind": "model",
-      "region": "americas",
-      "view": "3d",
-      "door_x": 0.6,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移，石基保留；Y 朝上、门朝 +Z（美术 2026-11-14）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港新大陆 B1 抹泥篱笆墙＋石基＋茅草顶（用户选定效果图种子 28778），交付说明见共享笔记 art-supply-b4-新大陆glb-交付-2026-11-14"
-      }
-    },
     "hd2d:city:southeast_asia:flora:banana_clump": {
       "id": "hd2d:city:southeast_asia:flora:banana_clump",
       "file": "southeast_asia/flora/banana_clump.png",
@@ -11123,66 +10928,6 @@
         "model": "Qwen-Image",
         "seed": 28808,
         "note": "补给港南洋 A1 效果图右侧民居右后方芭蕉丛（主导 2026-11-14 追加），交付说明见共享笔记 art-southeast-asia-banana-clump-2026-11-14"
-      }
-    },
-    "hd2d:city:africa:model:dock_house": {
-      "id": "hd2d:city:africa:model:dock_house",
-      "file": "africa/model/dock_house.glb",
-      "sha256": "5b3038161b094edca7a946028340502366fbc99c56cf1e955e3c1b50ca8d80d7",
-      "kind": "model",
-      "region": "africa",
-      "view": "3d",
-      "door_x": 0.5,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移，实心泥墙保留地坪盖板；Y 朝上、门朝 +Z（美术 2026-11-14）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港非洲 A2 西非红土泥墙＋锥形顶（用户选定效果图种子 28773），交付说明见共享笔记 art-supply-b4-非洲glb-交付-2026-11-14；贴图集返修：锥形屋顶补草秆纹理与淡草层压痕（art_source/hd2d/africa_fix/hut_b，2026-11-19）"
-      }
-    },
-    "hd2d:city:africa:model:house_round": {
-      "id": "hd2d:city:africa:model:house_round",
-      "file": "africa/model/house_round.glb",
-      "sha256": "2e0cb0df2fc96ee5d3af1aa8c381b789606fc1976201785cf4cbdafd97c3e351",
-      "kind": "model",
-      "region": "africa",
-      "view": "3d",
-      "door_x": 0.5,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移，实心泥墙保留地坪盖板；Y 朝上、门朝 +Z（美术 2026-11-14）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港非洲 A2 西非红土泥墙＋锥形顶（用户选定效果图种子 28773），交付说明见共享笔记 art-supply-b4-非洲glb-交付-2026-11-14"
-      }
-    },
-    "hd2d:city:africa:model:hut_a": {
-      "id": "hd2d:city:africa:model:hut_a",
-      "file": "africa/model/hut_a.glb",
-      "sha256": "0128b55a02093021e61e61b8cd768a9900719edc695085820b81600e81cccba2",
-      "kind": "model",
-      "region": "africa",
-      "view": "3d",
-      "door_x": 0.45,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移，实心泥墙保留地坪盖板；Y 朝上、门朝 +Z（美术 2026-11-14）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港非洲 A2 西非红土泥墙＋锥形顶（用户选定效果图种子 28773），交付说明见共享笔记 art-supply-b4-非洲glb-交付-2026-11-14"
-      }
-    },
-    "hd2d:city:africa:model:hut_b": {
-      "id": "hd2d:city:africa:model:hut_b",
-      "file": "africa/model/hut_b.glb",
-      "sha256": "882ba3ab8c02171b7f01b13cde586a3490e631de15bd1acb356f8329cf0418bc",
-      "kind": "model",
-      "region": "africa",
-      "view": "3d",
-      "door_x": 0.5,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移，实心泥墙保留地坪盖板；Y 朝上、门朝 +Z（美术 2026-11-14）",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港非洲 A2 西非红土泥墙＋锥形顶（用户选定效果图种子 28773），交付说明见共享笔记 art-supply-b4-非洲glb-交付-2026-11-14"
       }
     },
     "hd2d:city:india:model:f_hall": {
@@ -11801,81 +11546,6 @@
         -0.37
       ],
       "note": "等比摆放 B 口径门洞补件（原件不动，等比开关打开时由线 1 引用）：由 house_flat 经 bays.py 两刀（-2.95,-1.78 与 -0.155,0.305，各取 2 段）切窄后开门，墙不拉高、房高同原件；门洞净宽 1.2、净高 1.80，门框宽 0.09，门底 z=0.0；雨棚处理同 house_flat_door；尺寸单位为米（模型单位），door_m 为含门框的门洞横向范围"
-    },
-    "hd2d:city:southeast_asia:model:house_a_door": {
-      "id": "hd2d:city:southeast_asia:model:house_a_door",
-      "file": "southeast_asia/model/house_a_door.glb",
-      "sha256": "a972d79946c62c039004e782c7913f17c51dbf89b762295a30c6ff04e84fb050",
-      "kind": "model",
-      "region": "southeast_asia",
-      "view": "3d",
-      "door_x": 0.5,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移；Y 朝上、门朝 +Z；高脚屋地板下不加盖板（美术 2026-11-14 第二版）；门重做（美术 2026-11-22，用户批准 A 方案、主导两轮核过）：build_door2.py 在原件上开方正门洞，等宽实心门框、平板门扇（门扇贴图生成后按门洞等比裁取，不拉伸），墙不拉高；门洞周围补墙片取原墙正投影贴图，接缝核对看不出",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港南洋 A1 万丹式高脚屋（用户选定效果图种子 28776），交付说明见共享笔记 art-supply-b4-南洋glb-交付-2026-11-14",
-        "file": "art_source/hd2d/door_fix/v2/build_door2.py"
-      },
-      "footprint_m": [
-        6.08,
-        7.03
-      ],
-      "door_m": [
-        -0.3,
-        0.9
-      ],
-      "note": "等比摆放 B 口径门洞补件（原件不动，等比开关打开时由线 1 引用）：门装进原有梁柱：借左右立柱当门边、门顶对齐 4.3 米横梁，中间横梁在门边截断；门洞净宽 1.1、净高 2.08，门底 z=2.2；门框凸出墙面 1.5 厘米、门扇退进 4.5 厘米，色调按本屋梁柱 Lab 均值校（tint.py）；尺寸单位为米（模型单位），door_m 为含门框的门洞横向范围"
-    },
-    "hd2d:city:southeast_asia:model:house_b_door": {
-      "id": "hd2d:city:southeast_asia:model:house_b_door",
-      "file": "southeast_asia/model/house_b_door.glb",
-      "sha256": "dc6284bdbf1ba1d37c14a99b91a1618e852290d8987fe7cfadf28446a101dd6c",
-      "kind": "model",
-      "region": "southeast_asia",
-      "view": "3d",
-      "door_x": 0.4,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移；Y 朝上、门朝 +Z；高脚屋地板下不加盖板（美术 2026-11-14 第二版）；门重做（美术 2026-11-22，用户批准 A 方案、主导两轮核过）：build_door2.py 在原件上开方正门洞，等宽实心门框、平板门扇（门扇贴图生成后按门洞等比裁取，不拉伸），墙不拉高；门洞周围补墙片取原墙正投影贴图，接缝核对看不出",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港南洋 A1 万丹式高脚屋（用户选定效果图种子 28776），交付说明见共享笔记 art-supply-b4-南洋glb-交付-2026-11-14",
-        "file": "art_source/hd2d/door_fix/v2/build_door2.py"
-      },
-      "footprint_m": [
-        6.15,
-        7.03
-      ],
-      "door_m": [
-        -0.53,
-        0.73
-      ],
-      "note": "等比摆放 B 口径门洞补件（原件不动，等比开关打开时由线 1 引用）：门洞净宽 1.1、净高 1.87，门底 z=1.35，门顶对齐 3.25 米横梁；编席门扇；贴墙细门框（宽 0.08，凸出 1.5 厘米），门扇退进 4.5 厘米，色调按本屋梁柱 Lab 均值校；尺寸单位为米（模型单位），door_m 为含门框的门洞横向范围"
-    },
-    "hd2d:city:southeast_asia:model:dock_house_door": {
-      "id": "hd2d:city:southeast_asia:model:dock_house_door",
-      "file": "southeast_asia/model/dock_house_door.glb",
-      "sha256": "5c8405e22081c03e6423213b5385b12b7745db5787e751aa5859778b702abc18",
-      "kind": "model",
-      "region": "southeast_asia",
-      "view": "3d",
-      "door_x": 0.5,
-      "processing": "TRELLIS.2 图生 3D → 减面 → 1024 底色贴图（不量化），白底抠图分区调色、屋顶墙面按效果图取样色平移；Y 朝上、门朝 +Z；高脚屋地板下不加盖板（美术 2026-11-14 第二版）；门重做（美术 2026-11-22，用户批准 A 方案、主导两轮核过）：build_door2.py 在原件上开方正门洞，等宽实心门框、平板门扇（门扇贴图生成后按门洞等比裁取，不拉伸），墙不拉高；门洞周围补墙片取原墙正投影贴图，接缝核对看不出",
-      "source": {
-        "model": "TRELLIS.2",
-        "license": "MIT",
-        "note": "补给港南洋 A1 万丹式高脚屋（用户选定效果图种子 28776），交付说明见共享笔记 art-supply-b4-南洋glb-交付-2026-11-14",
-        "file": "art_source/hd2d/door_fix/v2/build_door2.py"
-      },
-      "footprint_m": [
-        7.44,
-        8.05
-      ],
-      "door_m": [
-        -0.6,
-        0.75
-      ],
-      "note": "等比摆放 B 口径门洞补件（原件不动，等比开关打开时由线 1 引用）：门装进原有梁柱：借左右立柱当门边、门顶停在大横梁上沿；门洞净宽 1.25、净高 1.96，门底 z=1.92，带门槛；屋高同原件（不再被顶栏切）；门扇移进框内，色调按本屋梁柱 Lab 均值校；尺寸单位为米（模型单位），door_m 为含门框的门洞横向范围"
     },
     "hd2d:city:china:model:cart": {
       "id": "hd2d:city:china:model:cart",
@@ -12642,17 +12312,17 @@
     "hd2d:city:harbor16:model:adobe": {
       "id": "hd2d:city:harbor16:model:adobe",
       "file": "harbor16/model/adobe.glb",
-      "sha256": "7eda8f04c06a1c3092393f23eb0faab0f70ac04a54646b34ca74137dce24b042",
+      "sha256": "470b5d7dcefa6561b36decac3384882a3c30ad2ce4b373ec33ba09ea302966ed",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
         6.04,
-        5.72
+        5.715
       ],
       "note": "十六世纪街坊 · 土坯平房",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12660,17 +12330,17 @@
     "hd2d:city:harbor16:model:alcazar": {
       "id": "hd2d:city:harbor16:model:alcazar",
       "file": "harbor16/model/alcazar.glb",
-      "sha256": "4c37e38125508d5b783bd0306ff6f0e4aa61310a16ac5448f31f39f41dac0fbe",
+      "sha256": "159356bb172d3ec9c32dd37c8efa5086c0b6c311dc077edc224bdf9a411f946d",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
         18.21,
-        9.88
+        9.83
       ],
       "note": "十六世纪街坊 · 塞维利亚·王宫",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12678,17 +12348,17 @@
     "hd2d:city:harbor16:model:alfama": {
       "id": "hd2d:city:harbor16:model:alfama",
       "file": "harbor16/model/alfama.glb",
-      "sha256": "d7d95a12f33813ba68d596f9bc400446a56839a3500efb5b69a3ac5500d16794",
+      "sha256": "3d369b3a2d0af64f9c4c50a498aed1c4059f478f4c4b3ca544a2de44694519b0",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        9.13,
-        7.0
+        9.0,
+        6.473
       ],
       "note": "十六世纪街坊 · 里斯本·单层街铺",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12696,17 +12366,17 @@
     "hd2d:city:harbor16:model:andalus": {
       "id": "hd2d:city:harbor16:model:andalus",
       "file": "harbor16/model/andalus.glb",
-      "sha256": "f0d8266175f08cd9b67e0e8a5a68db7e8d45ce7d09b0edd2eb1850ee44365bac",
+      "sha256": "e539a8e2fcbc9d129778501543f812921e862a0f8697423c16cc5d3a8233d45f",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        8.05,
-        8.15
+        7.92,
+        8.105
       ],
       "note": "十六世纪街坊 · 塞维利亚·赭色骑楼",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12714,17 +12384,17 @@
     "hd2d:city:harbor16:model:bahia": {
       "id": "hd2d:city:harbor16:model:bahia",
       "file": "harbor16/model/bahia.glb",
-      "sha256": "5aab33667ac21229767af66c53d91f758a42602170a902088ddd4403d57a30f8",
+      "sha256": "819075e9d3df3e5b65f26d67e513c33dbba73ba48c0bcb0376f27602d3731a35",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        8.05,
-        8.15
+        7.92,
+        8.105
       ],
       "note": "十六世纪街坊 · 巴西海岸·灰泥外廊",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12732,17 +12402,17 @@
     "hd2d:city:harbor16:model:belfry": {
       "id": "hd2d:city:harbor16:model:belfry",
       "file": "harbor16/model/belfry.glb",
-      "sha256": "b67f42e08863512dceb2d42776bd6aae51522c49dda828e432f45f3332c5dc57",
+      "sha256": "b0fc9e21f90b41ffc7b358853d41b47c3b76ac5d1dbcfd391bcf6a07ce18d949",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        10.95,
-        9.86
+        10.88,
+        9.858
       ],
       "note": "十六世纪街坊 · 北海·砖砌钟楼教堂",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12750,17 +12420,17 @@
     "hd2d:city:harbor16:model:bergen": {
       "id": "hd2d:city:harbor16:model:bergen",
       "file": "harbor16/model/bergen.glb",
-      "sha256": "2634aa472108edcb328b70b790bb469b1ccbf0ce82dbeedd9e68884cd068449e",
+      "sha256": "179b89f41a01916f5afd66e7f94b9dec18b71e8e0da22459c4e2d073548dd15b",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        6.16,
-        8.48
+        6.155,
+        7.981
       ],
       "note": "十六世纪街坊 · 卑尔根·木板货栈",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12768,17 +12438,17 @@
     "hd2d:city:harbor16:model:bursa": {
       "id": "hd2d:city:harbor16:model:bursa",
       "file": "harbor16/model/bursa.glb",
-      "sha256": "f94f8b0873441e562577f6c0f118efeeccac4500ab2a80f38d8cac3b2de10a24",
+      "sha256": "f1cd844f92096a0aae4f133893c129590c012949f476113e1c12d60a37210a45",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        8.89,
-        8.16
+        8.76,
+        8.07
       ],
       "note": "十六世纪街坊 · 奥斯曼·木构凸窗",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12786,17 +12456,17 @@
     "hd2d:city:harbor16:model:cairo": {
       "id": "hd2d:city:harbor16:model:cairo",
       "file": "harbor16/model/cairo.glb",
-      "sha256": "8b462d3f532adbe0c0c6eedeaf1ba3a3e41a25d587108c0276b82e0c5331a5f5",
+      "sha256": "bd6d686639333038e5baddda5e3914dfae069992443b91a8cae98132c339f745",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
         7.79,
-        7.62
+        7.575
       ],
       "note": "十六世纪街坊 · 开罗·木格挑窗",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12804,17 +12474,17 @@
     "hd2d:city:harbor16:model:cami": {
       "id": "hd2d:city:harbor16:model:cami",
       "file": "harbor16/model/cami.glb",
-      "sha256": "ef35a9cf7e05bf7f70ae7423e162685c0bd55e8492c13a9fe4eed8a6e2745dbe",
+      "sha256": "a3513edc65a6a8ae177c8140012e612a19cee64b4a136afb6a1d47156e9eec49",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        10.3,
-        9.31
+        10.303,
+        9.312
       ],
       "note": "十六世纪街坊 · 奥斯曼·穹顶礼拜堂",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12822,17 +12492,17 @@
     "hd2d:city:harbor16:model:caney": {
       "id": "hd2d:city:harbor16:model:caney",
       "file": "harbor16/model/caney.glb",
-      "sha256": "b570ad055ebfb46d4696ad99208b24e2490306dfc1bb87037d47620b008b826f",
+      "sha256": "c309045b8385883735a6ffc0a29dd16f931e410db876385089bc5b692c2f9123",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        6.38,
-        5.87
+        6.26,
+        6.015
       ],
       "note": "十六世纪街坊 · 加勒比长屋",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12840,17 +12510,17 @@
     "hd2d:city:harbor16:model:catalan": {
       "id": "hd2d:city:harbor16:model:catalan",
       "file": "harbor16/model/catalan.glb",
-      "sha256": "43c2e6f0135a7faad3aae5711c83cb2ff3856518bb837cee0f60548a96a9369a",
+      "sha256": "7530e6d7da05598251b5ab90486eea29b25a97043168fc1497b3c133bb473429",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        9.15,
-        7.91
+        9.0,
+        7.86
       ],
       "note": "十六世纪街坊 · 加泰罗尼亚·石拱行会",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12858,17 +12528,17 @@
     "hd2d:city:harbor16:model:cochin": {
       "id": "hd2d:city:harbor16:model:cochin",
       "file": "harbor16/model/cochin.glb",
-      "sha256": "e4197449c366f0ad470d3604e21dd3ca3c9ffdd2a741b2d4c71d95f8544367b5",
+      "sha256": "d67532abcfb84656b2fae994c4e45d6bee04a1dc342c2bb6554d60a1ec769f4a",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        8.16,
-        7.72
+        8.03,
+        7.63
       ],
       "note": "十六世纪街坊 · 科钦·重檐瓦屋",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12876,17 +12546,17 @@
     "hd2d:city:harbor16:model:coral": {
       "id": "hd2d:city:harbor16:model:coral",
       "file": "harbor16/model/coral.glb",
-      "sha256": "c2831e50e6527075469f558c56e642bdb101e7ca5c1d7ad92d1b3e7661eab57a",
+      "sha256": "2336a152012cde344324119966a4a22d3049d1554f17f3559ee75c169bf9050e",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
         6.04,
-        5.72
+        5.715
       ],
       "note": "十六世纪街坊 · 珊瑚石宅",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12894,17 +12564,17 @@
     "hd2d:city:harbor16:model:courtyard": {
       "id": "hd2d:city:harbor16:model:courtyard",
       "file": "harbor16/model/courtyard.glb",
-      "sha256": "c96ad14d49f3d1319ef8147aeba8b18df9d8c97e319630298c2c95899dd2a0f7",
+      "sha256": "30c62f60d275b3d68e702ca80ee7c3057ac8701588cc0371f4f8e48422493063",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
         6.04,
-        5.71
+        5.715
       ],
       "note": "十六世纪街坊 · 内院小屋",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12912,17 +12582,17 @@
     "hd2d:city:harbor16:model:croft": {
       "id": "hd2d:city:harbor16:model:croft",
       "file": "harbor16/model/croft.glb",
-      "sha256": "a81f2f5cadafda08eedadad065e7ca562bd439a7ae14aa28a730f7f1dc97ca7e",
+      "sha256": "acc5ea5a2b5459fb143aeea41b1a265ee2c57d28e7bbecc921d56f426b2552e1",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        6.04,
-        5.75
+        6.043,
+        5.748
       ],
       "note": "十六世纪街坊 · 北海木构小屋",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12930,17 +12600,17 @@
     "hd2d:city:harbor16:model:dalmatia": {
       "id": "hd2d:city:harbor16:model:dalmatia",
       "file": "harbor16/model/dalmatia.glb",
-      "sha256": "6e60d88b9b10f152956fcd81cc5c13d4b8d8eef90d33dcc57882713b1cd3a7ce",
+      "sha256": "9ef231abfc6eaa233558c4c1552b4a372b4a7971bea508b6fc4c2bbfe8b39495",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        8.05,
-        7.06
+        7.92,
+        7.015
       ],
       "note": "十六世纪街坊 · 拉古萨·石砌街屋",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12948,17 +12618,17 @@
     "hd2d:city:harbor16:model:ducale": {
       "id": "hd2d:city:harbor16:model:ducale",
       "file": "harbor16/model/ducale.glb",
-      "sha256": "17f4111ea0c06473f06163e3748f8de6b664e0b900d61435c6167ba678561050",
+      "sha256": "2940b27d8a641fa827c462c5b4f0683a301f4cdbbddc196c2806f5ca21ede655",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        17.14,
-        9.93
+        17.08,
+        9.88
       ],
       "note": "十六世纪街坊 · 热那亚·总督宫",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12966,17 +12636,17 @@
     "hd2d:city:harbor16:model:dutch": {
       "id": "hd2d:city:harbor16:model:dutch",
       "file": "harbor16/model/dutch.glb",
-      "sha256": "cf5e7ce631004d9a60a7ea59d78d2646e563fa3d32c08caff70ad0df4ef46acb",
+      "sha256": "18c64e85402ed41433b300c4389f291c73f528b3275e2491fe60f3ed13dec0d0",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
         5.84,
-        8.47
+        8.475
       ],
       "note": "十六世纪街坊 · 阿姆斯特丹·吊梁行栈",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -12984,17 +12654,17 @@
     "hd2d:city:harbor16:model:factory": {
       "id": "hd2d:city:harbor16:model:factory",
       "file": "harbor16/model/factory.glb",
-      "sha256": "b462465cda775242dae7b8f1c2dce76a8431553e20a6c8c9e2404271559d76a4",
+      "sha256": "b537fa9edbf6040e1acd08d722804c2af5d2e803b5648a6a814bdce4831f50a9",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        6.39,
-        6.87
+        6.26,
+        6.065
       ],
       "note": "十六世纪街坊 · 石砌商站",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13002,17 +12672,17 @@
     "hd2d:city:harbor16:model:flanders": {
       "id": "hd2d:city:harbor16:model:flanders",
       "file": "harbor16/model/flanders.glb",
-      "sha256": "d4641b4c82fe489ecb11c137f6f293ab0a2feccdac1e24a21be987b99c7321ec",
+      "sha256": "b44015a731697fd94cae730f28b0503fc645dbabfc7e344bc8f59b05c55fb75d",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
         5.84,
-        8.47
+        8.475
       ],
       "note": "十六世纪街坊 · 安特卫普·石带砖楼",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13020,7 +12690,7 @@
     "hd2d:city:harbor16:model:guinea": {
       "id": "hd2d:city:harbor16:model:guinea",
       "file": "harbor16/model/guinea.glb",
-      "sha256": "9a98b2317a36a9d1edb6f1c4d2e1e59f5626ac0d10c0ee4ac5058cd0e52c9f8e",
+      "sha256": "5c44c545bb4d4a79aa1acad5082ab9bad6ba75d7cffb75053a1dba88f44905d2",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
@@ -13030,7 +12700,7 @@
         6.84
       ],
       "note": "十六世纪街坊 · 几内亚湾·圆屋",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13038,17 +12708,17 @@
     "hd2d:city:harbor16:model:gujarat": {
       "id": "hd2d:city:harbor16:model:gujarat",
       "file": "harbor16/model/gujarat.glb",
-      "sha256": "5e3b800be3b513090d4c09093e0092daa75030a43fc2c89be7660421bb7ad00e",
+      "sha256": "3eda454311fef5ec27932425d547db2f278d4a97601c44a7770fa3d332cfd7b9",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
         7.79,
-        7.62
+        7.575
       ],
       "note": "十六世纪街坊 · 古吉拉特·挑窗凉亭",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13056,17 +12726,17 @@
     "hd2d:city:harbor16:model:hanse": {
       "id": "hd2d:city:harbor16:model:hanse",
       "file": "harbor16/model/hanse.glb",
-      "sha256": "93a7e539e679f204fd9d94dc9da6acd055290b02fa9ee57658d688cd22cf954b",
+      "sha256": "9d5760f7792ba956465762efc91bc2b6911e9900c55edf6af300626fe6c47dcd",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
         5.84,
-        8.48
+        8.475
       ],
       "note": "十六世纪街坊 · 吕贝克·砖砌尖山",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13074,17 +12744,17 @@
     "hd2d:city:harbor16:model:havana": {
       "id": "hd2d:city:harbor16:model:havana",
       "file": "harbor16/model/havana.glb",
-      "sha256": "af7c809b33310b216a0972866250e5347eae7a5c16b3f072ad89f5da4114153e",
+      "sha256": "f6bbe90517ec1a81a19dac62923c76220088a5ce89b7bbcdd20344721e51d676",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        8.05,
-        8.15
+        7.92,
+        8.105
       ],
       "note": "十六世纪街坊 · 哈瓦那·木廊宅",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13092,17 +12762,17 @@
     "hd2d:city:harbor16:model:igreja": {
       "id": "hd2d:city:harbor16:model:igreja",
       "file": "harbor16/model/igreja.glb",
-      "sha256": "6e15c4d7160a78747b31b29dabc82c8928c7c5cb4fcbcb99e2609f50ff2e86be",
+      "sha256": "f2fc7a7f5cab5d237aec17fd2860fe2d2a70e99fbfb1a93ac5ea0b8b8799d442",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        10.79,
-        9.86
+        10.785,
+        9.858
       ],
       "note": "十六世纪街坊 · 伊比利亚·玫瑰窗教堂",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13110,17 +12780,17 @@
     "hd2d:city:harbor16:model:inn": {
       "id": "hd2d:city:harbor16:model:inn",
       "file": "harbor16/model/inn.glb",
-      "sha256": "53d4d6ec9be908eccfbf008290384aaf1740c94f71cb95943b88ac5bb579cf9c",
+      "sha256": "48977931c2affe0e59c0ce20e664d7d0862caafa7d742b6736167d957eb73bb7",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        9.15,
-        7.03
+        9.0,
+        6.655
       ],
       "note": "十六世纪街坊 · 英格兰·木廊旅店",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13128,7 +12798,7 @@
     "hd2d:city:harbor16:model:lamu": {
       "id": "hd2d:city:harbor16:model:lamu",
       "file": "harbor16/model/lamu.glb",
-      "sha256": "75d8e4ad1d841a639e69cd95a0bb87c65015d9611794943f44e0112f25ac9ddc",
+      "sha256": "ed8b36991efbb963e09c80bdcaa46e09d54318dc6615a90eb73e6634226f8729",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
@@ -13138,7 +12808,7 @@
         7.26
       ],
       "note": "十六世纪街坊 · 斯瓦希里海岸·石宅",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13146,17 +12816,17 @@
     "hd2d:city:harbor16:model:liguria": {
       "id": "hd2d:city:harbor16:model:liguria",
       "file": "harbor16/model/liguria.glb",
-      "sha256": "e3a82bea54b8e3cb01991100f8da8bf12e327740564d8cc9b334be8bde495284",
+      "sha256": "c31f2e7e43ef28a50168b8d5064f69b4a9ad35d5c5215375219e8e8a73f9e309",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        9.35,
-        7.06
+        9.22,
+        7.015
       ],
       "note": "十六世纪街坊 · 热那亚·商人邸",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13164,17 +12834,17 @@
     "hd2d:city:harbor16:model:lisboa": {
       "id": "hd2d:city:harbor16:model:lisboa",
       "file": "harbor16/model/lisboa.glb",
-      "sha256": "4b6dbb504321a2abab4a9a16b964b3b51a36a0d14991e58ae506040e4f4afa52",
+      "sha256": "825ed80d14a2977e1215dbdecd7dd72e0be1cf14921de637d88f20f0b3c065c1",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        8.05,
-        7.06
+        7.92,
+        7.015
       ],
       "note": "十六世纪街坊 · 里斯本·蓝釉白墙",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13182,17 +12852,17 @@
     "hd2d:city:harbor16:model:loire": {
       "id": "hd2d:city:harbor16:model:loire",
       "file": "harbor16/model/loire.glb",
-      "sha256": "5cc39c8b5c9b59969c9a701324b4eb11a58de2a2a57c89f240e904a8a0024bf7",
+      "sha256": "104e57c6fb4f9da2798c0703ffbd3cce7976de70a000795294ed09f1d3ce41c3",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        10.2,
-        6.41
+        10.123,
+        6.363
       ],
       "note": "十六世纪街坊 · 卢瓦尔河·梯塔宅",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13200,17 +12870,17 @@
     "hd2d:city:harbor16:model:maghreb": {
       "id": "hd2d:city:harbor16:model:maghreb",
       "file": "harbor16/model/maghreb.glb",
-      "sha256": "d3c17ee0e014b2865face367fa0020945617fe7602653950ee97617f6536aede",
+      "sha256": "dec5ab940c621f676ead4422a1c70c5bf21f428b37f5138d127006172c258fae",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
         7.79,
-        6.72
+        6.715
       ],
       "note": "十六世纪街坊 · 北非·白灰平顶",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13218,17 +12888,17 @@
     "hd2d:city:harbor16:model:malabar": {
       "id": "hd2d:city:harbor16:model:malabar",
       "file": "harbor16/model/malabar.glb",
-      "sha256": "6d8e49eee9de7ff62032576ec4f12b4662a33aee3b4080078542f45407124247",
+      "sha256": "fcc9e98759cd67b609c72fc792735540b291a12fc29a64370773afd7ca75b966",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        6.39,
-        6.87
+        6.26,
+        6.065
       ],
       "note": "十六世纪街坊 · 马拉巴尔商铺",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13236,17 +12906,17 @@
     "hd2d:city:harbor16:model:masjid": {
       "id": "hd2d:city:harbor16:model:masjid",
       "file": "harbor16/model/masjid.glb",
-      "sha256": "09fffa2f57b28a67fa5e9722a4203f519385537d13ac0d58d76c1cb6ee6e0761",
+      "sha256": "134f20f8ebbe85f62721837d94fb9600745ae6144dc5828de969b6084214d337",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        9.84,
-        8.36
+        9.802,
+        8.31
       ],
       "note": "十六世纪街坊 · 马格里布·方塔礼拜堂",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13254,17 +12924,17 @@
     "hd2d:city:harbor16:model:mudwall": {
       "id": "hd2d:city:harbor16:model:mudwall",
       "file": "harbor16/model/mudwall.glb",
-      "sha256": "d30fd5f4a8d54ec1ae9063e56f90d22ef1f994dc8c76c733d48ad0f31ac16e1f",
+      "sha256": "ac03395a94f2c8f63fee3f5c36b77275f69ee0d81ec0948678c8b051753c3fb7",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        6.38,
-        5.87
+        6.26,
+        6.015
       ],
       "note": "十六世纪街坊 · 林地土屋",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13272,17 +12942,17 @@
     "hd2d:city:harbor16:model:muiden": {
       "id": "hd2d:city:harbor16:model:muiden",
       "file": "harbor16/model/muiden.glb",
-      "sha256": "7f76c9b1aa296a9acd86cc20c352e5c36f05e313f555a4b768db2cfdfd7db718",
+      "sha256": "91b3beca181e188521f0aafae2189ea85a2fb59f7484a127f8a104854640468f",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        15.75,
-        12.78
+        15.751,
+        12.776
       ],
       "note": "十六世纪街坊 · 阿姆斯特丹·穆伊登水堡",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13290,17 +12960,17 @@
     "hd2d:city:harbor16:model:norman": {
       "id": "hd2d:city:harbor16:model:norman",
       "file": "harbor16/model/norman.glb",
-      "sha256": "9c41c0509e89df7bf1d4b63622c79cac90cb4097134f6d8d8fcbbe7a5b1b2222",
+      "sha256": "e2ae9d9454085a110573287bb282e0c379d1a2053e1543ddaa135b5c1fa430ed",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        6.16,
-        8.48
+        6.155,
+        6.568
       ],
       "note": "十六世纪街坊 · 南特·赭墙木构",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13308,17 +12978,17 @@
     "hd2d:city:harbor16:model:provence": {
       "id": "hd2d:city:harbor16:model:provence",
       "file": "harbor16/model/provence.glb",
-      "sha256": "cfc476f50a534e3cb377bc329786b50698873a443014ea7d59241d72a6b620ce",
+      "sha256": "2027c9031343fb0e02f9495073bc0df97be04aa5729699b199d5cfdde239a838",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        8.05,
-        7.57
+        7.92,
+        7.033
       ],
       "note": "十六世纪街坊 · 马赛·百叶商铺",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13326,17 +12996,17 @@
     "hd2d:city:harbor16:model:ribeira": {
       "id": "hd2d:city:harbor16:model:ribeira",
       "file": "harbor16/model/ribeira.glb",
-      "sha256": "33139de06865fb7a1776d8b83341fbbe9feb45be7befd92cb3e1c87ca9b290fb",
+      "sha256": "7aa693f0c9bd3196340c91000b2f2023037679c107b99309d9998a7f7a7af336",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        17.69,
-        9.6
+        17.565,
+        9.555
       ],
       "note": "十六世纪街坊 · 里斯本·里贝拉宫",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13344,7 +13014,7 @@
     "hd2d:city:harbor16:model:sahel": {
       "id": "hd2d:city:harbor16:model:sahel",
       "file": "harbor16/model/sahel.glb",
-      "sha256": "1ca874988da6be0983a7ea269f6385cf8ebcfb49211f507050019a0946af36cd",
+      "sha256": "9783fda1fc8099743b3e67332172541cf9e90ad8af0b972962b06bcfddf739f2",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
@@ -13354,7 +13024,7 @@
         6.63
       ],
       "note": "十六世纪街坊 · 萨赫勒·夯土木梁",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13362,17 +13032,17 @@
     "hd2d:city:harbor16:model:sahel_hall": {
       "id": "hd2d:city:harbor16:model:sahel_hall",
       "file": "harbor16/model/sahel_hall.glb",
-      "sha256": "2305d1c1c6bc615473728203efb831c2896577ea13a05c753586d2aecbd2a647",
+      "sha256": "ce33dde3629a16a08d3646321c5dd41910e03a88b3228410d32b43f6c67785f3",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
         6.04,
-        5.72
+        5.715
       ],
       "note": "十六世纪街坊 · 萨赫勒·土筑礼拜堂",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13380,17 +13050,17 @@
     "hd2d:city:harbor16:model:shed": {
       "id": "hd2d:city:harbor16:model:shed",
       "file": "harbor16/model/shed.glb",
-      "sha256": "4df36c872ead16b968ded6c2908238ff28d13911bfde94c12481d976bea0541f",
+      "sha256": "46c0c5aee506df1502386160054f592af354e927f8dad7d0351820750d7e3bdd",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        6.39,
-        5.95
+        6.26,
+        5.905
       ],
       "note": "十六世纪街坊 · 瓦顶小铺",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13398,17 +13068,17 @@
     "hd2d:city:harbor16:model:store": {
       "id": "hd2d:city:harbor16:model:store",
       "file": "harbor16/model/store.glb",
-      "sha256": "cca60858fb28206aa29de98840cdaac16105c771e5092284e1a1c2e2bf49c834",
+      "sha256": "0c5d755d58e5a6206a368386d13324a55a4a4a2cbdb8a5e1288b832c007307f4",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        6.04,
-        5.75
+        6.043,
+        5.748
       ],
       "note": "十六世纪街坊 · 北海砖栈",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13416,17 +13086,17 @@
     "hd2d:city:harbor16:model:sun": {
       "id": "hd2d:city:harbor16:model:sun",
       "file": "harbor16/model/sun.glb",
-      "sha256": "6544006b99201da13a7c40f8c8b83c0ce7d37e06f373d70b73102da17ba56a28",
+      "sha256": "c43b059298690b33c1daa64e5a0d531ca009a4569d25a6e8f868f3f74abf5e5d",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        6.15,
-        6.63
+        6.04,
+        5.875
       ],
       "note": "十六世纪街坊 · 遮阳棚屋",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13434,7 +13104,7 @@
     "hd2d:city:harbor16:model:taino": {
       "id": "hd2d:city:harbor16:model:taino",
       "file": "harbor16/model/taino.glb",
-      "sha256": "320c62f95b38ad23743b689e9630627c1b0702ecb1391a5dcb01b903b306f6ef",
+      "sha256": "30ce07c6b074b56291f3e4463e9e34d498fb1f009fa8e19c24fe777475e9e091",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
@@ -13444,7 +13114,7 @@
         6.84
       ],
       "note": "十六世纪街坊 · 加勒比·圆锥草顶屋",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13452,17 +13122,17 @@
     "hd2d:city:harbor16:model:topkapi": {
       "id": "hd2d:city:harbor16:model:topkapi",
       "file": "harbor16/model/topkapi.glb",
-      "sha256": "0148cf34b452c8ac7e3e88ab3bc62db55a65af80045992223786d57753a8b2e2",
+      "sha256": "42c7be61ced4623b13f284358f5e591b5822911913badd78bb6140218b9c282b",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
         17.98,
-        7.7
+        7.695
       ],
       "note": "十六世纪街坊 · 伊斯坦布尔·迎礼门",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13470,17 +13140,17 @@
     "hd2d:city:harbor16:model:tudor": {
       "id": "hd2d:city:harbor16:model:tudor",
       "file": "harbor16/model/tudor.glb",
-      "sha256": "13418f5589697feb9e5b9f045f0479ec0711203b871b010718ab329c62db3d51",
+      "sha256": "5586514e3f8b9ca1bd248ed3ada854248947f83d7dc8271c334082c2b901ce23",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        6.16,
-        8.48
+        6.155,
+        6.798
       ],
       "note": "十六世纪街坊 · 伦敦·都铎木构",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13488,17 +13158,17 @@
     "hd2d:city:harbor16:model:venice": {
       "id": "hd2d:city:harbor16:model:venice",
       "file": "harbor16/model/venice.glb",
-      "sha256": "afe34251643c93325a10f5ec9f88e7be29fb9c7bb38125429de5fdb97601232a",
+      "sha256": "7c70245d9481b0bee7bc4765303bf0ac5302f1e5276164fdc2bd9902725c65ac",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        9.35,
-        7.06
+        9.22,
+        7.015
       ],
       "note": "十六世纪街坊 · 威尼斯·联拱宅",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13506,17 +13176,17 @@
     "hd2d:city:harbor16:model:weigh": {
       "id": "hd2d:city:harbor16:model:weigh",
       "file": "harbor16/model/weigh.glb",
-      "sha256": "116409ca48d38d4829aa6dd6ea234deb0aa8f6452887ed563eb8afc7bd496873",
+      "sha256": "3045cf47f9e2d54daf6e68b80ca77bad9f139c2eb6dccae1ff41a5e9d6256293",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
       "door_x": 0,
       "footprint_m": [
-        9.15,
-        7.91
+        9.0,
+        7.86
       ],
       "note": "十六世纪街坊 · 低地·市集秤房",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13524,7 +13194,7 @@
     "hd2d:city:harbor16:model:white_tower": {
       "id": "hd2d:city:harbor16:model:white_tower",
       "file": "harbor16/model/white_tower.glb",
-      "sha256": "bf055d7e263ad9afb612e065d6905d7f7269ae6c3a7a98e09f66ee20ad50049f",
+      "sha256": "705d0ad138b4103b5458c6185bb19e4859b41f6d727d8464a8d8e72a9d63f0c0",
       "kind": "model",
       "region": "harbor16",
       "view": "3d",
@@ -13534,7 +13204,7 @@
         13.72
       ],
       "note": "十六世纪街坊 · 伦敦·白塔与门楼",
-      "processing": "Sculta 装配，Blender 分面投影、单材质图集。Y 向上，门朝 +Z。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "source": {
         "file": "tools/hd2d/harbor16/build.py"
       }
@@ -13542,7 +13212,7 @@
     "hd2d:city:lisbon:model:alcacova": {
       "id": "hd2d:city:lisbon:model:alcacova",
       "file": "lisbon/model/alcacova.glb",
-      "sha256": "9ae66220a8ed26635efc25a821c35080a4d3afe8102c59ed683d043c97245c27",
+      "sha256": "21302a5184d36f83e243f6e857a9f92c4c1ee5477da194a917612ebe4b399dc1",
       "kind": "model",
       "view": "3d",
       "door_x": 0,
@@ -13551,7 +13221,7 @@
         26.352
       ],
       "note": "里斯本宫堡与城墙",
-      "processing": "米制网格、按面铺设材质图集。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "region": "lisbon",
       "source": {
         "file": "tools/hd2d/lisbon/build.py"
@@ -13595,7 +13265,7 @@
     "hd2d:city:lisbon:model:solar": {
       "id": "hd2d:city:lisbon:model:solar",
       "file": "lisbon/model/solar.glb",
-      "sha256": "b384b87065416fe23f80320e924c549ea25c90490f16a105d600b94a189b8b81",
+      "sha256": "5b1f65f2ef94661ecf8c96b00a1902869619c9077003a66365a7bb292293ad0d",
       "kind": "model",
       "view": "3d",
       "door_x": 0,
@@ -13604,7 +13274,7 @@
         16.01
       ],
       "note": "东区府邸、内院、连廊与冠楼",
-      "processing": "米制网格、按面铺设材质图集。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "region": "lisbon",
       "source": {
         "file": "tools/hd2d/lisbon/build.py"
@@ -13613,7 +13283,7 @@
     "hd2d:city:lisbon:model:mercado": {
       "id": "hd2d:city:lisbon:model:mercado",
       "file": "lisbon/model/mercado.glb",
-      "sha256": "25c25b965a38a4a23d99b0ddc006c23a3d891dd589ebe1b255cfa51aa39ba810",
+      "sha256": "ee27d076cc493d1d0915f8d90f599d68ccacbfb89b2ebc37af4fad0a1ba3ca49",
       "kind": "model",
       "view": "3d",
       "door_x": 0,
@@ -13622,7 +13292,7 @@
         8.977
       ],
       "note": "银行与交易所共顶商馆",
-      "processing": "米制网格、按面铺设材质图集。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "region": "lisbon",
       "source": {
         "file": "tools/hd2d/lisbon/build.py"
@@ -13631,7 +13301,7 @@
     "hd2d:city:lisbon:model:oficios": {
       "id": "hd2d:city:lisbon:model:oficios",
       "file": "lisbon/model/oficios.glb",
-      "sha256": "e08b711a916351b95c1a0d2f2dcafcaae98625102d65bdce11cb0fb13dbd3c24",
+      "sha256": "5618e1836f87686da9ddd10344f3092cde371364a60698e8903a12279f9db477",
       "kind": "model",
       "view": "3d",
       "door_x": 0,
@@ -13640,7 +13310,7 @@
         7.956
       ],
       "note": "公会与临街券廊",
-      "processing": "米制网格、按面铺设材质图集。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "region": "lisbon",
       "source": {
         "file": "tools/hd2d/lisbon/build.py"
@@ -13649,7 +13319,7 @@
     "hd2d:city:lisbon:model:loja": {
       "id": "hd2d:city:lisbon:model:loja",
       "file": "lisbon/model/loja.glb",
-      "sha256": "cd540d5448e5e8cc327f7a5cada35d0d8edc40d973af3545c80379e042e463aa",
+      "sha256": "7e225355fc89978ba026d0c6cccfbefd5bb0cdd40ad9f62bf5fda9014a40b55d",
       "kind": "model",
       "view": "3d",
       "door_x": 0,
@@ -13658,7 +13328,7 @@
         7.956
       ],
       "note": "道具店与遮阳棚",
-      "processing": "米制网格、按面铺设材质图集。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "region": "lisbon",
       "source": {
         "file": "tools/hd2d/lisbon/build.py"
@@ -13667,7 +13337,7 @@
     "hd2d:city:lisbon:model:estalagem": {
       "id": "hd2d:city:lisbon:model:estalagem",
       "file": "lisbon/model/estalagem.glb",
-      "sha256": "9fa54b55b44d71fca0a60f84c85e29e1344e92efbfa02592bab62cbab7c6e4b3",
+      "sha256": "1b3e1c30e7de2350a4f9b50cecbeb52887c8af6d4de3e10640cacbafc0c2a7dd",
       "kind": "model",
       "view": "3d",
       "door_x": 0,
@@ -13676,7 +13346,7 @@
         7.803
       ],
       "note": "低檐旅馆",
-      "processing": "米制网格、按面铺设材质图集。",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
       "region": "lisbon",
       "source": {
         "file": "tools/hd2d/lisbon/build.py"
@@ -13703,7 +13373,7 @@
     "hd2d:city:precincts:model:sevilla_casa": {
       "id": "hd2d:city:precincts:model:sevilla_casa",
       "file": "precincts/model/sevilla_casa.glb",
-      "sha256": "5717958a524deecf0a7e67e2bc57e4219399b0599934c1ff8eba4192cbdc5a0c",
+      "sha256": "29a11f83ae559b02afc6c42578a7264334483b934f994c07aeb0d4a9ca9e5825",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13711,16 +13381,16 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        21.89,
+        19.027,
         9.88
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sevilla_botica": {
       "id": "hd2d:city:precincts:model:sevilla_botica",
       "file": "precincts/model/sevilla_botica.glb",
-      "sha256": "38657cda91aee355e2d175375db48f5beebbab39c5b4ac317537097745beaee1",
+      "sha256": "c5aaccbe2969b5b41c47fc092b825bc2b2b41c07e478e50f993946ff30e66866",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13732,12 +13402,12 @@
         8.614
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sevilla_lonja": {
       "id": "hd2d:city:precincts:model:sevilla_lonja",
       "file": "precincts/model/sevilla_lonja.glb",
-      "sha256": "1cb9ac5af89e4e965f7f1a4439e36670de357969b676f779adaa00bc6bcdc9a5",
+      "sha256": "7edd8a4ad8ad897c44832b0327704307be76b2aae4302c151589ee8926504de4",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13749,12 +13419,12 @@
         9.613
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sevilla_santa": {
       "id": "hd2d:city:precincts:model:sevilla_santa",
       "file": "precincts/model/sevilla_santa.glb",
-      "sha256": "cef71c83df49145c052ea31af6c0512a3e550761911dd9ddb44bfa127a0546ba",
+      "sha256": "e0fd16fbd87332b5e31504a40510ef7be1c4b086f21870fc8e4210c2acd31ea7",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13766,12 +13436,12 @@
         11.97
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sevilla_patio": {
       "id": "hd2d:city:precincts:model:sevilla_patio",
       "file": "precincts/model/sevilla_patio.glb",
-      "sha256": "4b1e79ba7aaf33f194836c72caac71b899b00d10e4530e58c9f979181676958d",
+      "sha256": "4ad13e87f329057482431436ecbb8b5c3d800e23ad936e4ef019908f590e2d2d",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13783,12 +13453,12 @@
         8.614
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sevilla_azul": {
       "id": "hd2d:city:precincts:model:sevilla_azul",
       "file": "precincts/model/sevilla_azul.glb",
-      "sha256": "732ff0fc56aae49d07c83b1edde7ed619d8346cc4037445b32c6a4835221213b",
+      "sha256": "b78478f71467fff5aebc95e6d35da5683842ff1a80e8f014aeb3e245f451724c",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13800,12 +13470,12 @@
         7.615
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sevilla_posada": {
       "id": "hd2d:city:precincts:model:sevilla_posada",
       "file": "precincts/model/sevilla_posada.glb",
-      "sha256": "bf45b32ab6befc814515a056bcaf141ca9b4000f925192f0bd3f97d1f97a8d34",
+      "sha256": "202bc432cd99cdb960712eb9960bc2c52b3e52c26a713ca0ddb55bd965b06c10",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13817,12 +13487,12 @@
         8.744
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sevilla_gremio": {
       "id": "hd2d:city:precincts:model:sevilla_gremio",
       "file": "precincts/model/sevilla_gremio.glb",
-      "sha256": "cdcdcfeadbb0e1ea1d7932a8b2fbe77f75e8c6f473ac50ee6494f2f4624d9da7",
+      "sha256": "9b400825d0a92fecf88c6a313662dfa0a0c8b32d8de7ea25841fffee87380af6",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13834,12 +13504,12 @@
         7.615
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sevilla_mercado": {
       "id": "hd2d:city:precincts:model:sevilla_mercado",
       "file": "precincts/model/sevilla_mercado.glb",
-      "sha256": "9ec71767a3e361cf29155b1d82ed7cd07b0d588b9962c10c63c052e65bdb5e67",
+      "sha256": "9655150b187e12a84fa533ac0ed48b093f44fca3285a70061a5408ae451fce77",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13851,12 +13521,12 @@
         7.745
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sevilla_aduana": {
       "id": "hd2d:city:precincts:model:sevilla_aduana",
       "file": "precincts/model/sevilla_aduana.glb",
-      "sha256": "339ec49deacd7f0a9719e9201f17e4e01483070e479ca4ceb3bf4772cd09eb4b",
+      "sha256": "a7ee54dbb39b375388c57a77996e1a574b64a653694e0adcd2bc6e4d1f2c9b41",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13868,12 +13538,12 @@
         5.5
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sevilla_taller": {
       "id": "hd2d:city:precincts:model:sevilla_taller",
       "file": "precincts/model/sevilla_taller.glb",
-      "sha256": "510707a45fcd2d14ebde0edbd403e615e60a7d5259fc2ed065ca1575f634c843",
+      "sha256": "83c370d016bdf9c291908c6d7d45717fc9b7a524e95f26fdb50a18f826a79b83",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13885,12 +13555,12 @@
         6.499
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sevilla_alcazar": {
       "id": "hd2d:city:precincts:model:sevilla_alcazar",
       "file": "precincts/model/sevilla_alcazar.glb",
-      "sha256": "520006934ae63c519acdd979b592b0e19cb734bd58c894fa9448a506273208d2",
+      "sha256": "6e8617a2ea943fe88dda2455d5ffe3adb0c362a1c9e7b8035a941a202e862c48",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13899,10 +13569,10 @@
       "view": "3d",
       "footprint_m": [
         71.0,
-        25.755
+        25.71
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sevilla_street": {
       "id": "hd2d:city:precincts:model:sevilla_street",
@@ -13924,7 +13594,7 @@
     "hd2d:city:precincts:model:quanzhou_temple": {
       "id": "hd2d:city:precincts:model:quanzhou_temple",
       "file": "precincts/model/quanzhou_temple.glb",
-      "sha256": "2ee57f65b49a6e850c515174c6e34b7eb0a757903a3fc910187ca5c0124e06fd",
+      "sha256": "2cdc8d25e57c541f37c59d610234d5b39a48d77a8eada2f48f5996cc8fd84d9c",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13936,12 +13606,12 @@
         7.09
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:quanzhou_lacquer": {
       "id": "hd2d:city:precincts:model:quanzhou_lacquer",
       "file": "precincts/model/quanzhou_lacquer.glb",
-      "sha256": "379a4ec83c611634ee2ceb8d655518e4b02c62ffbc7b03aa9b6083e8f5b78398",
+      "sha256": "7e03c3c58d5c18fce79e088843357ea05d82667811932485301952e6333b3828",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13953,12 +13623,12 @@
         6.092
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:quanzhou_salon": {
       "id": "hd2d:city:precincts:model:quanzhou_salon",
       "file": "precincts/model/quanzhou_salon.glb",
-      "sha256": "1afe4bc68f4c32989cf26a7f4f62bb28b94bdd2ce68dbb610814921c4b3abf59",
+      "sha256": "e4751ff00b634ae575e46c28d0eb42fbd186d1a2213e96bfe0596a98f7fd0b49",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13970,12 +13640,12 @@
         6.092
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:quanzhou_inn": {
       "id": "hd2d:city:precincts:model:quanzhou_inn",
       "file": "precincts/model/quanzhou_inn.glb",
-      "sha256": "da0f034689cd41cb0c1ca730208ae86b2d5bf8194bacde88a346ee5253864bbe",
+      "sha256": "d64c05b0ab273ae62b652c0eb669b9290482c7b46713c9244eaf2c29d8051cb5",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -13987,12 +13657,12 @@
         8.143
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:quanzhou_guild": {
       "id": "hd2d:city:precincts:model:quanzhou_guild",
       "file": "precincts/model/quanzhou_guild.glb",
-      "sha256": "bcd57f697b22648dc2ce5669beccf31d78e7ab3d9e912f30bbdab6e18108b2fd",
+      "sha256": "b38dafa443af3585d556c7af21ee96a30008bdb822034cc43ee853bac057bbc1",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14004,12 +13674,12 @@
         7.09
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:quanzhou_bank": {
       "id": "hd2d:city:precincts:model:quanzhou_bank",
       "file": "precincts/model/quanzhou_bank.glb",
-      "sha256": "34fe37a317bbc112740e030230bce1ef5d5da12b45151ccb5cfa387a1ee77893",
+      "sha256": "0569db1019e3fc758381b1168eff92e22de5a271203a8385703a274f749f921a",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14021,12 +13691,12 @@
         8.143
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:quanzhou_wines": {
       "id": "hd2d:city:precincts:model:quanzhou_wines",
       "file": "precincts/model/quanzhou_wines.glb",
-      "sha256": "ca4b44e4aef245e24ffa2b4c32bce2019137d05bb23551269ea02dfbe42be81b",
+      "sha256": "c038063d045ea77e859aac0abb8dd2d4f513c78f20232a06d1b0c1fc71c2662e",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14038,12 +13708,12 @@
         8.143
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:quanzhou_market": {
       "id": "hd2d:city:precincts:model:quanzhou_market",
       "file": "precincts/model/quanzhou_market.glb",
-      "sha256": "98395f70ce1a101c7bfe379280fd77fa28442912f97ff2a5dff2fccff1976b98",
+      "sha256": "59809e858ac07f67e45fc1a1ae65e85ebcd63c9867d8037bc57d6bc275d7a983",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14055,12 +13725,12 @@
         8.092
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:quanzhou_yard": {
       "id": "hd2d:city:precincts:model:quanzhou_yard",
       "file": "precincts/model/quanzhou_yard.glb",
-      "sha256": "cf021c7fcffd57007b72c670cbcbd04c4428645271e534ff410085ef8859494b",
+      "sha256": "2b00c6e95a73067f5297fd919ada6bf50af0ef8e6da275eb0fa976a0cbe013e4",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14072,12 +13742,12 @@
         5.092
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:quanzhou_docks": {
       "id": "hd2d:city:precincts:model:quanzhou_docks",
       "file": "precincts/model/quanzhou_docks.glb",
-      "sha256": "d5be85f6bb1b23a8ed35d81426524a7e9b83ed5f2464c42f3c604a7bdb7ea1ad",
+      "sha256": "e9d3e987c10e4e0a34519c5fbb99d2c2d64195e333b12a0328c8b1911db8aac3",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14089,7 +13759,7 @@
         6.027
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:quanzhou_street": {
       "id": "hd2d:city:precincts:model:quanzhou_street",
@@ -14111,7 +13781,7 @@
     "hd2d:city:precincts:model:sakai_row": {
       "id": "hd2d:city:precincts:model:sakai_row",
       "file": "precincts/model/sakai_row.glb",
-      "sha256": "c8f212e041be3286c371089d8fc13068c0631a068d17aef40f13eb8339a35c80",
+      "sha256": "795870a1252fcf6be7f2946ba4a2de6224eef9bd110337c9adac25b47092ef43",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14123,12 +13793,12 @@
         5.048
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_low": {
       "id": "hd2d:city:precincts:model:sakai_low",
       "file": "precincts/model/sakai_low.glb",
-      "sha256": "a94060576f26008d1ffadbc306aae8058f37fc0dd2b2817f22423a849113cace",
+      "sha256": "e990e5c012db164fc8ea01d5c66e73d098e9b11e5b6981157f0dab46f27fcbee",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14140,12 +13810,12 @@
         5.048
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_tall": {
       "id": "hd2d:city:precincts:model:sakai_tall",
       "file": "precincts/model/sakai_tall.glb",
-      "sha256": "f91692b4a6957b9019bf9b22d1d1aeb65d4ee0d70cdcb368537ee32663e6607b",
+      "sha256": "afb734e9f3ee24115adae1f7dfac58d6c7ca87b1d8a0a06325ce1e8e5a102170",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14157,12 +13827,12 @@
         5.048
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_work": {
       "id": "hd2d:city:precincts:model:sakai_work",
       "file": "precincts/model/sakai_work.glb",
-      "sha256": "cb9ed4706adc6730604d16d00ed13d07afb6d6337ee55dcf3878a4e042369e34",
+      "sha256": "b82e4ce7fc10e40cc26d41df11b5c491ce0e4c2ade06cf561d6e5a3850c92769",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14174,12 +13844,12 @@
         5.048
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_nagaya": {
       "id": "hd2d:city:precincts:model:sakai_nagaya",
       "file": "precincts/model/sakai_nagaya.glb",
-      "sha256": "d2e833ff1a62f4b1e5fca0f9a936c7b842ec0c592c35b150094dea965f1c0c34",
+      "sha256": "f00041845733c13011cfa94edea56aeb1da43906a1576c3ae1885914d8e3e216",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14191,12 +13861,12 @@
         5.048
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_wharf": {
       "id": "hd2d:city:precincts:model:sakai_wharf",
       "file": "precincts/model/sakai_wharf.glb",
-      "sha256": "4b58bcc7fa7a94d68824402f80e3ed2b980453865f85f4e25bbef9d7c2772e53",
+      "sha256": "d3110afd9c23c15fc3526f13f0027310c44c4a4e888dc2e04b0525099ff59c56",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14208,12 +13878,12 @@
         7.048
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_ichiba": {
       "id": "hd2d:city:precincts:model:sakai_ichiba",
       "file": "precincts/model/sakai_ichiba.glb",
-      "sha256": "6e343f9dd67e8c275c23b4ed9304c182e0fd66efd05188d5c2239b1a30200e93",
+      "sha256": "0f5356c8a45f83f73eb7649f99c130cd4f6251d9e7a2af4088da456cc9e25af2",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14221,16 +13891,16 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        10.034,
+        8.954,
         8.047
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_yado": {
       "id": "hd2d:city:precincts:model:sakai_yado",
       "file": "precincts/model/sakai_yado.glb",
-      "sha256": "6ebc9868ecbf140c0e7de7d206c4b1bf3c4d39fbffb2d882a52a6eb49b9421b1",
+      "sha256": "182e8c28c9c967b0551006cf2029e25f014b75d1587b782fc578edcc774bf98c",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14238,16 +13908,16 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        12.034,
+        8.954,
         8.047
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_sake": {
       "id": "hd2d:city:precincts:model:sakai_sake",
       "file": "precincts/model/sakai_sake.glb",
-      "sha256": "17a43386fe23ff8fdcb3cd1901678f0f7744537cf07cabdaa7d73d99ca5ea139",
+      "sha256": "00ce91c85033cc4c8ef7955e1266f5f9df6d2e907e4c49d5b6a30f6e2e792ad8",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14259,12 +13929,12 @@
         7.048
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_za": {
       "id": "hd2d:city:precincts:model:sakai_za",
       "file": "precincts/model/sakai_za.glb",
-      "sha256": "15cb4e45c67aa8dfbac0d23264fa8adb4aa84ecb38d6e69e583cd2d9e62c3680",
+      "sha256": "bfc354706d052e336bf14de042ac74fb0971af6416d974517592f61bb3bff736",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14276,12 +13946,12 @@
         8.047
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_kin": {
       "id": "hd2d:city:precincts:model:sakai_kin",
       "file": "precincts/model/sakai_kin.glb",
-      "sha256": "af1ba77cdf1226205b5bd782e2c0cf9630599d3ed18b6b9bad97c8fa16173567",
+      "sha256": "80ca305315d39ebe66e3ceb815a3cc6041526bb53f2eb90b87e8b76a1886a448",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14289,16 +13959,16 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        12.034,
+        10.634,
         8.047
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_boat": {
       "id": "hd2d:city:precincts:model:sakai_boat",
       "file": "precincts/model/sakai_boat.glb",
-      "sha256": "8703e55bcf78e5eea485a2fbd069c921d439a536a5e709b69f0da0629f6cb9b3",
+      "sha256": "9a8fcf7e2197456a3da3690c1d28b4acdd6de184c1e327bb1b827eabf2003e32",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14310,12 +13980,12 @@
         5.048
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_mise": {
       "id": "hd2d:city:precincts:model:sakai_mise",
       "file": "precincts/model/sakai_mise.glb",
-      "sha256": "6ed983fe311c68c60f89e3d3175b46e995a5221363c108e831dc9d60b39605e2",
+      "sha256": "d7a630b6c6b7a9706358653c0e77be4b1073330ee14ec179c2f3d992cc0d444b",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14327,12 +13997,12 @@
         6.048
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_yashiki": {
       "id": "hd2d:city:precincts:model:sakai_yashiki",
       "file": "precincts/model/sakai_yashiki.glb",
-      "sha256": "0c812df1ea84fbf3b5b9d139ea02f77e9bef9b554a8b23dd6ba95f67f156f033",
+      "sha256": "644c717004543f7050389741793f3e6b4d08bfaf1e185fd06c1dd72e921267ff",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14344,7 +14014,7 @@
         7.048
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:sakai_street": {
       "id": "hd2d:city:precincts:model:sakai_street",
@@ -14366,7 +14036,7 @@
     "hd2d:city:precincts:model:melaka_kopi": {
       "id": "hd2d:city:precincts:model:melaka_kopi",
       "file": "precincts/model/melaka_kopi.glb",
-      "sha256": "31a43d458504d6c36ffaef8597471cc796e5d8a3abdc155351f81928f286f37b",
+      "sha256": "db2b9b4be0760269d5c383f1fe6cae44da98a48a242dc5df8f508f31ceed15e3",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14374,16 +14044,16 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        11.034,
-        8.176
+        7.986,
+        7.926
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:melaka_hut": {
       "id": "hd2d:city:precincts:model:melaka_hut",
       "file": "precincts/model/melaka_hut.glb",
-      "sha256": "66647c5a7c692646d78d38f9d03764d68e5056b34437ed01af1913834f7577a0",
+      "sha256": "f508a8f6d4d5ef40191159e8ed283eb56d58c4db2274faa6bed3fee9e91c1859",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14391,16 +14061,16 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        8.036,
-        8.176
+        7.986,
+        7.926
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:melaka_spice": {
       "id": "hd2d:city:precincts:model:melaka_spice",
       "file": "precincts/model/melaka_spice.glb",
-      "sha256": "8b74ff03a4e28fa9debc2e87b96b743056c5a7c34f41c04a4d08b2993874fcb4",
+      "sha256": "3f1490e35c09a889e81593d2c3b65fa83cbf432ab5fe95972ba2d0a866bd87aa",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14408,16 +14078,16 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        10.034,
-        8.176
+        7.986,
+        7.926
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:melaka_hall": {
       "id": "hd2d:city:precincts:model:melaka_hall",
       "file": "precincts/model/melaka_hall.glb",
-      "sha256": "96e646efb81d623e208e50fbbc1c0c02e9b0ac984f788bc1130e15645ca9f481",
+      "sha256": "332a4ba2ddce2c86aeb9cf1b03d6d9d512f12925ceff6075d46342a66c3db71d",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14425,16 +14095,16 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        8.064,
-        8.15
+        8.014,
+        7.9
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:melaka_longhouse": {
       "id": "hd2d:city:precincts:model:melaka_longhouse",
       "file": "precincts/model/melaka_longhouse.glb",
-      "sha256": "3ba49858a6fefef0371968245269e7de1d34d6a4f6a0f788f9e6ef96368dc3e4",
+      "sha256": "1c0a98c1345ca8446f61f376d1f2c46ae03d77589bc99b75f2f0f030922a32c5",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14442,16 +14112,16 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        10.026,
-        8.176
+        7.98,
+        7.926
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:melaka_slip": {
       "id": "hd2d:city:precincts:model:melaka_slip",
       "file": "precincts/model/melaka_slip.glb",
-      "sha256": "9332ef7dc1ce08e0a4eb54887b06a5e3d4f42f97add04b938c7c9fc6a3b309a0",
+      "sha256": "0148e8c7aae361fa93c2ec8c060092a1598d8bb43a12943312cc3456c7c74a99",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14459,16 +14129,16 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        10.638,
-        8.176
+        8.588,
+        7.926
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:melaka_jetty": {
       "id": "hd2d:city:precincts:model:melaka_jetty",
       "file": "precincts/model/melaka_jetty.glb",
-      "sha256": "716498e9ff31d215c8388a2cb8c916fe6407438789885e023a86c5ab31431f55",
+      "sha256": "f08541f71328f6838964b66b658e0b3d7e4f1a4857487bcfd280b422d451c074",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -14476,11 +14146,11 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        10.026,
-        8.15
+        7.98,
+        7.9
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:melaka_street": {
       "id": "hd2d:city:precincts:model:melaka_street",
@@ -18004,7 +17674,7 @@
     "hd2d:city:precincts:model:changan_manor": {
       "id": "hd2d:city:precincts:model:changan_manor",
       "file": "precincts/model/changan_manor.glb",
-      "sha256": "34c5eaba9cddb9c29d32b5a73a45686ac0eaf3562bf34c34c03947a0d30063ab",
+      "sha256": "916e4f9e76dfc8d1942671dc000c68d08b7a9010f0bd838153c993b99c96ec5c",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -18016,12 +17686,12 @@
         17.24
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:changan_quay": {
       "id": "hd2d:city:precincts:model:changan_quay",
       "file": "precincts/model/changan_quay.glb",
-      "sha256": "390f199ca6d0c65c5a2c85f810b00a469c705697272a59d4260d14017f53340e",
+      "sha256": "bd106110f5c527b06a2626396d2cec88be1b37acbb8cfb0264c7f4b0330ecf58",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -18029,16 +17699,16 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        10.22,
+        7.82,
         7.24
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:changan_yard": {
       "id": "hd2d:city:precincts:model:changan_yard",
       "file": "precincts/model/changan_yard.glb",
-      "sha256": "fc5a1e6127ae4cb4a120c8f850f41979c447f6dc47777698697b0ef286b82c4d",
+      "sha256": "141b78493e8b16910dc0779980112f1602ba88f63611b7716f826041e542083c",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -18050,12 +17720,12 @@
         7.24
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:changan_store": {
       "id": "hd2d:city:precincts:model:changan_store",
       "file": "precincts/model/changan_store.glb",
-      "sha256": "03defcda13b7715e580a2cbb624dcf64f0a87f98b5bea2a691413cc1af981c9f",
+      "sha256": "c6b6a06332434769136dd638ab0ce7f6737f892a326c76529d52ea87e2bb46d5",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -18067,12 +17737,12 @@
         8.24
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:changan_inn": {
       "id": "hd2d:city:precincts:model:changan_inn",
       "file": "precincts/model/changan_inn.glb",
-      "sha256": "d16bddfd39c07d119002c2a173104ab5bef720b24feb026834dee91bfc76162e",
+      "sha256": "0e7dc558f9fddf6ca77425532dd0ba0564a794233b9d0e2f7fe63dcf325b71ca",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -18084,12 +17754,12 @@
         10.24
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:changan_bank": {
       "id": "hd2d:city:precincts:model:changan_bank",
       "file": "precincts/model/changan_bank.glb",
-      "sha256": "34438a1a3e32620ece1324ccde575ffd1e4a4f239579d15a0566c6c6aee09da8",
+      "sha256": "42bc47d936d13497ed636fb77f7bd2e80f61d24c397d846502ec42203ef1a2d9",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -18097,16 +17767,16 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        6.22,
+        5.32,
         9.24
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:changan_bazaar": {
       "id": "hd2d:city:precincts:model:changan_bazaar",
       "file": "precincts/model/changan_bazaar.glb",
-      "sha256": "50f12e2a6e1ac7bd9a7f746024dbc18f1d24a11946cc1352c21a15d63a84712d",
+      "sha256": "a0517b8210da1eabe05e3f7e83957bf76e05c1a49073f7b008824f95f54b2b8f",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -18118,12 +17788,12 @@
         11.24
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:changan_lodge": {
       "id": "hd2d:city:precincts:model:changan_lodge",
       "file": "precincts/model/changan_lodge.glb",
-      "sha256": "4882c55f435a27bcb32783942bdae5d52257b88591940380fbd10aed2badb143",
+      "sha256": "a6e04f6ab0dedad479d81fc22c00058515e1d7a55e65505039e52898700aa300",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -18135,12 +17805,12 @@
         6.24
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:changan_guild": {
       "id": "hd2d:city:precincts:model:changan_guild",
       "file": "precincts/model/changan_guild.glb",
-      "sha256": "e394479c86e490ffb3b53d52bc6b94b3e8d361fbc5c12edcd86497767698adc5",
+      "sha256": "951289d0feea500b6d3b5508e1feb99b2e2af0299fa047e80707a5634514a70d",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -18152,12 +17822,12 @@
         6.24
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:changan_oracle": {
       "id": "hd2d:city:precincts:model:changan_oracle",
       "file": "precincts/model/changan_oracle.glb",
-      "sha256": "bfc9dab2122cf9bac41d5352d07edbd79b681ba19b52e1c9b43716e89c0ccbb1",
+      "sha256": "148cc8de7eafb53a083faf3b7d7eb9e6b94cd275573ca5ec93178a91ea53f30f",
       "region": "precincts",
       "source": {
         "file": "tools/hd2d/precincts/build.py"
@@ -18165,11 +17835,11 @@
       "kind": "model",
       "view": "3d",
       "footprint_m": [
-        6.22,
+        5.32,
         6.24
       ],
       "door_x": 0,
-      "processing": "米制建模，单表面材质与分面纹理。"
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     },
     "hd2d:city:precincts:model:changan_street": {
       "id": "hd2d:city:precincts:model:changan_street",
@@ -18204,6 +17874,361 @@
       "pixels_per_meter": 24,
       "seamless": false,
       "processing": "街区、树池、码头与水线共用平面图。"
+    },
+    "hd2d:city:harbor16:model:harbor_se": {
+      "id": "hd2d:city:harbor16:model:harbor_se",
+      "file": "harbor16/model/harbor_se.glb",
+      "sha256": "76d53ea0e4d36241deec55caf4b44d4589adc3b9fab940e87a826322316d25ce",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "footprint_m": [
+        4.8,
+        4.51
+      ],
+      "note": "十六世纪街坊 · 地中海·石砌港务所",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      }
+    },
+    "hd2d:city:harbor16:model:corner_india": {
+      "id": "hd2d:city:harbor16:model:corner_india",
+      "file": "harbor16/model/corner_india.glb",
+      "sha256": "7e65e589da8d29391f3f050a37b585e9e43d7fc86ea8f33aab7dd14b100da45b",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "footprint_m": [
+        6.0,
+        5.07
+      ],
+      "note": "十六世纪街坊 · 印度·转角红瓦行会",
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。",
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      }
+    },
+    "hd2d:city:harbor16:model:med_compact": {
+      "id": "hd2d:city:harbor16:model:med_compact",
+      "file": "harbor16/model/med_compact.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 地中海百叶街屋",
+      "sha256": "807a31f3679e2fac68cbc1a3601e3db54acfb9db38344a5f48a2dfaee94e0f65",
+      "footprint_m": [
+        4.8,
+        3.21
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:harbor16:model:harbor_ne": {
+      "id": "hd2d:city:harbor16:model:harbor_ne",
+      "file": "harbor16/model/harbor_ne.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 北海港务秤房",
+      "sha256": "70942f2190fafbb62a0e2bb3ca57c52f09592ad0e06e1f8c694da587dbea8180",
+      "footprint_m": [
+        4.79,
+        3.338
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:harbor16:model:north_compact": {
+      "id": "hd2d:city:harbor16:model:north_compact",
+      "file": "harbor16/model/north_compact.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 法式灰泥小楼",
+      "sha256": "df81a5f542acc6e736ebc8ccfea3715f825ae4dd44b2f1cfdd2be744a793f163",
+      "footprint_m": [
+        4.8,
+        3.21
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:harbor16:model:islamic_compact": {
+      "id": "hd2d:city:harbor16:model:islamic_compact",
+      "file": "harbor16/model/islamic_compact.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 北非穹顶街屋",
+      "sha256": "70f795513456012728a40fa8c65833c1d2631638c373663c074022bc4a751b61",
+      "footprint_m": [
+        4.79,
+        3.145
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:harbor16:model:swahili_compact": {
+      "id": "hd2d:city:harbor16:model:swahili_compact",
+      "file": "harbor16/model/swahili_compact.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 珊瑚石商宅",
+      "sha256": "aa281c43119fbd627fa7fb68e655983118a1d6e0bcba8fc85ebf200007714858",
+      "footprint_m": [
+        4.79,
+        3.145
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:harbor16:model:masjid_compact": {
+      "id": "hd2d:city:harbor16:model:masjid_compact",
+      "file": "harbor16/model/masjid_compact.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 宣礼塔清真寺",
+      "sha256": "45c30440e93695fb269afd0741788378177a4de37976f5f1ad81487fdb4782e9",
+      "footprint_m": [
+        4.79,
+        3.145
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:harbor16:model:chapel_compact": {
+      "id": "hd2d:city:harbor16:model:chapel_compact",
+      "file": "harbor16/model/chapel_compact.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 钟楼礼拜堂",
+      "sha256": "54149681e43428707c94c32b59f2654444886e3c9c5922b0279a3af9f25aa5d2",
+      "footprint_m": [
+        4.79,
+        3.235
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:harbor16:model:factory_compact": {
+      "id": "hd2d:city:harbor16:model:factory_compact",
+      "file": "harbor16/model/factory_compact.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 殖民石砌商站",
+      "sha256": "6a913dd4d9cf358314842f77bf0b7087f991f1ba05992bdbd321a9c97ff81ae1",
+      "footprint_m": [
+        4.8,
+        3.21
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:harbor16:model:caney_compact": {
+      "id": "hd2d:city:harbor16:model:caney_compact",
+      "file": "harbor16/model/caney_compact.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 加勒比竹屋",
+      "sha256": "ae0e4abdf48dac316789ef5027db9621f3905a0468c60bd7fbf8cf7f51154564",
+      "footprint_m": [
+        4.8,
+        3.21
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:harbor16:model:mudwall_compact": {
+      "id": "hd2d:city:harbor16:model:mudwall_compact",
+      "file": "harbor16/model/mudwall_compact.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 红土草顶小屋",
+      "sha256": "066dfa2f1681db3abfe2865af0f2e31cdeab75cd673e70d158eafeb7bfe55c02",
+      "footprint_m": [
+        4.8,
+        3.21
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:harbor16:model:india_compact": {
+      "id": "hd2d:city:harbor16:model:india_compact",
+      "file": "harbor16/model/india_compact.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 印度重檐街屋",
+      "sha256": "4d38abb40f1643dd7a68a1a62566b86d449d6c0f5de281846704172911aa85b7",
+      "footprint_m": [
+        4.8,
+        3.21
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:harbor16:model:corner_north_europe": {
+      "id": "hd2d:city:harbor16:model:corner_north_europe",
+      "file": "harbor16/model/corner_north_europe.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 法式转角小楼",
+      "sha256": "e5786f3c8f17ac5cc52d11987a46192aadf6402dd2123f99eb1a94dd38084951",
+      "footprint_m": [
+        4.8,
+        3.21
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:harbor16:model:corner_americas": {
+      "id": "hd2d:city:harbor16:model:corner_americas",
+      "file": "harbor16/model/corner_americas.glb",
+      "kind": "model",
+      "region": "harbor16",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/harbor16/build.py"
+      },
+      "note": "十六世纪街坊 · 美洲转角木屋",
+      "sha256": "3ce799ddbab83274ee89f76a5304af0c3ecde9a7d2c49ab2b3a9d4cd9a534836",
+      "footprint_m": [
+        4.8,
+        3.21
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:precincts:model:melaka_compact": {
+      "id": "hd2d:city:precincts:model:melaka_compact",
+      "file": "precincts/model/melaka_compact.glb",
+      "kind": "model",
+      "region": "precincts",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/precincts/build.py"
+      },
+      "sha256": "e645bc20d99f824d9cfa161086c17892e8277821923a65ebaf22ab9f93e53a1c",
+      "footprint_m": [
+        4.8,
+        3.021
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:precincts:model:corner_sea": {
+      "id": "hd2d:city:precincts:model:corner_sea",
+      "file": "precincts/model/corner_sea.glb",
+      "kind": "model",
+      "region": "precincts",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/precincts/build.py"
+      },
+      "sha256": "033b3bbb49528d0479eb60e57454958728b1f9349720bab9109c653b77878b9f",
+      "footprint_m": [
+        4.8,
+        3.021
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:precincts:model:quanzhou_compact": {
+      "id": "hd2d:city:precincts:model:quanzhou_compact",
+      "file": "precincts/model/quanzhou_compact.glb",
+      "kind": "model",
+      "region": "precincts",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/precincts/build.py"
+      },
+      "sha256": "c8952c10c45c4d8d48f9387d64f1466d16dd31681eb05183804c4febf6869cda",
+      "footprint_m": [
+        4.8,
+        3.2
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:precincts:model:corner_china": {
+      "id": "hd2d:city:precincts:model:corner_china",
+      "file": "precincts/model/corner_china.glb",
+      "kind": "model",
+      "region": "precincts",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/precincts/build.py"
+      },
+      "sha256": "648319f48a87cc5f6957f35ab970dbb5bdb09473a937edc5d5c9c8ec9b2af7f3",
+      "footprint_m": [
+        4.8,
+        3.2
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
+    },
+    "hd2d:city:precincts:model:sakai_compact": {
+      "id": "hd2d:city:precincts:model:sakai_compact",
+      "file": "precincts/model/sakai_compact.glb",
+      "kind": "model",
+      "region": "precincts",
+      "view": "3d",
+      "door_x": 0,
+      "source": {
+        "file": "tools/hd2d/precincts/build.py"
+      },
+      "sha256": "12c6765ebf94d220cd32258b899f12cfb182d0b42470432175d7d81e5e90f3fa",
+      "footprint_m": [
+        4.834,
+        3.048
+      ],
+      "processing": "米制主体图集与独立窗面，逐窗编号，门朝 +Z。"
     }
   }
 }

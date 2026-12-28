@@ -22,6 +22,7 @@ from tools.oss import resource_paths  # noqa: E402
 from tools.oss.policy import (  # noqa: E402
     ASSETS_MANIFEST,
     FORBIDDEN_TEXT_PATTERNS,
+    PRIVATE_BUILD_PATTERNS,
     classify_release_asset,
     is_forbidden_path,
     is_private_only,
@@ -135,7 +136,11 @@ def audit(root: Path, public_mode: bool = False) -> list[str]:
                 text = path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
                 continue
+            # 维护树保留不导出的历史记录与安装器，既有隐私及版权检查仍全量执行。
+            private = not public_mode and is_private_only(rel)
             for pat in patterns:
+                if private and pat.pattern in PRIVATE_BUILD_PATTERNS:
+                    continue
                 if pat.search(text):
                     errors.append(f"[敏感/违禁引用] {rel} 命中 {pat.pattern}")
 

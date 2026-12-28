@@ -904,9 +904,9 @@
   ],
   "models": {
     "0": [
-      "hd2d:city:harbor16:model:igreja",
-      "hd2d:city:harbor16:model:lisboa",
-      "hd2d:city:harbor16:model:provence",
+      "hd2d:city:harbor16:model:chapel_compact",
+      "hd2d:city:harbor16:model:harbor_se",
+      "hd2d:city:harbor16:model:med_compact",
       "hd2d:city:lisbon:model:alcacova",
       "hd2d:city:lisbon:model:alpendre",
       "hd2d:city:lisbon:model:estalagem",
@@ -917,7 +917,7 @@
       "hd2d:city:lisbon:model:solar"
     ],
     "1": [
-      "hd2d:city:precincts:model:sevilla_aduana",
+      "hd2d:city:harbor16:model:harbor_se",
       "hd2d:city:precincts:model:sevilla_alcazar",
       "hd2d:city:precincts:model:sevilla_azul",
       "hd2d:city:precincts:model:sevilla_botica",
@@ -946,14 +946,16 @@
       "hd2d:city:harbor16:model:alfama",
       "hd2d:city:harbor16:model:andalus",
       "hd2d:city:harbor16:model:catalan",
+      "hd2d:city:harbor16:model:harbor_se",
       "hd2d:city:harbor16:model:igreja",
+      "hd2d:city:harbor16:model:med_compact",
       "hd2d:city:harbor16:model:provence",
-      "hd2d:city:harbor16:model:ribeira",
       "hd2d:city:precincts:model:sevilla_casa"
     ],
     "4": [
       "hd2d:city:districts:model:islamic_4",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:maghreb",
       "hd2d:city:harbor16:model:sun",
       "hd2d:city:islamic:model:prop_rug_ground_small",
@@ -962,6 +964,7 @@
     "5": [
       "hd2d:city:districts:model:islamic_5",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:maghreb",
       "hd2d:city:islamic:model:prop_rug_ground_small",
       "hd2d:city:islamic:model:prop_rug_stall_ground"
@@ -971,68 +974,71 @@
       "hd2d:city:harbor16:model:alfama",
       "hd2d:city:harbor16:model:andalus",
       "hd2d:city:harbor16:model:catalan",
-      "hd2d:city:harbor16:model:igreja",
-      "hd2d:city:harbor16:model:ribeira"
+      "hd2d:city:harbor16:model:harbor_se",
+      "hd2d:city:harbor16:model:igreja"
     ],
     "7": [
       "hd2d:city:districts:model:south_europe_7",
       "hd2d:city:harbor16:model:alfama",
+      "hd2d:city:harbor16:model:harbor_se",
       "hd2d:city:harbor16:model:igreja",
-      "hd2d:city:harbor16:model:loire",
-      "hd2d:city:harbor16:model:provence",
-      "hd2d:city:harbor16:model:ribeira"
+      "hd2d:city:harbor16:model:med_compact",
+      "hd2d:city:harbor16:model:provence"
     ],
     "8": [
       "hd2d:city:districts:model:south_europe_8",
       "hd2d:city:harbor16:model:dalmatia",
       "hd2d:city:harbor16:model:ducale",
+      "hd2d:city:harbor16:model:harbor_se",
       "hd2d:city:harbor16:model:igreja",
-      "hd2d:city:harbor16:model:liguria",
-      "hd2d:city:harbor16:model:provence",
-      "hd2d:city:harbor16:model:ribeira"
+      "hd2d:city:harbor16:model:med_compact",
+      "hd2d:city:harbor16:model:provence"
     ],
     "9": [
       "hd2d:city:districts:model:south_europe_9",
       "hd2d:city:harbor16:model:dalmatia",
+      "hd2d:city:harbor16:model:harbor_se",
       "hd2d:city:harbor16:model:igreja",
       "hd2d:city:harbor16:model:liguria",
+      "hd2d:city:harbor16:model:med_compact",
       "hd2d:city:harbor16:model:provence",
-      "hd2d:city:harbor16:model:ribeira",
       "hd2d:city:precincts:model:sevilla_casa"
     ],
     "10": [
       "hd2d:city:districts:model:south_europe_10",
       "hd2d:city:harbor16:model:alfama",
       "hd2d:city:harbor16:model:dalmatia",
+      "hd2d:city:harbor16:model:harbor_se",
       "hd2d:city:harbor16:model:igreja",
       "hd2d:city:harbor16:model:liguria",
+      "hd2d:city:harbor16:model:med_compact",
       "hd2d:city:harbor16:model:provence",
-      "hd2d:city:harbor16:model:ribeira",
       "hd2d:city:precincts:model:sevilla_casa"
     ],
     "11": [
       "hd2d:city:districts:model:south_europe_11",
       "hd2d:city:harbor16:model:alfama",
-      "hd2d:city:harbor16:model:dalmatia",
+      "hd2d:city:harbor16:model:harbor_se",
       "hd2d:city:harbor16:model:igreja",
-      "hd2d:city:harbor16:model:liguria",
-      "hd2d:city:harbor16:model:provence",
-      "hd2d:city:harbor16:model:ribeira"
+      "hd2d:city:harbor16:model:med_compact",
+      "hd2d:city:harbor16:model:provence"
     ],
     "12": [
       "hd2d:city:districts:model:south_europe_12",
       "hd2d:city:harbor16:model:alfama",
       "hd2d:city:harbor16:model:andalus",
       "hd2d:city:harbor16:model:catalan",
-      "hd2d:city:harbor16:model:ribeira",
+      "hd2d:city:harbor16:model:harbor_se",
+      "hd2d:city:harbor16:model:med_compact",
       "hd2d:city:precincts:model:sevilla_casa"
     ],
     "13": [
       "hd2d:city:districts:model:south_europe_13",
       "hd2d:city:harbor16:model:dalmatia",
+      "hd2d:city:harbor16:model:harbor_se",
       "hd2d:city:harbor16:model:igreja",
       "hd2d:city:harbor16:model:liguria",
-      "hd2d:city:harbor16:model:ribeira",
+      "hd2d:city:harbor16:model:med_compact",
       "hd2d:city:harbor16:model:venice",
       "hd2d:city:precincts:model:sevilla_casa"
     ],
@@ -1040,33 +1046,38 @@
       "hd2d:city:districts:model:south_europe_14",
       "hd2d:city:harbor16:model:bursa",
       "hd2d:city:harbor16:model:dalmatia",
+      "hd2d:city:harbor16:model:harbor_se",
       "hd2d:city:harbor16:model:igreja",
-      "hd2d:city:harbor16:model:ribeira"
+      "hd2d:city:harbor16:model:med_compact"
     ],
     "15": [
       "hd2d:city:districts:model:south_europe_15",
       "hd2d:city:harbor16:model:bursa",
       "hd2d:city:harbor16:model:dalmatia",
+      "hd2d:city:harbor16:model:harbor_se",
       "hd2d:city:harbor16:model:igreja",
-      "hd2d:city:harbor16:model:ribeira"
+      "hd2d:city:harbor16:model:med_compact"
     ],
     "16": [
       "hd2d:city:districts:model:south_europe_16",
       "hd2d:city:harbor16:model:bursa",
       "hd2d:city:harbor16:model:dalmatia",
+      "hd2d:city:harbor16:model:harbor_se",
       "hd2d:city:harbor16:model:igreja",
-      "hd2d:city:harbor16:model:ribeira"
+      "hd2d:city:harbor16:model:med_compact"
     ],
     "17": [
       "hd2d:city:districts:model:south_europe_17",
       "hd2d:city:harbor16:model:bursa",
       "hd2d:city:harbor16:model:dalmatia",
-      "hd2d:city:harbor16:model:ribeira"
+      "hd2d:city:harbor16:model:harbor_se",
+      "hd2d:city:harbor16:model:med_compact"
     ],
     "18": [
       "hd2d:city:districts:model:islamic_18",
       "hd2d:city:harbor16:model:cairo",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:maghreb",
       "hd2d:city:harbor16:model:masjid",
       "hd2d:city:harbor16:model:sun",
@@ -1075,7 +1086,7 @@
     ],
     "19": [
       "hd2d:city:districts:model:islamic_19",
-      "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:maghreb",
       "hd2d:city:harbor16:model:sun",
       "hd2d:city:islamic:model:prop_rug_ground_small",
@@ -1084,6 +1095,7 @@
     "20": [
       "hd2d:city:districts:model:islamic_20",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:maghreb",
       "hd2d:city:harbor16:model:masjid",
       "hd2d:city:harbor16:model:sun",
@@ -1093,13 +1105,15 @@
     "21": [
       "hd2d:city:districts:model:south_europe_21",
       "hd2d:city:harbor16:model:dalmatia",
-      "hd2d:city:harbor16:model:ribeira",
+      "hd2d:city:harbor16:model:harbor_se",
+      "hd2d:city:harbor16:model:med_compact",
       "hd2d:city:islamic:model:prop_rug_ground_small",
       "hd2d:city:islamic:model:prop_rug_stall_ground"
     ],
     "22": [
       "hd2d:city:districts:model:islamic_22",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:maghreb",
       "hd2d:city:harbor16:model:masjid",
       "hd2d:city:harbor16:model:sun",
@@ -1109,20 +1123,23 @@
       "hd2d:city:districts:model:south_europe_23",
       "hd2d:city:harbor16:model:bursa",
       "hd2d:city:harbor16:model:dalmatia",
+      "hd2d:city:harbor16:model:harbor_se",
       "hd2d:city:harbor16:model:igreja",
-      "hd2d:city:harbor16:model:ribeira"
+      "hd2d:city:harbor16:model:med_compact"
     ],
     "24": [
       "hd2d:city:districts:model:south_europe_24",
       "hd2d:city:harbor16:model:bursa",
       "hd2d:city:harbor16:model:dalmatia",
-      "hd2d:city:harbor16:model:ribeira"
+      "hd2d:city:harbor16:model:harbor_se",
+      "hd2d:city:harbor16:model:med_compact"
     ],
     "25": [
       "hd2d:city:districts:model:ottoman_25",
       "hd2d:city:harbor16:model:bursa",
       "hd2d:city:harbor16:model:cami",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:sun",
       "hd2d:city:islamic:model:prop_rug_ground_small",
       "hd2d:city:islamic:model:prop_rug_stall_ground"
@@ -1131,72 +1148,79 @@
       "hd2d:city:districts:model:south_europe_26",
       "hd2d:city:harbor16:model:alfama",
       "hd2d:city:harbor16:model:factory",
-      "hd2d:city:harbor16:model:ribeira"
+      "hd2d:city:harbor16:model:harbor_se",
+      "hd2d:city:harbor16:model:med_compact"
     ],
     "27": [
       "hd2d:city:districts:model:north_europe_27",
-      "hd2d:city:harbor16:model:belfry",
+      "hd2d:city:harbor16:model:chapel_compact",
+      "hd2d:city:harbor16:model:corner_north_europe",
       "hd2d:city:harbor16:model:croft",
-      "hd2d:city:harbor16:model:loire",
+      "hd2d:city:harbor16:model:harbor_ne",
       "hd2d:city:harbor16:model:norman",
-      "hd2d:city:harbor16:model:provence",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:north_compact",
+      "hd2d:city:harbor16:model:provence"
     ],
     "28": [
       "hd2d:city:districts:model:north_europe_28",
       "hd2d:city:harbor16:model:belfry",
+      "hd2d:city:harbor16:model:harbor_ne",
       "hd2d:city:harbor16:model:loire",
       "hd2d:city:harbor16:model:norman",
-      "hd2d:city:harbor16:model:provence",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:north_compact",
+      "hd2d:city:harbor16:model:provence"
     ],
     "29": [
       "hd2d:city:districts:model:north_europe_29",
       "hd2d:city:harbor16:model:belfry",
+      "hd2d:city:harbor16:model:harbor_ne",
       "hd2d:city:harbor16:model:inn",
       "hd2d:city:harbor16:model:norman",
       "hd2d:city:harbor16:model:tudor",
-      "hd2d:city:harbor16:model:weigh",
       "hd2d:city:harbor16:model:white_tower"
     ],
     "30": [
       "hd2d:city:districts:model:north_europe_30",
-      "hd2d:city:harbor16:model:belfry",
+      "hd2d:city:harbor16:model:chapel_compact",
+      "hd2d:city:harbor16:model:harbor_ne",
       "hd2d:city:harbor16:model:inn",
       "hd2d:city:harbor16:model:norman",
-      "hd2d:city:harbor16:model:tudor",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:tudor"
     ],
     "31": [
       "hd2d:city:districts:model:north_europe_31",
       "hd2d:city:harbor16:model:belfry",
+      "hd2d:city:harbor16:model:harbor_ne",
       "hd2d:city:harbor16:model:inn",
       "hd2d:city:harbor16:model:norman",
-      "hd2d:city:harbor16:model:tudor",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:north_compact",
+      "hd2d:city:harbor16:model:tudor"
     ],
     "32": [
       "hd2d:city:districts:model:north_europe_32",
       "hd2d:city:harbor16:model:belfry",
       "hd2d:city:harbor16:model:dutch",
       "hd2d:city:harbor16:model:flanders",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:harbor_ne",
+      "hd2d:city:harbor16:model:north_compact"
     ],
     "33": [
       "hd2d:city:districts:model:north_europe_33",
       "hd2d:city:harbor16:model:belfry",
       "hd2d:city:harbor16:model:dutch",
-      "hd2d:city:harbor16:model:flanders",
+      "hd2d:city:harbor16:model:harbor_ne",
       "hd2d:city:harbor16:model:muiden",
+      "hd2d:city:harbor16:model:north_compact",
       "hd2d:city:harbor16:model:weigh"
     ],
     "34": [
       "hd2d:city:districts:model:north_europe_34",
-      "hd2d:city:harbor16:model:belfry",
       "hd2d:city:harbor16:model:bergen",
+      "hd2d:city:harbor16:model:chapel_compact",
       "hd2d:city:harbor16:model:flanders",
       "hd2d:city:harbor16:model:hanse",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:harbor_ne",
+      "hd2d:city:harbor16:model:north_compact"
     ],
     "35": [
       "hd2d:city:districts:model:north_europe_35",
@@ -1204,24 +1228,25 @@
       "hd2d:city:harbor16:model:bergen",
       "hd2d:city:harbor16:model:flanders",
       "hd2d:city:harbor16:model:hanse",
-      "hd2d:city:harbor16:model:store",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:harbor_ne",
+      "hd2d:city:harbor16:model:north_compact",
+      "hd2d:city:harbor16:model:store"
     ],
     "36": [
       "hd2d:city:districts:model:north_europe_36",
       "hd2d:city:harbor16:model:bergen",
       "hd2d:city:harbor16:model:croft",
-      "hd2d:city:harbor16:model:hanse",
-      "hd2d:city:harbor16:model:store",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:harbor_ne",
+      "hd2d:city:harbor16:model:north_compact",
+      "hd2d:city:harbor16:model:store"
     ],
     "37": [
       "hd2d:city:districts:model:north_europe_37",
       "hd2d:city:harbor16:model:belfry",
       "hd2d:city:harbor16:model:bergen",
       "hd2d:city:harbor16:model:croft",
-      "hd2d:city:harbor16:model:hanse",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:harbor_ne",
+      "hd2d:city:harbor16:model:north_compact"
     ],
     "38": [
       "hd2d:city:districts:model:north_europe_38",
@@ -1229,83 +1254,96 @@
       "hd2d:city:harbor16:model:bergen",
       "hd2d:city:harbor16:model:flanders",
       "hd2d:city:harbor16:model:hanse",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:harbor_ne",
+      "hd2d:city:harbor16:model:north_compact"
     ],
     "39": [
       "hd2d:city:districts:model:north_europe_39",
-      "hd2d:city:harbor16:model:belfry",
       "hd2d:city:harbor16:model:bergen",
+      "hd2d:city:harbor16:model:chapel_compact",
       "hd2d:city:harbor16:model:flanders",
-      "hd2d:city:harbor16:model:hanse",
-      "hd2d:city:harbor16:model:store",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:harbor_ne",
+      "hd2d:city:harbor16:model:north_compact",
+      "hd2d:city:harbor16:model:store"
     ],
     "40": [
       "hd2d:city:districts:model:north_europe_40",
-      "hd2d:city:harbor16:model:belfry",
       "hd2d:city:harbor16:model:bergen",
+      "hd2d:city:harbor16:model:chapel_compact",
       "hd2d:city:harbor16:model:flanders",
-      "hd2d:city:harbor16:model:hanse",
-      "hd2d:city:harbor16:model:store",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:harbor_ne",
+      "hd2d:city:harbor16:model:north_compact",
+      "hd2d:city:harbor16:model:store"
     ],
     "41": [
       "hd2d:city:districts:model:north_europe_41",
       "hd2d:city:harbor16:model:bergen",
       "hd2d:city:harbor16:model:croft",
-      "hd2d:city:harbor16:model:hanse",
-      "hd2d:city:harbor16:model:weigh"
+      "hd2d:city:harbor16:model:harbor_ne",
+      "hd2d:city:harbor16:model:north_compact"
     ],
     "42": [
       "hd2d:city:districts:model:americas_native_42",
       "hd2d:city:harbor16:model:caney",
+      "hd2d:city:harbor16:model:caney_compact",
       "hd2d:city:harbor16:model:taino"
     ],
     "43": [
       "hd2d:city:districts:model:americas_outpost_43",
       "hd2d:city:harbor16:model:caney",
-      "hd2d:city:harbor16:model:factory"
+      "hd2d:city:harbor16:model:caney_compact",
+      "hd2d:city:harbor16:model:factory",
+      "hd2d:city:harbor16:model:factory_compact"
     ],
     "44": [
       "hd2d:city:districts:model:americas_outpost_44",
-      "hd2d:city:harbor16:model:caney"
+      "hd2d:city:harbor16:model:caney",
+      "hd2d:city:harbor16:model:caney_compact"
     ],
     "45": [
       "hd2d:city:districts:model:americas_outpost_45",
       "hd2d:city:harbor16:model:caney",
-      "hd2d:city:harbor16:model:factory"
+      "hd2d:city:harbor16:model:caney_compact",
+      "hd2d:city:harbor16:model:factory",
+      "hd2d:city:harbor16:model:factory_compact"
     ],
     "46": [
       "hd2d:city:districts:model:americas_outpost_46",
       "hd2d:city:harbor16:model:caney",
+      "hd2d:city:harbor16:model:corner_americas",
       "hd2d:city:harbor16:model:factory"
     ],
     "47": [
       "hd2d:city:districts:model:americas_outpost_47",
       "hd2d:city:harbor16:model:caney",
+      "hd2d:city:harbor16:model:caney_compact",
       "hd2d:city:harbor16:model:factory"
     ],
     "48": [
       "hd2d:city:districts:model:americas_colonial_48",
       "hd2d:city:harbor16:model:factory",
+      "hd2d:city:harbor16:model:factory_compact",
       "hd2d:city:harbor16:model:havana",
       "hd2d:city:harbor16:model:igreja"
     ],
     "49": [
       "hd2d:city:districts:model:americas_colonial_49",
+      "hd2d:city:harbor16:model:chapel_compact",
       "hd2d:city:harbor16:model:factory",
-      "hd2d:city:harbor16:model:havana",
-      "hd2d:city:harbor16:model:igreja"
+      "hd2d:city:harbor16:model:havana"
     ],
     "50": [
       "hd2d:city:districts:model:americas_outpost_50",
       "hd2d:city:harbor16:model:caney",
-      "hd2d:city:harbor16:model:factory"
+      "hd2d:city:harbor16:model:factory",
+      "hd2d:city:harbor16:model:factory_compact"
     ],
     "51": [
       "hd2d:city:districts:model:americas_outpost_51",
       "hd2d:city:harbor16:model:caney",
-      "hd2d:city:harbor16:model:factory"
+      "hd2d:city:harbor16:model:corner_americas",
+      "hd2d:city:harbor16:model:factory",
+      "hd2d:city:harbor16:model:factory_compact"
     ],
     "52": [
       "hd2d:city:districts:model:americas_outpost_52",
@@ -1321,13 +1359,15 @@
     "54": [
       "hd2d:city:districts:model:americas_native_54",
       "hd2d:city:harbor16:model:caney",
+      "hd2d:city:harbor16:model:caney_compact",
+      "hd2d:city:harbor16:model:corner_americas",
       "hd2d:city:harbor16:model:taino"
     ],
     "55": [
       "hd2d:city:districts:model:americas_colonial_55",
+      "hd2d:city:harbor16:model:chapel_compact",
       "hd2d:city:harbor16:model:factory",
-      "hd2d:city:harbor16:model:havana",
-      "hd2d:city:harbor16:model:igreja"
+      "hd2d:city:harbor16:model:havana"
     ],
     "56": [
       "hd2d:city:districts:model:americas_native_56",
@@ -1337,6 +1377,7 @@
       "hd2d:city:districts:model:africa_colonial_57",
       "hd2d:city:harbor16:model:alfama",
       "hd2d:city:harbor16:model:factory",
+      "hd2d:city:harbor16:model:factory_compact",
       "hd2d:city:harbor16:model:igreja",
       "hd2d:city:harbor16:model:lisboa"
     ],
@@ -1344,13 +1385,15 @@
       "hd2d:city:districts:model:africa_outpost_58",
       "hd2d:city:harbor16:model:adobe",
       "hd2d:city:harbor16:model:courtyard",
-      "hd2d:city:harbor16:model:factory"
+      "hd2d:city:harbor16:model:factory",
+      "hd2d:city:harbor16:model:factory_compact"
     ],
     "59": [
       "hd2d:city:districts:model:africa_colonial_59",
+      "hd2d:city:harbor16:model:chapel_compact",
       "hd2d:city:harbor16:model:coral",
       "hd2d:city:harbor16:model:factory",
-      "hd2d:city:harbor16:model:igreja"
+      "hd2d:city:harbor16:model:factory_compact"
     ],
     "60": [
       "hd2d:city:districts:model:africa_native_60",
@@ -1366,7 +1409,8 @@
       "hd2d:city:districts:model:africa_outpost_62",
       "hd2d:city:harbor16:model:adobe",
       "hd2d:city:harbor16:model:courtyard",
-      "hd2d:city:harbor16:model:factory"
+      "hd2d:city:harbor16:model:factory",
+      "hd2d:city:harbor16:model:factory_compact"
     ],
     "63": [
       "hd2d:city:districts:model:africa_native_63",
@@ -1375,6 +1419,7 @@
     "64": [
       "hd2d:city:districts:model:sahel_64",
       "hd2d:city:harbor16:model:adobe",
+      "hd2d:city:harbor16:model:mudwall_compact",
       "hd2d:city:harbor16:model:sahel"
     ],
     "65": [
@@ -1392,32 +1437,36 @@
       "hd2d:city:districts:model:swahili_67",
       "hd2d:city:harbor16:model:coral",
       "hd2d:city:harbor16:model:courtyard",
-      "hd2d:city:harbor16:model:lamu"
+      "hd2d:city:harbor16:model:lamu",
+      "hd2d:city:harbor16:model:swahili_compact"
     ],
     "68": [
       "hd2d:city:districts:model:swahili_68",
       "hd2d:city:harbor16:model:coral",
       "hd2d:city:harbor16:model:courtyard",
-      "hd2d:city:harbor16:model:lamu"
+      "hd2d:city:harbor16:model:swahili_compact"
     ],
     "69": [
       "hd2d:city:districts:model:swahili_69",
       "hd2d:city:harbor16:model:coral",
       "hd2d:city:harbor16:model:courtyard",
       "hd2d:city:harbor16:model:lamu",
-      "hd2d:city:harbor16:model:masjid"
+      "hd2d:city:harbor16:model:masjid_compact",
+      "hd2d:city:harbor16:model:swahili_compact"
     ],
     "70": [
       "hd2d:city:districts:model:africa_colonial_70",
       "hd2d:city:harbor16:model:coral",
       "hd2d:city:harbor16:model:factory",
+      "hd2d:city:harbor16:model:factory_compact",
       "hd2d:city:harbor16:model:igreja"
     ],
     "71": [
       "hd2d:city:districts:model:swahili_71",
       "hd2d:city:harbor16:model:coral",
       "hd2d:city:harbor16:model:courtyard",
-      "hd2d:city:harbor16:model:lamu"
+      "hd2d:city:harbor16:model:lamu",
+      "hd2d:city:harbor16:model:swahili_compact"
     ],
     "72": [
       "hd2d:city:districts:model:islamic_72",
@@ -1427,8 +1476,8 @@
     ],
     "73": [
       "hd2d:city:districts:model:islamic_73",
-      "hd2d:city:harbor16:model:cairo",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:masjid",
       "hd2d:city:harbor16:model:sun"
     ],
@@ -1436,14 +1485,15 @@
       "hd2d:city:districts:model:islamic_74",
       "hd2d:city:harbor16:model:coral",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:lamu",
       "hd2d:city:harbor16:model:masjid",
       "hd2d:city:islamic:model:prop_rug_ground_small"
     ],
     "75": [
       "hd2d:city:districts:model:islamic_75",
-      "hd2d:city:harbor16:model:cairo",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:maghreb",
       "hd2d:city:harbor16:model:masjid",
       "hd2d:city:harbor16:model:sun"
@@ -1452,6 +1502,7 @@
       "hd2d:city:districts:model:islamic_76",
       "hd2d:city:harbor16:model:cairo",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:masjid",
       "hd2d:city:harbor16:model:sun",
       "hd2d:city:islamic:model:prop_rug_stall_ground"
@@ -1460,6 +1511,7 @@
       "hd2d:city:districts:model:islamic_77",
       "hd2d:city:harbor16:model:cairo",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:masjid",
       "hd2d:city:harbor16:model:sun"
     ],
@@ -1467,6 +1519,7 @@
       "hd2d:city:districts:model:islamic_78",
       "hd2d:city:harbor16:model:cairo",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:masjid",
       "hd2d:city:harbor16:model:sun"
     ],
@@ -1474,6 +1527,7 @@
       "hd2d:city:districts:model:islamic_79",
       "hd2d:city:harbor16:model:cairo",
       "hd2d:city:harbor16:model:courtyard",
+      "hd2d:city:harbor16:model:islamic_compact",
       "hd2d:city:harbor16:model:masjid",
       "hd2d:city:harbor16:model:sun"
     ],
@@ -1489,7 +1543,7 @@
     "81": [
       "hd2d:city:districts:model:india_81",
       "hd2d:city:harbor16:model:courtyard",
-      "hd2d:city:harbor16:model:gujarat",
+      "hd2d:city:harbor16:model:india_compact",
       "hd2d:city:india:model:f_balcony",
       "hd2d:city:india:model:f_porch_long",
       "hd2d:city:india:model:house_flat",
@@ -1544,7 +1598,9 @@
     "85": [
       "hd2d:city:districts:model:india_85",
       "hd2d:city:harbor16:model:cochin",
+      "hd2d:city:harbor16:model:corner_india",
       "hd2d:city:harbor16:model:factory",
+      "hd2d:city:harbor16:model:india_compact",
       "hd2d:city:harbor16:model:malabar",
       "hd2d:city:india:model:f_balcony",
       "hd2d:city:india:model:f_hall",
@@ -1559,12 +1615,10 @@
       "hd2d:city:india:model:shipyard"
     ],
     "86": [
-      "hd2d:city:precincts:model:melaka_hall",
+      "hd2d:city:precincts:model:melaka_compact",
       "hd2d:city:precincts:model:melaka_hut",
       "hd2d:city:precincts:model:melaka_jetty",
       "hd2d:city:precincts:model:melaka_kopi",
-      "hd2d:city:precincts:model:melaka_longhouse",
-      "hd2d:city:precincts:model:melaka_slip",
       "hd2d:city:precincts:model:melaka_spice",
       "hd2d:city:precincts:model:melaka_street"
     ],
@@ -1580,35 +1634,30 @@
     ],
     "88": [
       "hd2d:city:districts:model:sea_native_88",
+      "hd2d:city:precincts:model:melaka_compact",
       "hd2d:city:precincts:model:melaka_hall",
-      "hd2d:city:precincts:model:melaka_jetty",
       "hd2d:city:precincts:model:melaka_kopi",
       "hd2d:city:precincts:model:melaka_longhouse",
-      "hd2d:city:precincts:model:melaka_slip",
       "hd2d:city:precincts:model:melaka_spice"
     ],
     "89": [
       "hd2d:city:districts:model:sea_native_89",
+      "hd2d:city:precincts:model:melaka_compact",
       "hd2d:city:precincts:model:melaka_hall",
-      "hd2d:city:precincts:model:melaka_jetty",
       "hd2d:city:precincts:model:melaka_kopi",
-      "hd2d:city:precincts:model:melaka_longhouse",
-      "hd2d:city:precincts:model:melaka_slip",
       "hd2d:city:precincts:model:melaka_spice"
     ],
     "90": [
       "hd2d:city:districts:model:sea_native_90",
-      "hd2d:city:precincts:model:melaka_hall",
+      "hd2d:city:precincts:model:corner_sea",
+      "hd2d:city:precincts:model:melaka_compact",
       "hd2d:city:precincts:model:melaka_hut",
-      "hd2d:city:precincts:model:melaka_jetty",
       "hd2d:city:precincts:model:melaka_kopi",
-      "hd2d:city:precincts:model:melaka_slip",
       "hd2d:city:precincts:model:melaka_spice"
     ],
     "91": [
       "hd2d:city:districts:model:sea_native_91",
-      "hd2d:city:precincts:model:melaka_hall",
-      "hd2d:city:precincts:model:melaka_hut",
+      "hd2d:city:precincts:model:melaka_compact",
       "hd2d:city:precincts:model:melaka_jetty",
       "hd2d:city:precincts:model:melaka_kopi",
       "hd2d:city:precincts:model:melaka_longhouse",
@@ -1631,11 +1680,11 @@
     ],
     "93": [
       "hd2d:city:districts:model:sea_native_93",
+      "hd2d:city:precincts:model:melaka_compact",
       "hd2d:city:precincts:model:melaka_hall",
       "hd2d:city:precincts:model:melaka_jetty",
       "hd2d:city:precincts:model:melaka_kopi",
       "hd2d:city:precincts:model:melaka_longhouse",
-      "hd2d:city:precincts:model:melaka_slip",
       "hd2d:city:precincts:model:melaka_spice"
     ],
     "94": [
@@ -1649,16 +1698,14 @@
       "hd2d:city:china:model:jn_shop3_b",
       "hd2d:city:china:model:jn_shop5_b",
       "hd2d:city:precincts:model:quanzhou_bank",
+      "hd2d:city:precincts:model:quanzhou_compact",
       "hd2d:city:precincts:model:quanzhou_docks",
       "hd2d:city:precincts:model:quanzhou_guild",
       "hd2d:city:precincts:model:quanzhou_inn",
       "hd2d:city:precincts:model:quanzhou_lacquer",
-      "hd2d:city:precincts:model:quanzhou_market",
-      "hd2d:city:precincts:model:quanzhou_salon",
       "hd2d:city:precincts:model:quanzhou_street",
       "hd2d:city:precincts:model:quanzhou_temple",
-      "hd2d:city:precincts:model:quanzhou_wines",
-      "hd2d:city:precincts:model:quanzhou_yard"
+      "hd2d:city:precincts:model:quanzhou_wines"
     ],
     "95": [
       "hd2d:city:china:model:jn_court_s",
@@ -1669,13 +1716,12 @@
       "hd2d:city:china:model:jn_shop5",
       "hd2d:city:china:model:jn_shop5_b",
       "hd2d:city:districts:model:china_95",
-      "hd2d:city:precincts:model:quanzhou_docks",
-      "hd2d:city:precincts:model:quanzhou_guild",
+      "hd2d:city:precincts:model:corner_china",
+      "hd2d:city:precincts:model:quanzhou_compact",
       "hd2d:city:precincts:model:quanzhou_lacquer",
       "hd2d:city:precincts:model:quanzhou_market",
       "hd2d:city:precincts:model:quanzhou_salon",
-      "hd2d:city:precincts:model:quanzhou_temple",
-      "hd2d:city:precincts:model:quanzhou_yard"
+      "hd2d:city:precincts:model:quanzhou_temple"
     ],
     "96": [
       "hd2d:city:china:model:jn_court_s_b",
@@ -1686,12 +1732,12 @@
       "hd2d:city:china:model:jn_shop7",
       "hd2d:city:china:model:pack_horses",
       "hd2d:city:districts:model:china_96",
+      "hd2d:city:precincts:model:quanzhou_compact",
       "hd2d:city:precincts:model:quanzhou_docks",
       "hd2d:city:precincts:model:quanzhou_guild",
       "hd2d:city:precincts:model:quanzhou_lacquer",
       "hd2d:city:precincts:model:quanzhou_market",
-      "hd2d:city:precincts:model:quanzhou_salon",
-      "hd2d:city:precincts:model:quanzhou_yard"
+      "hd2d:city:precincts:model:quanzhou_salon"
     ],
     "97": [
       "hd2d:city:china:model:jn_dock",
@@ -1725,20 +1771,18 @@
       "hd2d:city:japan:model:jp_shop5",
       "hd2d:city:japan:model:jp_shop5_b",
       "hd2d:city:precincts:model:sakai_boat",
+      "hd2d:city:precincts:model:sakai_compact",
       "hd2d:city:precincts:model:sakai_ichiba",
       "hd2d:city:precincts:model:sakai_kin",
       "hd2d:city:precincts:model:sakai_low",
       "hd2d:city:precincts:model:sakai_mise",
       "hd2d:city:precincts:model:sakai_nagaya",
       "hd2d:city:precincts:model:sakai_row",
-      "hd2d:city:precincts:model:sakai_sake",
       "hd2d:city:precincts:model:sakai_street",
       "hd2d:city:precincts:model:sakai_tall",
-      "hd2d:city:precincts:model:sakai_wharf",
       "hd2d:city:precincts:model:sakai_work",
       "hd2d:city:precincts:model:sakai_yado",
-      "hd2d:city:precincts:model:sakai_yashiki",
-      "hd2d:city:precincts:model:sakai_za"
+      "hd2d:city:precincts:model:sakai_yashiki"
     ],
     "99": [
       "hd2d:city:districts:model:japan_99",
@@ -1748,25 +1792,14 @@
       "hd2d:city:japan:model:jp_shop5",
       "hd2d:city:japan:model:jp_shop5_b",
       "hd2d:city:precincts:model:sakai_boat",
+      "hd2d:city:precincts:model:sakai_compact",
       "hd2d:city:precincts:model:sakai_ichiba",
       "hd2d:city:precincts:model:sakai_sake",
-      "hd2d:city:precincts:model:sakai_wharf",
       "hd2d:city:precincts:model:sakai_work",
       "hd2d:city:precincts:model:sakai_yado",
-      "hd2d:city:precincts:model:sakai_yashiki",
-      "hd2d:city:precincts:model:sakai_za"
+      "hd2d:city:precincts:model:sakai_yashiki"
     ],
     "100": [
-      "hd2d:city:africa:model:dock_house",
-      "hd2d:city:africa:model:house_round",
-      "hd2d:city:africa:model:hut_a",
-      "hd2d:city:africa:model:hut_b",
-      "hd2d:city:americas:model:dock_house",
-      "hd2d:city:americas:model:house_a",
-      "hd2d:city:americas:model:house_b",
-      "hd2d:city:americas:model:house_wing",
-      "hd2d:city:china:model:dock_house",
-      "hd2d:city:china:model:house_tile",
       "hd2d:city:districts:model:africa_native_100",
       "hd2d:city:districts:model:americas_outpost_100",
       "hd2d:city:districts:model:china_100",
@@ -1774,33 +1807,16 @@
       "hd2d:city:districts:model:north_europe_100",
       "hd2d:city:districts:model:sea_native_100",
       "hd2d:city:districts:model:south_europe_100",
-      "hd2d:city:harbor16:model:alfama",
-      "hd2d:city:harbor16:model:bergen",
-      "hd2d:city:harbor16:model:caney",
-      "hd2d:city:harbor16:model:croft",
-      "hd2d:city:harbor16:model:factory",
-      "hd2d:city:harbor16:model:guinea",
-      "hd2d:city:harbor16:model:mudwall",
-      "hd2d:city:harbor16:model:ribeira",
-      "hd2d:city:harbor16:model:weigh",
-      "hd2d:city:japan:model:house_machiya",
-      "hd2d:city:japan:model:house_small",
-      "hd2d:city:precincts:model:melaka_hut",
-      "hd2d:city:precincts:model:melaka_jetty",
-      "hd2d:city:precincts:model:melaka_longhouse",
-      "hd2d:city:precincts:model:quanzhou_docks",
-      "hd2d:city:precincts:model:quanzhou_lacquer",
-      "hd2d:city:precincts:model:quanzhou_salon",
-      "hd2d:city:precincts:model:sakai_mise",
-      "hd2d:city:precincts:model:sakai_wharf",
-      "hd2d:city:precincts:model:sakai_work",
-      "hd2d:city:southeast_asia:model:dock_house",
-      "hd2d:city:southeast_asia:model:dock_house_door",
-      "hd2d:city:southeast_asia:model:house_a",
-      "hd2d:city:southeast_asia:model:house_a_door",
-      "hd2d:city:southeast_asia:model:house_b",
-      "hd2d:city:southeast_asia:model:house_b_door",
-      "hd2d:city:southeast_asia:model:house_veranda"
+      "hd2d:city:harbor16:model:caney_compact",
+      "hd2d:city:harbor16:model:factory_compact",
+      "hd2d:city:harbor16:model:harbor_ne",
+      "hd2d:city:harbor16:model:harbor_se",
+      "hd2d:city:harbor16:model:med_compact",
+      "hd2d:city:harbor16:model:mudwall_compact",
+      "hd2d:city:harbor16:model:north_compact",
+      "hd2d:city:precincts:model:melaka_compact",
+      "hd2d:city:precincts:model:quanzhou_compact",
+      "hd2d:city:precincts:model:sakai_compact"
     ]
   }
 }

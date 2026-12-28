@@ -9,7 +9,7 @@ var grid := Button.new()
 var sea := Button.new()
 var progress := Label.new()
 var grid_on := false
-var sea_on := false
+var sea_on := AppSettings.DEFAULT_SEA_SURVEY_FOG
 var total := 0
 var _view: SeaChartView
 

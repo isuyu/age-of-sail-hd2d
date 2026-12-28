@@ -60,7 +60,7 @@ def plank(x, z, w, d, y, rise, stones):
 
 
 def shop(key, w, d, x):
-    row = key in ("nagaya", "row", "work")
+    row = key in ("nagaya", "row")
     doors = max(2, round(w / 5.34)) if row else 1
     front = -0.83
     wide = w - 0.46
@@ -93,13 +93,25 @@ def shop(key, w, d, x):
             box("sand", u, front - 0.085, 2.23, 0.313, 0.026, 0.04)
         for s in S:
             stop = x + wide * ((i + int(s > 0)) / doors - 0.5)
-            span = abs(stop - a) - 1.08
+            # 单门铺在门柱与木格窗间留出整片板壁，牌面不会切进纸窗。
+            jamb = 1.08 if row else min(2.24, abs(stop - a) - 0.82)
+            span = abs(stop - a) - jamb
+            if jamb > 1.08:
+                box(
+                    "timber",
+                    a + s * (jamb + 1.08) / 2,
+                    front - 0.16,
+                    0.12,
+                    jamb - 1.08,
+                    0.21,
+                    2.24,
+                )
             if span < 0.2:
                 continue
             bays = max(1, round(span / 2.12))
             for j in range(bays):
                 b = span / bays
-                c = a + s * (1.08 + b * (j + 0.5))
+                c = a + s * (jamb + b * (j + 0.5))
                 box("timber", c, front - 0.16, 0.12, b, 0.21, 2.24)
                 box(
                     "oak",
@@ -117,7 +129,7 @@ def shop(key, w, d, x):
                     )
                     or (s > 0 and key in ("mise", "yado", "kin"))
                 ):
-                    box("shade", c, front, 0.73, b - 0.18, 0.12, 1.51)
+                    screen(c, front + 0.045, 0.73, b - 0.18, 1.51, 0.22)
                     for k in range(4):
                         box(
                             "oak",
@@ -154,6 +166,8 @@ def shop(key, w, d, x):
     count = max(3, round(wide / 1.44))
     for j in range(count):
         a = x + wide * ((j + 0.5) / count - 0.5)
+        if h > 3.28:
+            screen(a, front + 0.045, 2.77, wide / count - 0.24, h - 3.01, 0.18)
         box("shade", a, front + 0.031, 2.78, 0.123, 0.052, h - 3.048)
     # 二层腰下只有一条连续板庇。
     for j in range(4):
@@ -176,3 +190,11 @@ def shop(key, w, d, x):
         min(2.29, d * 0.245),
         max(2, min(5, round(w * 0.41))),
     )
+
+
+def compact():
+    from eastern import small_house
+
+    small_house(False, "sakai")
+    plank(0, 0, 4.69, 2.92, 3.03, 1.13, 3)
+    box("shade", 0, 1.31, 2.44, 4.5, 0.46, 0.11)

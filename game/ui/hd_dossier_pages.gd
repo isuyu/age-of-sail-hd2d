@@ -26,6 +26,16 @@ var _spec: InfoPanelSpec
 var _fields: Dictionary[StringName, Array] = {}
 
 
+## 紧凑屏的物理字号下限可能大于固定页行高，完整人物改走可滚动的共用档案。
+static func needs_person_card(menu: MenuSpec) -> bool:
+	if not UiScale.is_compact() or menu.id not in PEOPLE or not menu is InfoPanelSpec:
+		return false
+	for field: Dictionary in (menu as InfoPanelSpec).fields:
+		if field.get("key") in InformationProjection.ABILITIES:
+			return true
+	return false
+
+
 static func accepts(menu: MenuSpec) -> bool:
 	if menu is TableMenuSpec:
 		return menu.id == OPERATIONS
@@ -251,6 +261,35 @@ func _lord() -> void:
 		_pair(nations[i], Rect2(742, y, 435, 72))
 
 
+static func person_parts(ui: GameUi, key: StringName, ref: TextRef) -> PackedStringArray:
+	var args := ref.args
+	if key in [&"nav_exp", &"battle_exp"]:
+		# 原版两行都写“经验”。独立成栏时补全含义，保留投影中的有符号值。
+		var title := ui.label(TextRef.ui("info." + String(key)))
+		var amount := (
+			str(args[0]) if not args.is_empty() else InfoDossierView.split_row(ui.label(ref))[1]
+		)
+		return PackedStringArray([title, amount])
+	if args.size() == 1 and args[0] is int:
+		var amount: int = args[0]
+		match key:
+			&"age":
+				return PackedStringArray(
+					[
+						ui.label(TextRef.ui("hero_select.age")),
+						ui.label(TextRef.ui("hero_select.age_value", args))
+					]
+				)
+			&"nav_level", &"battle_level":
+				var title := "archive.nav" if key == &"nav_level" else "archive.battle"
+				return PackedStringArray([ui.label(TextRef.ui(title)), str(amount)])
+			&"wage":
+				# 0x385 为“工资/ 金币%3d枚”，单位与千分位沿用统一金额显示。
+				var title := ui.label(ref).get_slice("/", 0).strip_edges()
+				return PackedStringArray([title, ui.label(DisplayFormat.purse(amount))])
+	return InfoDossierView.split_row(ui.label(ref))
+
+
 func _pair(field: Dictionary, rect: Rect2) -> void:
 	var parts: PackedStringArray = _view._split(field)
 	var ink: int = InfoDossierView._ink_of(field)
@@ -267,6 +306,9 @@ func _pair(field: Dictionary, rect: Rect2) -> void:
 		HORIZONTAL_ALIGNMENT_RIGHT,
 		color
 	)
+	if _spec.id in PEOPLE:
+		caption.size.x = value.position.x - caption.position.x
+		InfoDossierView._leader(caption, value, k, ParchmentSkin.LINE)
 	if InfoDossierView.INKS.has(ink):
 		caption.set_meta(&"ink", ink)
 		value.set_meta(&"ink", ink)
@@ -352,13 +394,15 @@ func _person() -> void:
 			"notice.seal.level_navigation" if i == 0 else "notice.seal.level_battle",
 			Rect2(x, 625, 62, 62)
 		)
-		line(_text(level), Rect2(x + 69, 621, 235, 68), 27, true)
+		if _fields.has(level):
+			var parts := _view._split(_view._of(_fields, level)[0])
+			line(" ".join(parts), Rect2(x + 69, 621, 198, 68), 27, true)
 		var exp_key: StringName = &"nav_exp" if i == 0 else &"battle_exp"
 		if _fields.has(exp_key):
 			var exp: PackedStringArray = _view._split(_view._of(_fields, exp_key)[0])
 			line(
 				" ".join(exp),
-				Rect2(x + 300, 621, 205, 68),
+				Rect2(x + 274, 621, 231, 68),
 				26,
 				false,
 				HORIZONTAL_ALIGNMENT_RIGHT,

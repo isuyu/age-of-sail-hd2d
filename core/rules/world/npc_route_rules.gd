@@ -8,6 +8,11 @@ extends RefCounted
 ## 只记在进程里，不进存档；retry_cache 为 false 时关掉（对比用例用）。
 static var retry_cache: bool = true
 static var _retry_memo: Dictionary[int, Array] = {}
+static var _prepare_memo: Dictionary[int, Array] = {}
+static var _port_memo: Dictionary[int, Array] = {}
+## 所有舰队共用当前近窗的独立地形快照；原地改地形也不能沿用旧路。
+static var _terrain: PackedByteArray = []
+static var _map_id: int = 0
 ## 沿用记忆的次数（只给对比用例看缓存确实命中）。
 static var retry_hits: int = 0
 
@@ -45,7 +50,7 @@ static func prepare(fleet: Fleet, graph: NpcGraph, map: WorldMapDef, area: Rect2
 	if near:
 		if not NpcRules.inside(target, area):
 			target = NpcLocalRoute.clip(pos, target, area)
-		set_waypoint(fleet, NpcLocalRoute.waypoint(map, area, pos, target))
+		set_waypoint(fleet, _waypoint(fleet.uid, map, area, pos, target, true))
 	return true
 
 
@@ -90,15 +95,31 @@ static func resolve(fleet: Fleet, graph: NpcGraph, map: WorldMapDef, area: Rect2
 		return target
 	if MoveRules.passable(map, target):
 		return target
+	var source := NpcRules.position(fleet)
+	var key: Array = _route_key(map, area, source, target) if retry_cache else []
+	var memo: Array = _port_memo.get(fleet.uid, [])
+	var adjusted: Vector2i
+	if retry_cache and not memo.is_empty() and memo[0] == key:
+		adjusted = memo[1]
+	else:
+		adjusted = _find_berth(map, area, source, target)
+		if retry_cache:
+			_port_memo[fleet.uid] = [key, adjusted]
+	# EN2960C..29614：写回任务目标，argument继续保留港ID；全失败保留最后offset。
+	fleet.target_x = adjusted.x
+	fleet.target_y = adjusted.y
+	return adjusted
+
+
+static func _find_berth(
+	map: WorldMapDef, area: Rect2i, source: Vector2i, target: Vector2i
+) -> Vector2i:
 	var adjusted: Vector2i = target
 	for offset: Vector2i in NpcLocalRoute.PORT_OFFSETS:
 		adjusted = target + offset
 		if MoveRules.passable(map, adjusted):
-			if not NpcLocalRoute.flood(map, area, NpcRules.position(fleet), adjusted).is_empty():
+			if not NpcLocalRoute.flood(map, area, source, adjusted).is_empty():
 				break
-	# EN2960C..29614：写回任务目标，argument继续保留港ID；全失败保留最后offset。
-	fleet.target_x = adjusted.x
-	fleet.target_y = adjusted.y
 	return adjusted
 
 
@@ -121,19 +142,48 @@ static func retry(fleet: Fleet, map: WorldMapDef, area: Rect2i) -> void:
 	if fleet.waypoint_active:
 		var source: Vector2i = NpcRules.position(fleet)
 		var target: Vector2i = Vector2i(fleet.waypoint_x, fleet.waypoint_y)
-		var key: Array = [map.get_instance_id() if map != null else 0, area, source, target]
-		var point: Vector2i
-		var memo: Array = _retry_memo.get(fleet.uid, [])
-		if retry_cache and memo.size() == 2 and memo[0] == key:
-			point = memo[1]
-			retry_hits += 1
-		else:
-			point = NpcLocalRoute.waypoint(map, area, source, target, false)
-			_retry_memo[fleet.uid] = [key, point]
-		set_waypoint(fleet, point)
+		set_waypoint(fleet, _waypoint(fleet.uid, map, area, source, target, false))
 	# NPC没有超时恢复或取消玩家自动航行；局部flood失败保持raw waypoint。
 
 
-## 清掉 retry 记忆（对比用例、换局时用；记忆只是加速，清不清不影响规则结果）。
+## 图节点、任务类型、裁剪等都已在上游解析，只缓存纯计算。两种转向策略分别记忆。
+static func _waypoint(
+	uid: int, map: WorldMapDef, area: Rect2i, source: Vector2i, target: Vector2i, allow_turn: bool
+) -> Vector2i:
+	if not retry_cache or map == null:
+		return NpcLocalRoute.waypoint(map, area, source, target, allow_turn)
+	var key := _route_key(map, area, source, target)
+	var cache := _prepare_memo if allow_turn else _retry_memo
+	var memo: Array = cache.get(uid, [])
+	if not memo.is_empty() and memo[0] == key:
+		if not allow_turn:
+			retry_hits += 1
+		return memo[1]
+	var point := NpcLocalRoute.waypoint(map, area, source, target, allow_turn)
+	cache[uid] = [key, point]
+	return point
+
+
+static func _route_key(map: WorldMapDef, area: Rect2i, source: Vector2i, target: Vector2i) -> Array:
+	if map == null:
+		return [0, area, source, target]
+	# 洪泛读 72 行；泊位偏移最多两格，2×2 通行检查还向下多读一行。
+	# 一次切出连续整行，避免逐格遍历或每个命中都比较整张世界地图。
+	var tiles := map.bytes()
+	var first := clampi(area.position.y - 2, 0, map.height)
+	var end := clampi(area.position.y + NpcLocalRoute.SIZE + 3, 0, map.height)
+	var rows := tiles.slice(first * map.width, end * map.width)
+	if _map_id != map.get_instance_id() or _terrain != rows:
+		clear_retry_memo()
+		_map_id = map.get_instance_id()
+		_terrain = rows
+	return [_map_id, map.width, map.height, tiles.size(), area, source, target]
+
+
+## 清掉全部近窗记忆（对比用例、换局时用；记忆只是加速，清不清不影响规则结果）。
 static func clear_retry_memo() -> void:
 	_retry_memo.clear()
+	_prepare_memo.clear()
+	_port_memo.clear()
+	_terrain = []
+	_map_id = 0

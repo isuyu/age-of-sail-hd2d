@@ -4,7 +4,7 @@
     python3 tools/oss/export_public.py \
         --public-dir /path/to/age-of-sail-hd2d \
         --release-dir /path/to/releases \
-        --tag v0.9.7-oss \
+        --tag v0.9.7-oss.2 \
         --repo zhangqi84/age-of-sail-hd2d
 """
 
@@ -18,7 +18,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from tools.oss.audit import audit  # noqa: E402
-from tools.oss.pack_assets import build_packs  # noqa: E402
+from tools.oss.pack_assets import MANIFEST_MIRROR, build_packs  # noqa: E402
 from tools.oss.policy import (  # noqa: E402
     ASSETS_MANIFEST,
     PUBLIC_REPO_SLUG,
@@ -127,9 +127,10 @@ def export_public(
         copied += 1
 
     # 写入刚刚生成的 assets-manifest.json
-    manifest_dst = public_dir / ASSETS_MANIFEST
-    manifest_dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(release_dir / "assets-manifest.json", manifest_dst)
+    for rel in (ASSETS_MANIFEST, MANIFEST_MIRROR):
+        manifest_dst = public_dir / rel
+        manifest_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(release_dir / "assets-manifest.json", manifest_dst)
 
     # 写入零 LFS 的 .gitattributes 和补充忽略规则的 .gitignore
     (public_dir / ".gitattributes").write_text(PUBLIC_GITATTRIBUTES, encoding="utf-8")
@@ -184,7 +185,7 @@ def main() -> int:
     parser.add_argument(
         "--release-dir", type=Path, required=True, help="Release 资产包输出路径"
     )
-    parser.add_argument("--tag", default="v0.9.7-oss", help="GitHub Release 标签名")
+    parser.add_argument("--tag", default="v0.9.7-oss.2", help="GitHub Release 标签名")
     parser.add_argument(
         "--repo",
         default=f"zhangqi84/{PUBLIC_REPO_SLUG}",
@@ -192,7 +193,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--message",
-        default="发布 v0.9.7-oss",
+        default="发布 v0.9.7-oss.2",
         help="Orphan 初始提交说明",
     )
     parser.add_argument(

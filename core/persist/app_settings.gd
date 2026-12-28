@@ -2,6 +2,7 @@
 class_name AppSettings
 extends RefCounted
 
+const DEFAULT_SEA_SURVEY_FOG := true
 const SETTINGS_VERSION: int = 13
 const DIRECTORY: String = "user://settings"
 const NAME: String = "settings"
@@ -39,7 +40,7 @@ static func defaults() -> Dictionary:
 		"touch_mode": "both",
 		"sea_steering": false,
 		"sea_chart_grid": false,
-		"sea_survey_fog": false,
+		"sea_survey_fog": DEFAULT_SEA_SURVEY_FOG,
 		"extended_shipyard_rare": false,
 		"extended_officer_skills": false,
 		"extended_item_bag_200": false,
@@ -150,7 +151,7 @@ func _normalize(document: Dictionary) -> Dictionary:
 		"sea_survey_fog"
 	]:
 		if not result[flag] is bool:
-			result[flag] = false
+			result[flag] = baseline[flag]
 			_warn_once(&"settings.invalid_field")
 	if not result["city_default_run"] is bool:
 		result["city_default_run"] = true

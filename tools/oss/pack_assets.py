@@ -3,7 +3,7 @@
 用法：
     python3 tools/oss/pack_assets.py \
         --out-dir /path/to/releases \
-        --tag v0.9.7-oss \
+        --tag v0.9.7-oss.2 \
         --repo zhangqi84/age-of-sail-hd2d \
         --write-manifest
 """
@@ -28,6 +28,7 @@ from tools.oss.policy import (  # noqa: E402
 
 # GitHub Releases 单文件硬上限为 2 GiB (2,147,483,648 B)，保守限制在 2,000,000,000 B 内。
 MAX_PACK_BYTES = 2_000_000_000
+MANIFEST_MIRROR = "tools/oss/asset-packs.json"
 
 
 def _sha256_file(path: Path) -> str:
@@ -114,15 +115,13 @@ def build_packs(
     (out_dir / "SHA256SUMS.txt").write_text(
         "\n".join(sha_lines) + "\n", encoding="utf-8"
     )
-    (out_dir / "assets-manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    payload = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode(
+        "utf-8"
     )
+    (out_dir / "assets-manifest.json").write_bytes(payload)
     if write_manifest:
-        target = root / ASSETS_MANIFEST
-        target.write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
+        for rel in (ASSETS_MANIFEST, MANIFEST_MIRROR):
+            (root / rel).write_bytes(payload)
     return manifest
 
 
@@ -137,7 +136,7 @@ def main() -> int:
     parser.add_argument(
         "--out-dir", type=Path, required=True, help="Release 包输出目录"
     )
-    parser.add_argument("--tag", default="v0.9.7-oss", help="GitHub Release 标签名")
+    parser.add_argument("--tag", default="v0.9.7-oss.2", help="GitHub Release 标签名")
     parser.add_argument(
         "--repo",
         default=f"zhangqi84/{PUBLIC_REPO_SLUG}",

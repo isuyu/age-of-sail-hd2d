@@ -48,3 +48,63 @@ func test_detail_hints_and_nearest_enabled_fallback() -> void:
 	menu.options.clear()
 	cursor.restore(menu)
 	assert_eq(menu.focus_value, -1)
+
+
+func test_full_width_person_fields_use_original_projection_arguments() -> void:
+	var host := GameUi.new()
+	add_child_autofree(host)
+	host.text_service = TextService.load_from("res://content/text")
+	var state := GameState.new()
+	var person := Person.new()
+	for key: StringName in InformationProjection.ABILITIES:
+		person.set(key, 100)
+	person.age = 100
+	person.nav_level = 100
+	person.battle_level = 100
+	person.nav_exp = 32767
+	person.battle_exp = 32768
+	state.persons.append(person)
+	state.party = PartyState.new()
+	state.party.person_ids.append(person.id)
+	state.party.wages_tens.append(255)
+	var service := FleetService.new(state, null, EventBus.new())
+	var sheet: Dictionary = service.get_person_info(person.id, false)
+	for locale: StringName in [&"zh_Hans", &"zh_Hant"]:
+		var trad := locale == &"zh_Hant"
+		var labels := ["統御力", "航海術", "知識", "直覺"] if trad else ["统御力", "航海术", "知识", "直觉"]
+		var words: Dictionary = {
+			String(InformationText.message(0x385).id): "工資/ 金幣{0:3d}枚" if trad else "工资/ 金币{0:3d}枚"
+		}
+		for i: int in labels.size():
+			words[String(InformationProjection.ABILITY_LABELS[i])] = labels[i]
+		host.text_service.add_pack_texts({String(locale): words})
+		host.text_service.set_locale(locale)
+		var checked := 0
+		for field: Dictionary in sheet.fields:
+			var key: StringName = field.key
+			var ref: TextRef = field.value
+			if key in InformationProjection.ABILITIES:
+				var index := InformationProjection.ABILITIES.find(key)
+				var title := host.label(TextRef.of(InformationProjection.ABILITY_LABELS[index]))
+				assert_eq(ref.id, InformationText.main(0x47adc).id)
+				assert_eq(host.info_dossier._split(field), PackedStringArray([title, "100"]))
+			elif key == &"age":
+				assert_eq(host.info_dossier._split(field)[1], "100 歲" if trad else "100 岁")
+			elif key in [&"nav_level", &"battle_level"]:
+				assert_eq(host.info_dossier._split(field)[1], "100")
+			elif key in [&"nav_exp", &"battle_exp"]:
+				assert_eq(
+					host.info_dossier._split(field)[1], "32767" if key == &"nav_exp" else "-32768"
+				)
+			elif key == &"wage":
+				assert_eq(ref.args, [2550])
+				assert_eq(
+					host.info_dossier._split(field),
+					PackedStringArray(
+						["工資" if trad else "工资", host.label(DisplayFormat.purse(2550))]
+					)
+				)
+			else:
+				continue
+			checked += 1
+		assert_eq(checked, 13)

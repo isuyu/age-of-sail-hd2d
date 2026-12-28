@@ -70,17 +70,17 @@ def palace():
 
 
 def villa():
-    box("stone", 0, -5, 0, 21.89, 9.88, 0.14)
-    gallery(0, -4.51, 0.13, 20.34, 4.82, 6.72, 9)
-    band(0, -4.24, 3.47, 20.22)
+    box("stone", 0, -5, 0, 18.9, 9.88, 0.14)
+    gallery(0, -4.51, 0.13, 18.06, 4.82, 6.72, 7)
+    band(0, -4.24, 3.47, 18.17)
     for s in S:
-        x = 8.12 * s
+        x = 6.84 * s
         box("wall", x, -3.32, 0, 4.7, 5.73, 4.83)
         roof(x, -3.32, 4.86, 4.71, 5.83, 1.88)
         for j in S:
             window(x + j * 0.96, -0.43, 1.52, 0.93, 2.12)
-        box("stone", x * 0.53, -0.57, 0, 3.9, 0.67, 1.42)
-        box("trim", x * 0.53, -0.57, 1.42, 4.02, 0.74, 0.17)
+        box("stone", x * 0.52, -0.57, 0, 2.91, 0.67, 1.42)
+        box("trim", x * 0.52, -0.57, 1.42, 3.1, 0.74, 0.17)
         plant(s * 4.08, -2.22, "orange", 0.92, 0.17)
     box("wall", 0, -1.62, 0, 5.42, 2.04, 4.06)
     portal(0, -0.54, 1.17, 2.02)
@@ -127,6 +127,9 @@ def shop(key, w, d, offset):
         for j in range(n):
             u = x + wide * ((j + 0.5) / n - 0.5)
             window(u, front, 4.09, 0.83, 1.68, j % 3 == 1)
+    if key == "aduana":
+        for side in S:
+            window(x + side * 1.91, front, 0.98, 0.71, 1.42)
     doors = [0, 10] if key == "posada" else [0]
     for u in doors:
         portal(u, front, 0.97, 1.85)

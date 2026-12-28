@@ -2963,28 +2963,6 @@
       ],
       "doc_status": "draft",
       "file": "city/{r}/model/{key}.glb",
-      "group": "hd2d_city_supply_china_model",
-      "id": "hd2d:city:{r}:model:{key}",
-      "note": "H2：补给港中日图生 3D 房屋模型（主导转用户 2026-11-13，TRELLIS.2 出模，美术 v7 屋顶压石压平定稿；城市地图 100 的 models 开关，Hd2dCityHouseModels）",
-      "product": {
-        "key": [
-          "dock_house",
-          "house_tile",
-          "house_thatch"
-        ],
-        "r": [
-          "china"
-        ]
-      },
-      "set": "hd2d",
-      "source": "local/supply-b2/img3d/deliver"
-    },
-    {
-      "code": [
-        "game/views/hd2d/city/hd2d_city_house_models.gd"
-      ],
-      "doc_status": "draft",
-      "file": "city/{r}/model/{key}.glb",
       "group": "hd2d_city_china_jiangnan_model",
       "id": "hd2d:city:{r}:model:{key}",
       "note": "中国 A 江南粉墙黛瓦定稿 6 件与 5 个变体（用户 2026-11-20 选“推广到中国 4 港”；hd2d-house-model 技能 roof_style＋facade_style 出模，线 1 按索引里有 jn_* 键才启用）",
@@ -3056,28 +3034,6 @@
     },
     {
       "code": [
-        "game/views/hd2d/city/hd2d_city_house_models.gd"
-      ],
-      "doc_status": "draft",
-      "file": "city/{r}/model/{key}.glb",
-      "group": "hd2d_city_southeast_asia_door_model",
-      "id": "hd2d:city:{r}:model:{key}",
-      "note": "等比摆放 B 口径门洞补件第一批（主导 2026-11-20）：原件不动的 *_door 变体，等比开关打开时线 1 引用；拉高门层墙、加宽门洞",
-      "product": {
-        "key": [
-          "house_a_door",
-          "house_b_door",
-          "dock_house_door"
-        ],
-        "r": [
-          "southeast_asia"
-        ]
-      },
-      "set": "hd2d",
-      "source": "art_source/hd2d/door_fix/run.sh"
-    },
-    {
-      "code": [
         "game/views/hd2d/city/hd2d_city_geometry.gd"
       ],
       "doc_status": "draft",
@@ -3095,96 +3051,6 @@
       },
       "set": "hd2d",
       "source": "art_source/hd2d/city_jiangnan/pave_v6.py"
-    },
-    {
-      "code": [
-        "game/views/hd2d/city/hd2d_city_house_models.gd"
-      ],
-      "doc_status": "draft",
-      "file": "city/{r}/model/{key}.glb",
-      "group": "hd2d_city_supply_japan_model",
-      "id": "hd2d:city:{r}:model:{key}",
-      "note": "H2：补给港中日图生 3D 房屋模型（主导转用户 2026-11-13，TRELLIS.2 出模，美术 v7 屋顶压石压平定稿；城市地图 100 的 models 开关，Hd2dCityHouseModels）",
-      "product": {
-        "key": [
-          "house_machiya",
-          "house_small"
-        ],
-        "r": [
-          "japan"
-        ]
-      },
-      "set": "hd2d",
-      "source": "local/supply-b2/img3d/deliver"
-    },
-    {
-      "code": [
-        "game/views/hd2d/city/hd2d_city_house_models.gd"
-      ],
-      "doc_status": "draft",
-      "file": "city/{r}/model/{key}.glb",
-      "group": "hd2d_city_supply_southeast_asia_model",
-      "id": "hd2d:city:{r}:model:{key}",
-      "note": "H2：补给港南洋 A1 万丹式高脚屋图生 3D 房屋模型（用户 2026-11-14 选定效果图，TRELLIS.2 出模；城市地图 100 的 models 开关，Hd2dCityHouseModels）",
-      "product": {
-        "key": [
-          "dock_house",
-          "house_veranda",
-          "house_a",
-          "house_b"
-        ],
-        "r": [
-          "southeast_asia"
-        ]
-      },
-      "set": "hd2d",
-      "source": "local/supply-b2/img3d/deliver"
-    },
-    {
-      "code": [
-        "game/views/hd2d/city/hd2d_city_house_models.gd"
-      ],
-      "doc_status": "draft",
-      "file": "city/{r}/model/{key}.glb",
-      "group": "hd2d_city_supply_americas_model",
-      "id": "hd2d:city:{r}:model:{key}",
-      "note": "H2：补给港新大陆 B1 抹泥篱笆墙＋茅草顶图生 3D 房屋模型（用户 2026-11-14 选定效果图，TRELLIS.2 出模；城市地图 100 的 models 开关，Hd2dCityHouseModels）",
-      "product": {
-        "key": [
-          "dock_house",
-          "house_wing",
-          "house_a",
-          "house_b"
-        ],
-        "r": [
-          "americas"
-        ]
-      },
-      "set": "hd2d",
-      "source": "local/supply-b2/img3d/deliver"
-    },
-    {
-      "code": [
-        "game/views/hd2d/city/hd2d_city_house_models.gd"
-      ],
-      "doc_status": "draft",
-      "file": "city/{r}/model/{key}.glb",
-      "group": "hd2d_city_supply_africa_model",
-      "id": "hd2d:city:{r}:model:{key}",
-      "note": "H2：补给港非洲 A2 西非红土泥墙＋锥形顶图生 3D 房屋模型（用户 2026-11-14 选定效果图，TRELLIS.2 出模；城市地图 100 的 models 开关，Hd2dCityHouseModels）",
-      "product": {
-        "key": [
-          "dock_house",
-          "house_round",
-          "hut_a",
-          "hut_b"
-        ],
-        "r": [
-          "africa"
-        ]
-      },
-      "set": "hd2d",
-      "source": "local/supply-b2/img3d/deliver"
     },
     {
       "code": [
@@ -9969,7 +9835,7 @@
       "file": "city/harbor16/model/{key}.glb",
       "group": "hd2d_city_harbor16_model",
       "id": "hd2d:city:harbor16:model:{key}",
-      "note": "RC-457 十六世纪港城通用区域街屋与宫门模型 50 件（本地定稿分支 art/rc457-harbor-final 1a28ea3d8）",
+      "note": "十六世纪港城街屋与宫门 65 件（Item 151）",
       "product": {
         "key": [
           "adobe",
@@ -9983,22 +9849,32 @@
           "cairo",
           "cami",
           "caney",
+          "caney_compact",
           "catalan",
+          "chapel_compact",
           "cochin",
           "coral",
+          "corner_americas",
+          "corner_india",
+          "corner_north_europe",
           "courtyard",
           "croft",
           "dalmatia",
           "ducale",
           "dutch",
           "factory",
+          "factory_compact",
           "flanders",
           "guinea",
           "gujarat",
           "hanse",
+          "harbor_ne",
+          "harbor_se",
           "havana",
           "igreja",
+          "india_compact",
           "inn",
+          "islamic_compact",
           "lamu",
           "liguria",
           "lisboa",
@@ -10006,9 +9882,13 @@
           "maghreb",
           "malabar",
           "masjid",
+          "masjid_compact",
+          "med_compact",
           "mudwall",
+          "mudwall_compact",
           "muiden",
           "norman",
+          "north_compact",
           "provence",
           "ribeira",
           "sahel",
@@ -10016,6 +9896,7 @@
           "shed",
           "store",
           "sun",
+          "swahili_compact",
           "taino",
           "topkapi",
           "tudor",
@@ -10074,7 +9955,7 @@
       "file": "city/precincts/model/{key}.glb",
       "group": "hd2d_city_precincts_model",
       "id": "hd2d:city:precincts:model:{key}",
-      "note": "RC-457 五座样板港（泉州、长安、堺、马六甲、塞维利亚）街区模型 58 件（art/rc457-harbor-final 1a28ea3d8）",
+      "note": "十六世纪港城街屋与宫门 63 件（Item 151）",
       "product": {
         "key": [
           "changan_bank",
@@ -10088,6 +9969,9 @@
           "changan_store",
           "changan_street",
           "changan_yard",
+          "corner_china",
+          "corner_sea",
+          "melaka_compact",
           "melaka_hall",
           "melaka_hut",
           "melaka_jetty",
@@ -10097,6 +9981,7 @@
           "melaka_spice",
           "melaka_street",
           "quanzhou_bank",
+          "quanzhou_compact",
           "quanzhou_docks",
           "quanzhou_guild",
           "quanzhou_inn",
@@ -10108,6 +9993,7 @@
           "quanzhou_wines",
           "quanzhou_yard",
           "sakai_boat",
+          "sakai_compact",
           "sakai_ichiba",
           "sakai_kin",
           "sakai_low",

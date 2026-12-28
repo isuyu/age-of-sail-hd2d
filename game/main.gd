@@ -411,7 +411,7 @@ func boot() -> void:
 
 
 ## 现代片头：只在 HD 皮肤、正常启动时放一次（测试注入数据、冒烟与无头运行不放）。
-## 片头配乐分轨就是标题曲开头，放完或跳过后标题曲从片头停下的位置接上；文件缺失或放不起来直接进标题（opening_video.gd）。
+## 片头与标题分属两首曲子，片头退场后由标题阶段的请求 3 从头播放标题曲。
 func _play_opening() -> void:
 	if injected_data != null or _smoke_title or not OpeningVideo.available():
 		return
@@ -420,8 +420,9 @@ func _play_opening() -> void:
 		opening.skip_hint_text = ui.text_service.plain(TextRef.ui("story.skip"))
 	opening.hold = func() -> bool: return presentation.quit_prompt.visible
 	add_child(opening)
-	var pos: float = await opening.play(OpeningVideo.PATH, OpeningVideo.MUSIC_PATH, music.data_root)
-	music.resume_after_opening(OpeningVideo.MUSIC_FILE, pos)
+	var soundtrack: Dictionary = music.resolve_opening_music()
+	var stream: AudioStream = soundtrack.get("stream")
+	await opening.play(OpeningVideo.PATH, stream)
 
 
 func _seconds() -> int:
@@ -768,7 +769,7 @@ func _apply_quality() -> void:
 func _apply_sea_preferences(view: Node) -> void:
 	if view is Hd2dSeaView:
 		var sea: Hd2dSeaView = view as Hd2dSeaView
-		var fog: bool = preferences.get("sea_survey_fog", false)
+		var fog: bool = preferences.get("sea_survey_fog", AppSettings.DEFAULT_SEA_SURVEY_FOG)
 		if sea.ground != null:
 			sea.ground.survey.set_enabled(sea, fog)
 		var gradual: bool = preferences.get("sea_steering", false)

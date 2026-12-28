@@ -70,6 +70,14 @@ func shown() -> Vector2:
 	return body.position + _offset
 
 
+## 按实际脚底位置采样，规则位置、连续移动和路人共用坡面。
+func on_surface(point: Vector3, geometry: Hd2dCityGeometry) -> Vector3:
+	if geometry != null:
+		var size: float = geometry.cell_size
+		point.y = geometry.bridges.height_at(Vector2(point.x, point.z) / size) * size
+	return point
+
+
 ## 本档的最高速度（格/秒）。
 func top_speed() -> float:
 	return body.max_speed if run else body.max_speed * WALK_PACE

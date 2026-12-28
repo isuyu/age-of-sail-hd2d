@@ -244,7 +244,12 @@ func test_calm_water_has_no_surf() -> void:
 			if water[at] == 0:
 				continue
 			var alpha: float = image.get_pixel(x, y).a
-			if open[at] == 0 or Hd2dCityHarbor._narrow(water, map, Vector2i(x, y), 3):
+			var by_bridge: bool = false
+			for step: Vector2i in Hd2dCityHarbor.BANK_STEPS:
+				if geometry.bridges.deck.has(Vector2i(x, y) + step):
+					by_bridge = true
+					break
+			if by_bridge or open[at] == 0 or Hd2dCityHarbor._narrow(water, map, Vector2i(x, y), 3):
 				calm += 1
 				assert_almost_eq(alpha, 0.0, 0.01, "静水格 %s 不画碎沫" % Vector2i(x, y))
 			else:

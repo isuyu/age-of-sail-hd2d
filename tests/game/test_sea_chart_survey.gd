@@ -192,7 +192,7 @@ func test_safe_layout_and_real_pointer_at_four_sizes() -> void:
 			else:
 				await click_control(button)
 		assert_eq(tools.grid_on, SIZES.find(pixels) % 2 == 0)
-		assert_eq(tools.sea_on, tools.grid_on)
+		assert_ne(tools.sea_on, tools.grid_on)
 		var drawn: bool = _chart._material.get_shader_parameter(&"survey_grid")
 		assert_eq(drawn, tools.grid_on)
 		assert_true(_answers.is_empty())
@@ -233,9 +233,11 @@ func test_sea_texture_is_incremental_and_fades_on_reveal_only() -> void:
 	view.configure(session, null)
 	view.enter(session.ctx.state)
 	var layer := view.ground.survey
-	assert_null(layer.texture)
+	layer.set_enabled(view, true)
 	await _open()
 	var before := world.to_dict()
+	await click_control(_chart._drawer.survey.sea)
+	assert_null(layer.texture)
 	await click_control(_chart._drawer.survey.sea)
 	assert_eq(world.to_dict(), before)
 	assert_not_null(layer.texture)
@@ -281,7 +283,7 @@ func test_sea_texture_is_incremental_and_fades_on_reveal_only() -> void:
 	assert_eq(layer._world_id, 0)
 
 
-func test_streamed_planes_share_the_bitmap_and_follow_chunk_lifetime() -> void:
+func test_streamed_water_shares_survey_without_extra_meshes() -> void:
 	var session := _owner.session
 	var fleet := session.ctx.state.player_fleet()
 	fleet.world_x = 1
@@ -296,30 +298,67 @@ func test_streamed_planes_share_the_bitmap_and_follow_chunk_lifetime() -> void:
 	while not view.ground.is_ready_at(view._position) and Time.get_ticks_msec() < deadline:
 		await wait_process_frames(1)
 	assert_true(view.ground.is_ready_at(view._position))
-	assert_true(layer._planes.is_empty())
+	var terrain := view.ground.terrain
+	var materials := terrain.all_water_materials()
+	assert_gte(materials.size(), 2, "大西洋接缝两侧")
+	assert_false(layer.enabled)
+	assert_null(layer.texture)
+	assert_true(layer._bits.is_empty())
+	assert_false(layer.is_processing())
+	var meshes := terrain.find_children("*", "MeshInstance3D", true, false)
+	var world := session.ctx.state.world
+	world.charted_cells.resize(4320)
+	world.charted_cells.fill(false)
+	world.total_charted = 0
 	layer.set_enabled(view, true)
-	assert_gte(layer._planes.size(), 2, "大西洋两侧同步挂载")
-	for plane: MeshInstance3D in layer._planes:
-		var chunk := plane.get_parent() as Hd2dSeaChunk
-		var material := plane.material_override as ShaderMaterial
+	assert_eq(terrain.find_children("*", "MeshInstance3D", true, false), meshes)
+	assert_null(terrain.find_child("Survey", true, false))
+	for material: ShaderMaterial in materials:
+		assert_same(material.shader, Hd2dSeaShared.WATER_SHADER)
+		assert_false(material.shader.code.contains("ALPHA"))
+		assert_false(material.shader.code.contains("depth_draw_never"))
+		var on: bool = material.get_shader_parameter(&"survey_fog_on")
 		var bitmap: Texture2D = material.get_shader_parameter(&"survey")
-		var shore: Texture2D = material.get_shader_parameter(&"shore")
-		var depth: Texture2D = chunk.water_mat.get_shader_parameter(&"depth_tex")
-		assert_same(shore, depth)
+		assert_true(on)
 		assert_same(bitmap, layer.texture)
-		assert_eq((plane.mesh as PlaneMesh).size, chunk.rect.size)
-		assert_gt(plane.position.y, 0.193)
-		assert_lt(material.render_priority, 0)
-		assert_false(material.shader.code.contains("depth_test_disabled"))
-	var n := layer._planes.size()
-	layer.weather(&"storm")
-	for plane: MeshInstance3D in layer._planes:
-		assert_gt(plane.position.y, 0.952)
+	ChartRules.reveal(world, view._position)
+	layer.sync(view)
+	layer._fade.pause()
+	layer._fade.custom_step(0.25)
+	for material: ShaderMaterial in materials:
+		var phase: float = material.get_shader_parameter(&"survey_phase")
+		assert_almost_eq(phase, 0.5, 0.001)
+	# 淡出中途回收区块，后载的水面接上同一进度。
+	terrain.suspend()
+	terrain.resume()
+	deadline = Time.get_ticks_msec() + 20000
+	while not terrain.is_ready_at(view._position) and Time.get_ticks_msec() < deadline:
+		await wait_process_frames(1)
+	var reloaded := terrain.all_water_materials()
+	assert_gte(reloaded.size(), 2)
+	for material: ShaderMaterial in reloaded:
+		assert_false(material in materials)
+		var on: bool = material.get_shader_parameter(&"survey_fog_on")
+		var bitmap: Texture2D = material.get_shader_parameter(&"survey")
+		var phase: float = material.get_shader_parameter(&"survey_phase")
+		assert_true(on)
+		assert_same(bitmap, layer.texture)
+		assert_almost_eq(phase, 0.5, 0.001)
+	layer._fade.custom_step(0.25)
+	for material: ShaderMaterial in reloaded:
+		var phase: float = material.get_shader_parameter(&"survey_phase")
+		assert_eq(phase, 1.0)
 	layer.set_enabled(view, false)
-	for plane: MeshInstance3D in layer._planes:
-		assert_false(plane.visible)
-	layer.set_enabled(view, true)
-	assert_eq(layer._planes.size(), n)
+	assert_null(layer.texture)
+	assert_null(layer._fade)
+	assert_true(layer._bits.is_empty())
+	for material: ShaderMaterial in reloaded:
+		var on: bool = material.get_shader_parameter(&"survey_fog_on")
+		var bitmap: Texture2D = material.get_shader_parameter(&"survey")
+		var phase: float = material.get_shader_parameter(&"survey_phase")
+		assert_false(on)
+		assert_null(bitmap)
+		assert_eq(phase, 1.0)
 	scene.free()
 	await wait_process_frames(1)
 
@@ -333,22 +372,7 @@ func test_preferences_restore_before_chart_and_reset_at_sea() -> void:
 	autofree(main)
 	main.preferences = _owner.preferences.duplicate(true)
 	_owner.preferences_changed.connect(main._preferences_changed)
-	await _open()
-	var tools := _chart._drawer.survey
-	assert_string_contains(tools.grid.text, "网格")
-	assert_string_contains(tools.sea.text, "迷雾")
-	var hints: Array = _chart._hint_sets()[&"keyboard"]
-	assert_true(hints.has(["", "G", "网格"]))
-	await click_control(tools.grid)
-	await click_control(tools.sea)
-	var saved_grid: bool = main.preferences["sea_chart_grid"]
-	assert_true(saved_grid)
-	var saved_fog: bool = main.preferences["sea_survey_fog"]
-	assert_true(saved_fog)
-	_owner.settings = AppSettings.new(backend)
-	_owner.preferences = _owner.settings.load_settings()
-	main.preferences = _owner.preferences.duplicate(true)
-	# 新舞台只经过主程序的偏好入口，未点海图开关时就应显示迷雾。
+	# 冷启首次进海，未打开海图就应有柔雾。
 	var scene: Node = (load(SEA) as PackedScene).instantiate()
 	add_child_autofree(scene)
 	var view := scene.get_node("View") as Hd2dSeaView
@@ -358,11 +382,32 @@ func test_preferences_restore_before_chart_and_reset_at_sea() -> void:
 	main._apply_sea_preferences(view)
 	assert_true(view.ground.survey.enabled)
 	assert_not_null(view.ground.survey.texture)
+	await _open()
+	var tools := _chart._drawer.survey
+	assert_string_contains(tools.grid.text, "网格 · 关")
+	assert_string_contains(tools.sea.text, "迷雾 · 开")
+	var hints: Array = _chart._hint_sets()[&"keyboard"]
+	assert_true(hints.has(["", "G", "网格"]))
+	await click_control(tools.grid)
+	await click_control(tools.sea)
+	var saved_grid: bool = main.preferences["sea_chart_grid"]
+	assert_true(saved_grid)
+	var saved_fog: bool = main.preferences["sea_survey_fog"]
+	assert_false(saved_fog)
+	assert_null(view.ground.survey.texture)
+	# 新建偏好后端，确认玩家显式关闭后重新进海仍然关闭。
+	_owner.settings = AppSettings.new(backend)
+	_owner.preferences = _owner.settings.load_settings()
+	main.preferences = _owner.preferences.duplicate(true)
+	view.ground.survey.set_enabled(view, true)
+	main._apply_sea_preferences(view)
+	assert_false(view.ground.survey.enabled)
+	assert_null(view.ground.survey.texture)
 	tools.grid_on = false
-	tools.sea_on = false
+	tools.sea_on = true
 	_chart.present(_spec())
 	assert_true(tools.grid_on)
-	assert_true(tools.sea_on)
+	assert_false(tools.sea_on)
 	var drawn: bool = _chart._material.get_shader_parameter(&"survey_grid")
 	assert_true(drawn)
 	_ui.hold.take(_ui, &"preferences")
@@ -378,6 +423,27 @@ func test_preferences_restore_before_chart_and_reset_at_sea() -> void:
 	await wait_process_frames(2)
 	await RealInput.press(self, panel._tabs[2])
 	assert_eq(panel.page, 2)
+	var fog: Button = panel._column.get_node(^"SeaSurveyFog")
+	var grid: Button = panel._column.get_node(^"SeaChartGrid")
+	assert_eq(fog.text, "海上迷雾：关")
+	assert_eq(grid.text, "海图网格：开")
+	for row: Button in [fog, grid, fog, grid]:
+		panel._frame_scroll.reveal(row)
+		await wait_process_frames(3)
+		var selected: int = row.get_meta(&"selected")
+		var option := 1 - selected
+		var part: Button = row.get_node("SettingsRow/Value/Option%d" % option)
+		await RealInput.press(self, part)
+		var fog_on: bool = panel.values["sea_survey_fog"]
+		var grid_on: bool = panel.values["sea_chart_grid"]
+		assert_eq(fog_on if row == fog else grid_on, option == 1)
+		assert_eq(view.ground.survey.texture != null, fog_on)
+		assert_eq(tools.sea_on, fog_on)
+		assert_eq(tools.grid_on, grid_on)
+		drawn = _chart._material.get_shader_parameter(&"survey_grid")
+		assert_eq(drawn, grid_on)
+		assert_string_contains(tools.sea.text, "迷雾 · 开" if fog_on else "迷雾 · 关")
+		assert_string_contains(tools.grid.text, "网格 · 开" if grid_on else "网格 · 关")
 	await RealInput.press(self, panel._restore)
 	assert_true(panel._restore_prompt.visible)
 	await RealInput.press(self, panel._restore_prompt.yes_button())
@@ -389,10 +455,15 @@ func test_preferences_restore_before_chart_and_reset_at_sea() -> void:
 	panel.hide()
 	_ui.hold.release(_ui, &"preferences")
 	assert_false(tools.grid_on)
-	assert_false(tools.sea_on)
-	assert_false(view.ground.survey.enabled)
+	assert_true(tools.sea_on)
+	assert_true(view.ground.survey.enabled)
+	assert_not_null(view.ground.survey.texture)
+	assert_string_contains(tools.sea.text, "迷雾 · 开")
+	assert_string_contains(tools.grid.text, "网格 · 关")
+	drawn = _chart._material.get_shader_parameter(&"survey_grid")
+	assert_false(drawn)
 	_chart.present(_spec())
 	assert_false(tools.grid_on)
-	assert_false(tools.sea_on)
+	assert_true(tools.sea_on)
 	drawn = _chart._material.get_shader_parameter(&"survey_grid")
 	assert_false(drawn)

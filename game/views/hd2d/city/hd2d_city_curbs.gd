@@ -25,7 +25,7 @@ static func build(geometry: Hd2dCityGeometry) -> Node3D:
 			_rack(timber, center)
 		if not west.has(tile) and not east.has(tile):
 			continue
-		if not _exposed(geometry, cell):
+		if geometry.bridges.deck.has(cell) or not _exposed(geometry, cell):
 			continue
 		center.x += -0.38 if west.has(tile) else 0.38
 		stones.append(_block(center, Vector3(0.22, 0.4, 1.0)))

@@ -75,8 +75,9 @@ def roof(x, z, w, d, y, rise):
 
 
 def lattice(x, z, y, w, h):
-    box("timber", x, z, y, w, 0.085, h)
-    box("ivory", x, z + 0.048, y + 0.12, w - 0.18, 0.025, h - 0.24)
+    from mesh import pane
+
+    pane(x, z - 0.042, y, w, h)
     for j in range(1, 6):
         box("timber", x + (j / 6 - 0.5) * w, z + 0.072, y, 0.052, 0.04, h)
     for t in (0.28, 0.68, 0.8):
@@ -144,7 +145,14 @@ def hall(x, front, w, d, y, formal=False, street=True, material="wall"):
                 box("stone", u, wall + 0.39, 0.18, 0.31, 0.31, 0.31, 0.028)
                 box("oak", u, wall + 0.39, y - 0.42, 0.45, 0.41, 0.15)
                 if step > 1:
-                    lattice(u + s * step / 2, wall + 0.042, 0.94, step - 0.27, 1.33)
+                    inset = min(step - 0.87, 2.22 - inner) if street and j == 0 else 0
+                    lattice(
+                        u + s * (step + inset) / 2,
+                        wall + 0.042,
+                        0.94,
+                        step - 0.27 - inset,
+                        1.33,
+                    )
     if street:
         gateway(wall, y, formal)
     else:

@@ -390,3 +390,138 @@ func test_compact_armed_ship_figurehead_clears_touch_back() -> void:
 	UiScale.mobile_layout = mobile
 	UiScale.touch_probe = touch
 	DisplayLayout.set_safe_area_source(source)
+
+
+func _full_person(id: StringName, trad: bool) -> InfoPanelSpec:
+	var spec := InfoPanelSpec.new()
+	spec.id = id
+	spec.person = Person.new()
+	spec.title = TextRef.ui("archive.person")
+	var titles := (
+		["統御力", "航海術", "知識", "直覺", "勇氣", "劍術", "魅力"]
+		if trad
+		else ["统御力", "航海术", "知识", "直觉", "勇气", "剑术", "魅力"]
+	)
+	for i: int in titles.size():
+		var ref := InformationText.main(0x47adc, [titles[i], 100 if i < 2 else 90])
+		spec.fields.append(InformationText.row(InformationProjection.ABILITIES[i], ref))
+	for pair: Array in [
+		[&"nav_level", 0x386], [&"nav_exp", 0x387], [&"battle_level", 0x388], [&"battle_exp", 0x389]
+	]:
+		var key: StringName = pair[0]
+		var code: int = pair[1]
+		spec.fields.append(
+			InformationText.row(
+				key,
+				InformationText.message(
+					code, [100 if key in [&"nav_level", &"battle_level"] else 32767]
+				)
+			)
+		)
+	spec.fields.append(InformationText.row(&"wage", InformationText.message(0x385, [2550])))
+	return spec
+
+
+func _assert_person_rows(parent: Control, trad: bool, own: bool) -> void:
+	var expected: Dictionary[String, String] = {
+		"統御力" if trad else "统御力": "100",
+		"航海術" if trad else "航海术": "100",
+		"工資" if trad else "工资": host.label(DisplayFormat.purse(2550))
+	}
+	var edge := -1.0
+	for label: Label in parent.find_children("*", "Label", false, false):
+		if label.has_meta(&"text_fit_base_size"):
+			var base: int = label.get_meta(&"text_fit_base_size")
+			assert_eq(label.get_theme_font_size(&"font_size"), base, label.text)
+			assert_false(TextFit.overflows(label), label.text)
+		if not expected.has(label.text):
+			continue
+		var value := parent.get_child(label.get_index() + 1) as Label
+		assert_not_null(value)
+		if value == null:
+			continue
+		assert_eq(value.text, expected[label.text])
+		assert_eq(value.horizontal_alignment, HORIZONTAL_ALIGNMENT_RIGHT)
+		assert_eq(value.get_theme_font(&"font"), UiSkinHd.font(true))
+		assert_eq(label.get_theme_font(&"font"), UiSkinHd.font())
+		assert_eq(label.position.y, value.position.y)
+		assert_lte(label.get_rect().end.x, value.position.x + 0.5)
+		if value.text == "100":
+			if edge >= 0:
+				assert_almost_eq(value.get_rect().end.x, edge, 0.5)
+			edge = value.get_rect().end.x
+		for part: Label in [label, value]:
+			if own:
+				assert_eq(part.get_theme_font_size(&"font_size"), ParchmentSkin.type_px(15))
+				assert_lte(part.get_rect().end.x, parent.size.x + 1)
+			else:
+				assert_true((parent as HdDossierPages).paper.get_rect().encloses(part.get_rect()))
+		var dots := parent.get_child(value.get_index() + 1) as Control
+		assert_eq(dots.get_class(), "Control")
+		assert_eq(dots.position, label.position)
+		expected.erase(label.text)
+	assert_true(expected.is_empty(), str(expected))
+
+
+func test_person_rows_align_at_full_width_in_all_archives() -> void:
+	var mobile := UiScale.mobile_layout
+	var locale := UiSkinHd.locale
+	host.text_service.join_units = true
+	for code: StringName in [&"zh_Hans", &"zh_Hant"]:
+		var trad := code == &"zh_Hant"
+		UiSkinHd.set_locale(code)
+		host.text_service.set_locale(code)
+		var words: Dictionary = {}
+		words[String(InformationText.message(0x385).id)] = (
+			"工資/ 金幣{0:3d}枚" if trad else "工资/ 金币{0:3d}枚"
+		)
+		words[String(InformationText.message(0x386).id)] = "航海水平  ：{0:-3d}"
+		words[String(InformationText.message(0x388).id)] = (
+			"戰鬥水平  ：{0:-3d}" if trad else "战斗水平  ：{0:-3d}"
+		)
+		host.text_service.add_pack_texts({String(code): words})
+		for size: Vector3 in [
+			Vector3(1920, 1080, 1),
+			Vector3(1280, 720, 1),
+			Vector3(2400, 1080, 3),
+			Vector3(1280, 720, 2.25),
+			Vector3(2048, 1536, 2),
+			Vector3(2560, 1600, 2.5),
+			Vector3(3088, 1440, 3.75),
+			Vector3(2160, 1584, 1.68125)
+		]:
+			UiScale.mobile_layout = size.z > 1
+			HdKeyHints.last_device = &"touch" if UiScale.mobile_layout else &"keyboard"
+			await use_size(Vector2i(size.x, size.y))
+			for percent: int in [80, 100, 125, 150]:
+				UiScale.configure(size.z, percent, Vector2(screen))
+				for id: StringName in [InfoDossierView.PERSON] + HdDossierPages.PEOPLE:
+					await _show(_full_person(id, trad))
+					var view := host.info_dossier
+					var own := id == InfoDossierView.PERSON or UiScale.is_compact()
+					_assert_person_rows(view._sheet if own else view._board, trad, own)
+					if own:
+						var labels := view._sheet.find_children("*", "Label", false, false)
+						var first := labels[0] as Label
+						var last := labels[-2] as Label
+						if size == Vector3(1280, 720, 2.25) and percent == 150:
+							assert_eq(first.position.x, last.position.x, "短屏大字合栏")
+						if size.x == 1920:
+							assert_gt(last.position.x, first.position.x, "桌面保留双栏")
+						view._table.scroll_vertical = 99999
+						await wait_process_frames(1)
+						assert_true(
+							view._table.get_global_rect().grow(1).encloses(last.get_global_rect())
+						)
+						var count := view._sheet.get_child_count()
+						view._rows(
+							[InformationText.row(&"note", TextRef.ui("common.yes"))],
+							Vector2(0, view._body_width),
+							0,
+							60
+						)
+						assert_eq(view._sheet.get_child_count(), count + 2, "无值行只建两栏，不画点线")
+					host.cancel()
+					_closed()
+	UiSkinHd.set_locale(locale)
+	UiScale.mobile_layout = mobile

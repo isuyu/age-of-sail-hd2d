@@ -50,7 +50,7 @@ func test_lisbon_square_and_harbor() -> void:
 	root.free()
 
 
-# DOS 里斯本城墙以南九栋主体、两处棚屋。府邸不分户，商馆一栋两门。
+# DOS 里斯本城墙以南九栋主体、一处棚屋与一处紧凑街屋。府邸不分户，商馆一栋两门。
 func _check_lots(geometry: Hd2dCityGeometry) -> void:
 	var lots: Dictionary = {}
 	for h: Hd2dCityHouses.House in geometry.houses.houses:
@@ -72,7 +72,7 @@ func _check_lots(geometry: Hd2dCityGeometry) -> void:
 	assert_eq(str(lots.get(Rect2i(60, 35, 21, 16))), "hd2d:city:lisbon:model:solar")
 	assert_eq(str(lots.get(Rect2i(28, 52, 18, 9))), "hd2d:city:lisbon:model:mercado")
 	assert_eq(str(lots.get(Rect2i(87, 28, 7, 5))), "hd2d:city:lisbon:model:alpendre")
-	assert_eq(str(lots.get(Rect2i(74, 55, 4, 3))), "hd2d:city:lisbon:model:alpendre")
+	assert_eq(str(lots.get(Rect2i(74, 55, 4, 3))), "hd2d:city:harbor16:model:med_compact")
 
 
 func _check_approach(geometry: Hd2dCityGeometry) -> void:
@@ -126,7 +126,10 @@ func test_pilot_ports_from_quay() -> void:
 		assert_eq(geo.houses.houses.size(), plots, tag)
 		for h: Hd2dCityHouses.House in geo.houses.houses:
 			var asset: String = h.get_meta(Hd2dCityHouseModels.PICK_META, "")
-			assert_true(asset.begins_with("hd2d:city:precincts:model:"), tag)
+			if id == 1 and h.x0 == 40 and h.z0 == 63:
+				assert_eq(asset, "hd2d:city:harbor16:model:harbor_se", tag)
+			else:
+				assert_true(asset.begins_with("hd2d:city:precincts:model:"), tag)
 			if id == 97:
 				assert_true(asset.begins_with("hd2d:city:precincts:model:changan_"), "长安使用关中院落")
 		var ground: MeshInstance3D = root.get_node("Ground") as MeshInstance3D

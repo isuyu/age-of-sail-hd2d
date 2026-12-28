@@ -13,10 +13,6 @@ const LORD: StringName = &"fleet.information.lord"
 const POWER: StringName = &"palace.power"
 const PORTS: StringName = &"palace.power.ports"
 const SKILL_LABEL: StringName = &"dos-zh:MESSAGE.DAT:byte:0000669F"
-## 原版两行都写“经验”，靠紧跟在等级下面分辨；数值表里要写明。
-const EXP_CAPTIONS: Dictionary[StringName, String] = {
-	&"nav_exp": "info.nav_exp", &"battle_exp": "info.battle_exp"
-}
 const ROW_SIZE: int = 30
 const TITLE_SIZE: int = 44
 const EMPTY: Color = Color8(150, 50, 36)
@@ -308,7 +304,7 @@ func _rebuild() -> void:
 		set_notify_transform(true)
 	if _veil != null:
 		_veil.visible = dim
-	if HdDossierPages.accepts(_menu):
+	if HdDossierPages.accepts(_menu) and not HdDossierPages.needs_person_card(_menu):
 		var pages: HdDossierPages = HdDossierPages.new()
 		_board = pages
 		add_child(_board)
@@ -320,14 +316,6 @@ func _rebuild() -> void:
 	_board = Control.new()
 	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_board)
-	var facility: FacilityView = host.facility_view
-	if is_instance_valid(facility) and facility.visible:
-		_k = facility.layout_scale() / 1.5
-		_board.position = facility.design_area().position
-	else:
-		var safe: Rect2 = DisplayLayout.control_safe_rect(get_viewport().get_visible_rect().size)
-		_k = UiScale.factor / 1.5
-		_board.position = Vector2(safe.end.x - 1920.0 * _k, safe.position.y)
 	_regions.clear()
 	_region_scroll = null
 	_table = null
@@ -401,12 +389,11 @@ func _build_card(spec: InfoPanelSpec) -> void:
 		if not fields.has(key):
 			fields[key] = []
 		fields[key].append(field)
-	match spec.id:
-		PERSON:
-			_person(spec, fields)
-		SHIP:
-			_ship(spec, fields)
-	var switch_key: String = "goal.switch_person" if spec.id == PERSON else "goal.switch_ship"
+	if spec.id == SHIP:
+		_ship(spec, fields)
+	else:
+		_person(spec, fields)
+	var switch_key := "goal.switch_ship" if spec.id == SHIP else "goal.switch_person"
 	var sets: Dictionary = HdKeyHints.detail_sets(host, switch_key if spec.can_switch else "")
 	sets[&"touch"] = []  # 纸内已有返回钮，触屏不再从鼠标提示推导第二个。
 	var hints: HdKeyHints = HdKeyHints.new()
@@ -441,13 +428,11 @@ func _person(spec: InfoPanelSpec, fields: Dictionary[StringName, Array]) -> void
 		lines.append(host.label(TextRef.of(SKILL_LABEL)) + "  " + " · ".join(skills))
 	var top := _heading(lines)
 	var abilities: Array[Dictionary] = []
-	for key: StringName in fields:
-		if key in InformationProjection.ABILITIES:
-			abilities.append_array(_of(fields, key))
+	for key: StringName in InformationProjection.ABILITIES:
+		abilities.append_array(_of(fields, key))
 	var career: Array[Dictionary] = []
 	for key: StringName in [&"nav_level", &"nav_exp", &"battle_level", &"battle_exp", &"wage"]:
-		for field: Dictionary in _of(fields, key):
-			career.append(field)
+		career.append_array(_of(fields, key))
 	_columns(abilities, career, top)
 
 
@@ -488,12 +473,27 @@ func _heading(lines: Array[String]) -> float:
 
 
 func _columns(left: Array[Dictionary], right: Array[Dictionary], top: float) -> void:
-	var pitch := maxf(46, UiSkinHd.font(true).get_height(ParchmentSkin.type_px(15)) / _k + 4)
+	var pixels := ParchmentSkin.type_px(ROW_SIZE / 2.0)
+	var pitch := maxf(46, UiSkinHd.font(true).get_height(pixels) / _k + 4)
 	var mid := _body_width / 2
 	var n := maxi(left.size(), right.size())
-	# 舰船分工行有三个岗位及各自人数，窄栏先合为一列，避免截断岗位名。
-	var minimum := 440 if _menu.id == SHIP else 252
-	if mid < minimum * UiScale.user_factor:
+	# 两栏等宽，按最宽一行的常规标签、点线留白和粗体数值决定是否合栏。
+	var single := mid < 440 * UiScale.user_factor
+	if _menu.id != SHIP:
+		# 首屏按整行分配余高，避免滚区下沿露出下一行字头。
+		var room := _table.size.y / _k - top
+		var rows := floorf(room / pitch)
+		if rows > 0 and rows < n:
+			pitch = room / rows
+		single = false
+		for field: Dictionary in left + right:
+			var parts := _split(field)
+			var width := UiSkinHd.font().get_string_size(parts[0], 0, -1, pixels).x
+			var value := UiSkinHd.font(true).get_string_size(parts[1], 0, -1, pixels).x
+			if width + 28 * _k + ceilf(value) + 1 > (mid - 18) * _k:
+				single = true
+				break
+	if single:
 		_rows(left + right, Vector2(0, _body_width), top, pitch)
 		n = left.size() + right.size()
 	else:
@@ -792,35 +792,29 @@ func _port_name(name: Variant) -> String:
 func _rows(fields: Array[Dictionary], column: Vector2, top: float, pitch: float) -> void:
 	for index: int in fields.size():
 		var field: Dictionary = fields[index]
-		var parts: PackedStringArray = _split(field)
-		var y: float = top + pitch * index
-		var left: Rect2 = Rect2(column.x, y, column.y - column.x, pitch)
+		var parts := _split(field)
+		var left := Rect2(column.x, top + pitch * index, column.y - column.x, pitch)
 		var ink: int = _ink_of(field)
-		var inked: bool = INKS.has(ink)
-		var row_color: Color = INKS[ink] if inked else ParchmentSkin.INK
-		var dots: Color = INKS[ink] if inked else ParchmentSkin.LINE
+		var row_color: Color = INKS.get(ink, ParchmentSkin.INK)
+		var dots: Color = INKS.get(ink, ParchmentSkin.LINE)
 		var caption: Label = _label(parts[0], left, row_color, ROW_SIZE)
 		var none: bool = field.get("key") == &"supply" and parts[1] == "0"
 		var color: Color = EMPTY if none else row_color
-		var right: int = HORIZONTAL_ALIGNMENT_RIGHT
-		var value: Label = _label(parts[1], left, color, ROW_SIZE, true, right)
-		if is_instance_valid(_sheet):
-			caption.reparent(_sheet, false)
-			value.reparent(_sheet, false)
-		if inked:
+		var value := _label(parts[1], left, color, ROW_SIZE, true, HORIZONTAL_ALIGNMENT_RIGHT)
+		caption.reparent(_sheet, false)
+		value.reparent(_sheet, false)
+		if INKS.has(ink):
 			caption.set_meta(&"ink", ink)
 			value.set_meta(&"ink", ink)
 		# 数值右对齐并优先保留足够列宽，不让长标签穿过点线。
 		if not parts[1].is_empty():
 			var span := left.size.x * _k
 			var gap := ceilf(14 * _k)
-			value.size.x = minf(ceilf(_width(value)) + 1, span * 0.62)
+			var limit := span * 0.62 if _menu.id == SHIP else span - gap
+			value.size.x = minf(ceilf(_width(value)) + 1, limit)
 			value.position.x += span - value.size.x
 			caption.size.x = span - value.size.x - gap
-		var from: float = _width(caption) + 12.0 * _k
-		var to: float = left.size.x * _k - _width(value) - 12.0 * _k
-		if to > from:
-			_leader(left, from, to, dots)
+			_leader(caption, value, _k, dots)
 
 
 ## 行上的原版色号；没有或不是整数时为 -1。
@@ -832,19 +826,24 @@ static func _ink_of(field: Dictionary) -> int:
 	return -1
 
 
-func _leader(row: Rect2, from: float, to: float, tint: Color = ParchmentSkin.LINE) -> void:
-	var line: Control = Control.new()
+static func _leader(caption: Label, value: Label, k: float, tint: Color) -> void:
+	var from := _width(caption) + 12 * k
+	var to := value.position.x + value.size.x - caption.position.x - _width(value) - 12 * k
+	if value.text.is_empty() or to <= from:
+		return
+	var line := Control.new()
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_put(line, row)
-	(_sheet if is_instance_valid(_sheet) else _board).add_child(line)
-	var y: float = line.size.y * 0.5 + ROW_SIZE * 0.3 * _k
+	line.position = caption.position
+	line.size = Vector2(to, caption.size.y)
+	caption.get_parent().add_child(line)
+	var y := line.size.y * 0.5 + ROW_SIZE * 0.3 * k
 	line.draw.connect(
 		func() -> void:
-			line.draw_dashed_line(Vector2(from, y), Vector2(to, y), tint, maxf(1.0, _k), 3.0 * _k)
+			line.draw_dashed_line(Vector2(from, y), Vector2(to, y), tint, maxf(1.0, k), 3.0 * k)
 	)
 
 
-func _width(label: Label) -> float:
+static func _width(label: Label) -> float:
 	var font: Font = label.get_theme_font(&"font")
 	var size: int = label.get_theme_font_size(&"font_size")
 	return font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
@@ -853,10 +852,16 @@ func _width(label: Label) -> float:
 ## 原版一条文字写成“标签 数值”或“标签: 数值”，拆成两栏；“80/ 80”这类去掉对齐用的空格。
 func _split(field: Dictionary) -> PackedStringArray:
 	var key: StringName = field.get("key", &"")
-	if EXP_CAPTIONS.has(key):
-		var parts: PackedStringArray = split_row(_plain(field))
-		parts[0] = host.label(TextRef.ui(EXP_CAPTIONS[key]))
-		return parts
+	var ref: TextRef = field.get("value")
+	if ref != null:
+		# 0x47ADC 的三个汉字和三位数会占满定宽，之间没有补齐空格。
+		var args := ref.args
+		if key in InformationProjection.ABILITIES and args.size() == 2 and args[1] is int:
+			var name_ref: TextRef = args[0] if args[0] is TextRef else null
+			var title := host.label(name_ref) if name_ref != null else str(args[0])
+			return PackedStringArray([title.strip_edges(), str(args[1])])
+		if key in [&"age", &"wage", &"nav_level", &"battle_level", &"nav_exp", &"battle_exp"]:
+			return HdDossierPages.person_parts(host, key, ref)
 	var caption: TextRef = field.get("label")
 	if caption != null:
 		var shown: String = host.label(caption).strip_edges().trim_suffix(":").trim_suffix("：")
@@ -904,7 +909,7 @@ func _texts(fields: Dictionary[StringName, Array], key: StringName) -> Array[Str
 func _values(fields: Dictionary[StringName, Array], key: StringName) -> Array[String]:
 	var result: Array[String] = []
 	for field: Dictionary in _of(fields, key):
-		var parts: PackedStringArray = split_row(_plain(field))
+		var parts: PackedStringArray = _split(field)
 		var shown: String = parts[1] if not parts[1].is_empty() else parts[0]
 		if not shown.is_empty():
 			result.append(shown)
